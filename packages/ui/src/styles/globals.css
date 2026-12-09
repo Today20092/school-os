@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "./tokens.css";
+
+@custom-variant dark (&:where(.dark, .dark *)); /* design-system-allow: defines the dark variant itself */
+@source "../../../apps/**/*.{ts,tsx}";
+@source "../**/*.{ts,tsx}";
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Set by the theme switch so every surface changes at once. */
+  .no-transitions,
+  .no-transitions * {
+    transition: none !important;
+  }
+}

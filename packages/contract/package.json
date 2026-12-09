@@ -1,0 +1,22 @@
+{
+  "name": "@workspace/contract",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@orpc/contract": "^1.17.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@orpc/openapi": "^1.17.3",
+    "@orpc/zod": "^1.17.3",
+    "vitest": "^5.1.2"
+  }
+}

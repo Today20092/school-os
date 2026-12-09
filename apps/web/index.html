@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Filled by the theme boot script below. -->
+    <meta name="theme-color" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <title>school-os</title>
+    <!-- Theme boot: runs before first paint so there is no flash. API: window.__theme (see packages/ui/src/hooks/use-theme.ts). -->
+    <script>
+      ;(() => {
+        const KEY = "theme"
+        const COLORS = { light: "#ffffff", dark: "#0a0a0a" } // design-system-allow: theme-color cannot read CSS variables
+        const media = matchMedia("(prefers-color-scheme: dark)")
+        const read = () => {
+          try {
+            const v = localStorage.getItem(KEY)
+            return v === "light" || v === "dark" ? v : "system"
+          } catch {
+            return "system"
+          }
+        }
+        const apply = (pref = read()) => {
+          const dark = pref === "dark" || (pref === "system" && media.matches)
+          const root = document.documentElement
+          root.classList.toggle("dark", dark)
+          root.style.colorScheme = dark ? "dark" : "light"
+          root.dataset.themePreference = pref
+          const meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.content = dark ? COLORS.dark : COLORS.light
+          dispatchEvent(new Event("themechange"))
+        }
+        const set = (pref) => {
+          try {
+            pref === "system"
+              ? localStorage.removeItem(KEY)
+              : localStorage.setItem(KEY, pref)
+          } catch {}
+          const root = document.documentElement
+          root.classList.add("no-transitions")
+          apply(pref)
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => root.classList.remove("no-transitions"))
+          )
+        }
+        window.__theme = { read, set, apply }
+        apply()
+        media.addEventListener("change", () => read() === "system" && apply())
+        addEventListener("storage", (e) => e.key === KEY && apply())
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+dist/
+node_modules/
+.turbo/
+coverage/
+pnpm-lock.yaml
+.pnpm-store/
+# Prose is reviewed by people, not the formatter.
+*.md
+docs/
+**/routeTree.gen.ts
