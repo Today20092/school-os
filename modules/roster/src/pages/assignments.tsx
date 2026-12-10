@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@school-os/ui/components/button";
+import { ErrorText } from "@school-os/ui/components/error-text";
 import { WorkKindIcon } from "@school-os/ui/components/work-kind";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { PageSection } from "@school-os/ui/components/page";
@@ -17,6 +18,15 @@ export function AssignmentsPage({ sectionId }: { sectionId: SectionId }) {
   const { t } = useTranslation();
   const work = useAssignments(sectionId);
   const [creating, setCreating] = useState(false);
+  if (work.isError)
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <ErrorText>{t("classes.assignments.loadFailed")}</ErrorText>
+        <Button variant="outline" onClick={() => void work.refetch()}>
+          {t("appError.retry")}
+        </Button>
+      </div>
+    );
   if (!work.data) return <ListSkeleton rows={6} />;
   const { assignments, categories, students } = work.data;
   return (

@@ -250,6 +250,7 @@ export const en = {
       due: "Due {{date}}",
       turnedIn: "{{done}} of {{total}} turned in",
       outOf: "{{points}} points",
+      loadFailed: "Assignments couldn't load. Check your connection and try again.",
     },
     gradebook: {
       howTo: "Type a score and press Enter. It saves and moves to the next student.",
@@ -478,6 +479,7 @@ export const en = {
     notSent: "Couldn't turn it in. Try again.",
   },
   grades: {
+    loadFailed: "Grades couldn't load. Check your connection and try again.",
     titleSelf: "How am I doing",
     titleChild: "How {{name}} is doing",
     classes: "Classes",

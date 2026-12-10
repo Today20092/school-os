@@ -265,6 +265,7 @@ export const ar = {
       due: "التسليم {{date}}",
       turnedIn: "سلّم {{done}} من {{total}}",
       outOf: "{{points}} درجة",
+      loadFailed: "تعذّر تحميل الواجبات. تحقق من اتصالك وحاول مرة أخرى.",
     },
     gradebook: {
       howTo: "اكتب الدرجة واضغط Enter. تُحفظ وينتقل المؤشر إلى الطالب التالي.",
@@ -524,6 +525,7 @@ export const ar = {
     notSent: "تعذّر التسليم. حاول مرة أخرى.",
   },
   grades: {
+    loadFailed: "تعذّر تحميل الدرجات. تحقق من اتصالك وحاول مرة أخرى.",
     titleSelf: "كيف أدائي",
     titleChild: "كيف أداء {{name}}",
     classes: "الفصول",
