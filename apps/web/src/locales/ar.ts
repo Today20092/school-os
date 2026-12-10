@@ -56,6 +56,7 @@ export const ar = {
   signIn: {
     title: "تسجيل الدخول",
     description: "استخدم حساب Google أو البريد الإلكتروني المسجّل لدى مدرستك.",
+    descriptionEmail: "استخدم البريد الإلكتروني المسجّل لدى مدرستك.",
     google: "المتابعة باستخدام Google",
     or: "أو",
     email: "البريد الإلكتروني",

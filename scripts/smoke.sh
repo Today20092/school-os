@@ -48,6 +48,9 @@ ok "admin CLI adds a school and its Principal, doctor passes"
 [[ $(req "$base/health") == ok ]] || fail "health over HTTPS"
 ok "health answers through Caddy over HTTPS"
 
+[[ $(req "$base/sign-in-methods") == '{"google":false}' ]] || fail "sign-in methods without Google"
+ok "without a Google client, sign-in offers only the email link"
+
 # Bodies go into variables first: under pipefail, grep -q closing a pipe early fails curl (23).
 html=$(req "$base/")
 [[ $html == *'id="root"'* ]] || fail "web app at /"

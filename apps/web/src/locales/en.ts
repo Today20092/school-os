@@ -54,6 +54,7 @@ export const en = {
   signIn: {
     title: "Sign in",
     description: "Use the Google account or email address your school has for you.",
+    descriptionEmail: "Use the email address your school has for you.",
     google: "Continue with Google",
     or: "or",
     email: "Email address",
