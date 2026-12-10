@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
 import { authFor, signedInPerson } from "./auth.ts";
+import { logServerErrors } from "./server-errors.ts";
 import { can } from "./access.ts";
 import { assignments } from "./assignments.ts";
 import { attendance } from "./attendance.ts";
@@ -258,5 +259,5 @@ async function once(
   }
 }
 
-mount("/rpc", new RPCHandler(router));
-mount("/api", new OpenAPIHandler(router));
+mount("/rpc", new RPCHandler(router, { clientInterceptors: [logServerErrors] }));
+mount("/api", new OpenAPIHandler(router, { clientInterceptors: [logServerErrors] }));
