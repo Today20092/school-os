@@ -205,6 +205,13 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     await rm(filesDir, { recursive: true, force: true });
   });
 
+  it("answers 404 for a host name with no school, on every school route", async () => {
+    for (const path of ["/rpc/core/me", "/auth/get-session", "/files/x", "/calendar/public.ics"]) {
+      const res = await app.fetch(new Request(`http://no-school.invalid${path}`));
+      expect([path, res.status]).toEqual([path, 404]);
+    }
+  });
+
   it("lists teachers for cover to the office and Principal only", async () => {
     const teachers = await as(DEMO.office).core.teachers();
     expect(teachers.map((p) => p.id)).toContain(DEMO.homeroomTeacher);

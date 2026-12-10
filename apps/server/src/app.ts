@@ -4,6 +4,7 @@ import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { RPCHandler } from "@orpc/server/fetch";
 import { createHash } from "node:crypto";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
 import { authFor, signedInPerson } from "./auth.ts";
@@ -28,7 +29,7 @@ import type { NewNotice, Notifications } from "./notifications.ts";
 
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { PersonId } from "@school-os/contract";
-import { schoolForHost, schoolSchema, type SchoolDb } from "./db/index.ts";
+import { schoolForHost, schoolSchema, type SchoolConnection, type SchoolDb } from "./db/index.ts";
 import { ALLOWED_TYPES, createStorage, type FileStorage, MAX_FILE_BYTES } from "./storage.ts";
 import { publicOrigin } from "./origin.ts";
 
@@ -52,7 +53,16 @@ export const setNotifications = (n: Notifications) => {
   notifications = n;
 };
 
-export const app = new Hono();
+type Env = { Variables: { school: SchoolConnection } };
+export const app = new Hono<Env>();
+
+/** Finds the school a request's host name belongs to, for every route that needs one. */
+const withSchool = createMiddleware<Env>(async (c, next) => {
+  const school = await schoolForHost(new URL(c.req.url).hostname);
+  if (!school) return c.json({ message: "No school on this host." }, 404);
+  c.set("school", school);
+  return next();
+});
 
 // Before every route, so API, sign-in and file responses carry them too. Uploaded files are served
 // as attachments from this origin only, so the cross-origin resource policy stays off for the web app.
@@ -81,17 +91,18 @@ app.use(
       c.json({ message: "That file is too large or of a type the school doesn't accept." }, 413),
   }),
 );
+app.use("/calendar/*", withSchool);
+app.use("/auth/*", withSchool);
+app.use("/files", withSchool);
+app.use("/files/*", withSchool);
 // Calendar feeds (#36): calendar apps can't sign in, so the secret token in the link is the key.
 app.get("/calendar/public.ics", async (c) => {
-  const school = await schoolForHost(new URL(c.req.url).hostname);
-  if (!school) return c.json({ message: "No school on this host." }, 404);
-  const feed = await publicFeedIfOn(school.db);
+  const feed = await publicFeedIfOn(c.var.school.db);
   if (!feed) return c.json({ message: "The public feed is off." }, 404);
   return icsResponse(feed);
 });
 app.get("/calendar/feed/:file", async (c) => {
-  const school = await schoolForHost(new URL(c.req.url).hostname);
-  const feed = school && (await feedForToken(school.db, c.req.param("file").replace(/\.ics$/, "")));
+  const feed = await feedForToken(c.var.school.db, c.req.param("file").replace(/\.ics$/, ""));
   if (!feed) return c.json({ message: "No such feed." }, 404);
   return icsResponse(feed);
 });
@@ -104,29 +115,17 @@ const icsResponse = ({ filename, ics }: { filename: string; ics: string }) =>
     },
   });
 
-app.on(["GET", "POST"], "/auth/*", async (c) => {
-  const school = await schoolForHost(new URL(c.req.url).hostname);
-  if (!school) return c.json({ message: "No school on this host." }, 404);
-  return authFor(school).handler(c.req.raw);
-});
+app.on(["GET", "POST"], "/auth/*", (c) => authFor(c.var.school).handler(c.req.raw));
 
 // Files (issue 123): signed-in people of the school upload and download through one storage adapter.
 // A file downloads only through a record that links it (access.ts: can.readFile).
 let files: FileStorage | undefined;
 const storage = () => (files ??= createStorage());
 
-async function signedIn(req: Request) {
-  const school = await schoolForHost(new URL(req.url).hostname);
-  if (!school) return { error: 404 as const };
-  const personId = await signedInPerson(school, req.headers);
-  if (!personId) return { error: 401 as const };
-  return { school, personId };
-}
-
 app.post("/files", async (c) => {
-  const { school, error } = await signedIn(c.req.raw);
-  if (!school)
-    return c.json({ message: error === 404 ? "No school on this host." : "Sign in first." }, error);
+  const { school } = c.var;
+  if (!(await signedInPerson(school, c.req.raw.headers)))
+    return c.json({ message: "Sign in first." }, 401);
   const file = (await c.req.formData()).get("file");
   if (!(file instanceof File)) return c.json({ message: "Send the file in a `file` field." }, 400);
   const upload = {
@@ -144,9 +143,9 @@ app.post("/files", async (c) => {
 });
 
 app.get("/files/:key", async (c) => {
-  const { school, personId, error } = await signedIn(c.req.raw);
-  if (!school)
-    return c.json({ message: error === 404 ? "No school on this host." : "Sign in first." }, error);
+  const { school } = c.var;
+  const personId = await signedInPerson(school, c.req.raw.headers);
+  if (!personId) return c.json({ message: "Sign in first." }, 401);
   // Unlinked or not yours: the same answer as a missing file, so keys can't be probed.
   const [person] = await school.db
     .select()
@@ -166,9 +165,8 @@ app.get("/files/:key", async (c) => {
 });
 
 function mount(prefix: `/${string}`, handler: RPCHandler<Context> | OpenAPIHandler<Context>) {
-  app.use(`${prefix}/*`, async (c, next) => {
-    const school = await schoolForHost(new URL(c.req.url).hostname);
-    if (!school) return c.json({ message: "No school on this host." }, 404);
+  app.use(`${prefix}/*`, withSchool, async (c, next) => {
+    const { school } = c.var;
     const sender = notifications;
     // Notices wait until the request's writes commit: none for a change that rolls back, and no
     // row lock held while email and push go out.
