@@ -35,6 +35,8 @@ jobs:
       # The Pilot speed bar (docs/usability.md): click and time budgets on the built app.
       - run: pnpm --filter @school-os/web exec playwright install --with-deps --only-shell chromium
       - run: pnpm check:speed
+      # Every main screen at 375, 768, 1024 and 1440 px: no sideways scroll, nothing over <main> (docs/usability.md).
+      - run: pnpm check:layout
       - run: pnpm build
 
   # Builds the Docker image and checks a full install end to end (docs/deploy.md).

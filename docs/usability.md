@@ -44,9 +44,20 @@ pnpm check:speed
 
 It builds the app and serves it on port 4291 with `vite preview`, in fake-data mode, then prints each flow's clicks and seconds. CI runs it after `pnpm check`. When a flow needs more steps on purpose, raise its budget here in the same pull request and say why.
 
+## Layout check
+
+`pnpm check:layout` opens every main screen at 375, 768, 1024 and 1440 px, as a fake person who sees content there (`apps/web/e2e/layout.e2e.ts`). It fails when:
+
+- the page scrolls sideways (content wider than the window);
+- a fixed or sticky part of the frame, such as the sidebar, covers `<main>`;
+- an element inside `<main>` spills out of it, for example under the sidebar. Content inside a scroll container (`overflow-x-auto`, as on wide tables) doesn't count.
+
+It reuses the speed bar's build on port 4291 (same Chromium install), and CI runs it after `pnpm check:speed`. When you add a route, add a line to `screens` in that file. If it finds a real break you can't fix in the same pull request, file an issue and skip only that screen and width with a `TODO(#issue)`; don't loosen the check.
+
 ## Automated checks that run
 
 - `pnpm check`: format, lint, types, unit tests (fake server rules, menus by role, board moves, calendar dates), translation key parity, colour tokens and contrast, logical left/right classes.
 - `pnpm check:speed`: the Pilot speed bar above, at desktop and 320 px.
+- `pnpm check:layout`: the layout check above, every main screen at four widths.
 - axe-core: not run since the port; run it on each ported screen in light and dark mode.
 - No screen-reader test has been done (VoiceOver, TalkBack or NVDA).

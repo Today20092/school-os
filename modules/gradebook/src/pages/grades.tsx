@@ -1,9 +1,11 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { hasRole } from "@school-os/contract";
+import { hasRole, periodOn } from "@school-os/contract";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkKindIcon } from "@school-os/ui/components/work-kind";
 import { Badge } from "@school-os/ui/components/badge";
+import { Button } from "@school-os/ui/components/button";
+import { ErrorText } from "@school-os/ui/components/error-text";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { PageHeader, PageSection } from "@school-os/ui/components/page";
 import { addDays, firstName, percent, shortDate } from "@school-os/ui/lib/format";
@@ -37,7 +39,7 @@ export function GradesPage({
             ? t("classes.grades.titleSelf")
             : t("classes.grades.titleChild", { name: firstName(student) })
         }
-        description={me.school.gradingPeriods.at(-1)?.name}
+        description={periodOn(me.school.gradingPeriods, me.today)?.name}
       />
       <ChildSwitcher
         students={me.students}
@@ -61,6 +63,15 @@ function ClassDetails({
   const grades = useStudentGrades(studentId);
   const trend = useGradeTrend(studentId);
   const todo = useTodo(studentId);
+  if (grades.isError)
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <ErrorText>{t("grades.loadFailed")}</ErrorText>
+        <Button variant="outline" onClick={() => void grades.refetch()}>
+          {t("appError.retry")}
+        </Button>
+      </div>
+    );
   if (!grades.data) return <ListSkeleton rows={6} />;
 
   const current = grades.data.find((g) => g.section.id === selected) ?? grades.data[0];

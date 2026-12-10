@@ -294,6 +294,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
 }
 
 // school-os: a <div>, not shadcn's <main>, so the page's own <main> is the only main landmark.
+// Keep it after `pnpm ui:add sidebar`: app-shell.test.tsx fails on a second <main>.
 function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div

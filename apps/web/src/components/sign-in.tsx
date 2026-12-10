@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { MailCheckIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@school-os/ui/components/alert";
@@ -12,7 +12,7 @@ import {
 } from "@school-os/ui/components/card";
 import { Field, FieldGroup, FieldLabel, FieldSeparator } from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
-import { sendSignInLink, signInWithGoogle } from "../lib/auth.ts";
+import { googleSignInOffered, sendSignInLink, signInWithGoogle } from "../lib/auth.ts";
 
 /** Shown instead of the app when nobody is signed in (production server only). */
 export function SignIn() {
@@ -20,6 +20,15 @@ export function SignIn() {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Hidden until the server says Google is set up, so nobody presses a button that can't work.
+  const [google, setGoogle] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void googleSignInOffered().then((offered) => current && setGoogle(offered));
+    return () => {
+      current = false;
+    };
+  }, []);
   const [error, setError] = useState<string | undefined>(() =>
     new URLSearchParams(location.search).has("sign-in-error") ? t("signIn.notLinked") : undefined,
   );
@@ -56,7 +65,9 @@ export function SignIn() {
           <CardTitle>
             <h1>{t("signIn.title")}</h1>
           </CardTitle>
-          <CardDescription>{t("signIn.description")}</CardDescription>
+          <CardDescription>
+            {t(google ? "signIn.description" : "signIn.descriptionEmail")}
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {error && (
@@ -73,19 +84,23 @@ export function SignIn() {
             </Alert>
           ) : (
             <FieldGroup>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  void run(() => signInWithGoogle(callbackURL), t("signIn.googleFailed"))
-                }
-              >
-                {t("signIn.google")}
-              </Button>
-              <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
-                {t("signIn.or")}
-              </FieldSeparator>
+              {google && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() => signInWithGoogle(callbackURL), t("signIn.googleFailed"))
+                    }
+                  >
+                    {t("signIn.google")}
+                  </Button>
+                  <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
+                    {t("signIn.or")}
+                  </FieldSeparator>
+                </>
+              )}
               <form onSubmit={onEmail} className="flex flex-col gap-4">
                 <Field>
                   <FieldLabel htmlFor="sign-in-email">{t("signIn.email")}</FieldLabel>

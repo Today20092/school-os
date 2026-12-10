@@ -7,7 +7,9 @@ Status: alpha. The server (`apps/server`) serves the core and the pilot modules 
 Node 24+, pnpm 11. Run `pnpm check` before you say a change is done; CI runs the same command and `pnpm build`.
 
 - `pnpm dev`: the app on port 5173, on all interfaces.
+- `pnpm dev:agent`: for a browser check, start the app with this and use the URL it prints once it is ready, adding `?as=<personId>` to pick the fake person; see [Checking a screen in the browser](docs/development.md#checking-a-screen-in-the-browser).
 - `pnpm check`: oxfmt check, oxlint (type-aware), `tsc`, Vitest, then `check:ui` (raw colours, token contrast) and `check:rtl` (no physical left/right classes). `pnpm fix` formats and applies lint fixes.
+- `pnpm db:up`: starts the one shared PostgreSQL container (`school-os-pg`, port 5432) that the server and its tests use. Reuse it; don't create your own. Without it the server suites skip.
 - `pnpm server`, `pnpm db:migrate`, `pnpm db:seed`: the server and its databases; see [docs/development.md](docs/development.md#run-it-on-the-server).
 - `pnpm school-os <command> [--json]`: the admin command line (install, add-school, migrate, backup, restore, upgrade, revoke-sessions, admin grant-principal); see [docs/admin-cli.md](docs/admin-cli.md).
 - `pnpm build`, `pnpm openapi` (writes `packages/contract/openapi.json`, not committed).
@@ -23,7 +25,7 @@ See [ADR 0009](docs/adr/0009-repo-layout-and-tooling.md).
 - `packages/ui`: shadcn components on UI SDK ([ADR 0012](docs/adr/0012-ui-sdk-instead-of-base-ui.md)), the app shell and the theme tokens (`src/styles/tokens.css`, the only file with raw colours).
 - `modules/<name>`: one package per module, `@school-os/module-<name>`: `manifest.ts`, `hooks.ts` (the only file that calls the API), `pages/`.
 - Import other packages only through their `exports`. Lint blocks oRPC outside the contract, fake data and server, and API access from module pages.
-- Add components with `pnpm ui:add <name>` (shadcn) or `pnpm ui:add @cnippet/<name>` ([Cnippet](https://ui.cnippet.dev), built for Base UI, so port it to UI SDK). Preview with `--dry-run` first. Don't use `npx shadcn`: the local CLI carries a patch (`patches/@shadcn__registry@0.3.1.patch`) that fixes Windows paths with a dot folder such as `.t3`, which made the stock CLI write files to the home folder. Drop the patch once upstream fixes it.
+- Add components with `pnpm ui:add <name>` (shadcn) or `pnpm ui:add @cnippet/<name>` ([Cnippet](https://ui.cnippet.dev), built for Base UI, so port it to UI SDK). Preview with `--dry-run` first. Run read-only shadcn commands (`info`, `docs`, `search`, `view`) from the UI package too: `pnpm --filter @school-os/ui exec shadcn <command>`; at the repo root they fail with `monorepo_root`. Don't use `npx shadcn`: the local CLI carries a patch (`patches/@shadcn__registry@0.3.1.patch`) that fixes Windows paths with a dot folder such as `.t3`, which made the stock CLI write files to the home folder. Drop the patch once upstream fixes it.
 
 - **Principles**: before you design or build anything people use, read [What we care about](docs/principles.md) and check hard decisions against it.
 - **Screens and data**: before you add or change a screen, read [Building screens on the fake school](docs/development.md): the people to view as, and how a screen gets its data.
@@ -32,7 +34,7 @@ See [ADR 0009](docs/adr/0009-repo-layout-and-tooling.md).
 - **Fake data only**: use generated fake data everywhere. Never put real student, parent or staff data in this repo or on development machines.
 - **Research**: one note per question in `docs/research/`, plus a row in its `README.md` index. Notes about the pilot school itself stay in that school's private repo.
 - **Releases**: for version selection, release stages or release preparation, read [the versioning policy](docs/releasing.md).
-- **Branches and pull requests**: for worktrees, branches, pull requests or merging, read [the Git workflow](docs/branch-workflow.md). A thread that edits files works in its own worktree, ends each task with a pull request, and turns on auto-merge for it.
+- **Branches and pull requests**: for worktrees, branches, pull requests or merging, read [the Git workflow](docs/branch-workflow.md). Before you start, check open pull requests and claim the issue. A thread that edits files works in its own worktree, ends each task with a pull request, and turns on auto-merge for it. A child agent opens its own pull request too.
 - **Commits**: sign off with `git commit -s` (DCO), write messages as `type: summary`, and keep each pull request to one change. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Keep the code easy to change
@@ -40,7 +42,7 @@ See [ADR 0009](docs/adr/0009-repo-layout-and-tooling.md).
 - Keep to the seams already decided. Screens reach the server only through the oRPC contract and each module's data hooks ([ADR 0002](docs/adr/0002-screens-talk-only-to-the-api-contract.md)). Modules reach core and each other only through typed interfaces and events, never through each other's tables ([ADR 0005](docs/adr/0005-small-core-everything-else-a-module.md)). School logic is plain TypeScript, with one adapter for each outside system.
 - Prefer deep modules: a small interface that hides a lot of behaviour. Before you add a module, wrapper or helper, apply the deletion test: would deleting it put the complexity in one place, or only move it? Add it only if it puts it in one place.
 - Test through a module's interface, so a refactor that keeps behaviour keeps its tests green.
-- After a module has changed in three or more pull requests, run `/improve-codebase-architecture` on it and file its findings as issues.
+- After a module has changed in three or more pull requests, it is due for an architecture review. Only the owner can run `/improve-codebase-architecture`, so ask them to run it on the module, or file an issue saying the module is due.
 
 ## TypeScript
 

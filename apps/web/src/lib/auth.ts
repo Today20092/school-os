@@ -15,6 +15,13 @@ const post = (path: string, body: object) =>
     body: JSON.stringify(body),
   });
 
+/** Whether the server offers Google sign-in. If the question fails, offer only the email link. */
+export async function googleSignInOffered(): Promise<boolean> {
+  const res = await fetch("/sign-in-methods").catch(() => undefined);
+  const body: unknown = res?.ok ? await res.json().catch(() => undefined) : undefined;
+  return !!body && typeof body === "object" && Reflect.get(body, "google") === true;
+}
+
 /** Sends the browser to Google; it comes back to `callbackURL` signed in. */
 export async function signInWithGoogle(callbackURL: string) {
   const res = await post("/auth/sign-in/social", {

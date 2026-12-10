@@ -1,5 +1,6 @@
 // The shell's data hooks: the only shell file that talks to the API (ADR 0002).
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { PersonId } from "@school-os/contract";
 import { useApi } from "@school-os/contract/react";
 
 /** Who is signed in and their school. Suspends until loaded, so the shell never renders without them. */
@@ -41,15 +42,25 @@ export function storedViewerId(): string | undefined {
   }
 }
 
+export function storeViewerId(id: string) {
+  try {
+    localStorage.setItem(KEY, id);
+  } catch {
+    // Not saved; the switch lasts until reload.
+  }
+}
+
+/** Development only: the person `?as=<personId>` asks for (docs/development.md), or undefined. */
+export function viewerFromUrl(search: string): PersonId | undefined {
+  const id = PersonId.safeParse(new URLSearchParams(search).get("as"));
+  return id.success && id.data !== "" ? id.data : undefined;
+}
+
 /** Development only: sign in as another fake person. */
 export function useSetViewer() {
   const queryClient = useQueryClient();
   return (id: string) => {
-    try {
-      localStorage.setItem(KEY, id);
-    } catch {
-      // Not saved; the switch lasts until reload.
-    }
+    storeViewerId(id);
     // resetQueries, not clear: clear drops the cache without telling mounted screens, so they kept the old person.
     void queryClient.resetQueries();
   };

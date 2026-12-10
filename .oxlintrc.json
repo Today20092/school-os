@@ -88,6 +88,7 @@
       "files": [
         "apps/server/src/config.ts",
         "apps/server/src/testing.ts",
+        "apps/server/src/postgres-setup.ts",
         "apps/server/src/test-databases.ts"
       ],
       "rules": {
@@ -212,6 +213,7 @@
         "apps/server/src/db/index.ts",
         "apps/server/src/db/migrate.ts",
         "apps/server/src/testing.ts",
+        "apps/server/src/postgres-setup.ts",
         "apps/server/src/test-databases.ts"
       ],
       "rules": {

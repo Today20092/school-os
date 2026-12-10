@@ -1,6 +1,6 @@
 # Git workflow
 
-One task, one branch, one pull request into `main`. There is no `development` branch and no stacked pull requests unless the owner asks for one.
+One task, one branch, one pull request into `main`. There is no `development` branch and no stacked pull requests unless the owner asks for one, or a child agent's work depends on another unmerged branch (see [Delegated work](#delegated-work)).
 
 ## Worktrees
 
@@ -8,10 +8,16 @@ A thread that changes files works in its own worktree, based on the current `mai
 
 A thread that only reads, answers questions or plans can stay in the main checkout. It moves to a worktree when it starts to edit.
 
-- **T3 Code:** let T3 create the worktree. A thread that started in the main checkout moves itself with `t3_worktree_handoff` before it edits.
-- **Without T3:** `git worktree add -b <branch> ../school-os-<task> origin/main`, then `pnpm install` in the new folder.
+- **Inside T3 Code:** let T3 create the worktree. A thread that started in the main checkout moves itself with `t3_worktree_handoff` before it edits. T3 runs `pnpm install --frozen-lockfile` when it creates a worktree; if `node_modules` is missing, run it yourself.
+- **Outside T3 Code only:** `git worktree add -b <branch> ../school-os-<task> origin/main`, then `pnpm install` in the new folder. An agent running in T3 uses T3's worktree instead.
+
+Keep one branch per worktree, and keep it checked out there until the pull request is open. T3's `pull_request_create` fails with "not checked out in any worktree" otherwise.
 
 Git-ignored files, such as `.env` files, do not reach a new worktree. Copy one from the main checkout if the task needs it, and never commit it.
+
+## Before you start
+
+Check that no one else is building the same thing. Look at open pull requests (`gh pr list`) and remote branches (`git fetch && git branch -r`) for the same area, and build on them instead of starting over. Then claim the issue: assign it to yourself and comment that you are on it (see [the issue tracker](agents/issue-tracker.md)).
 
 ## Each task
 
@@ -21,6 +27,10 @@ Git-ignored files, such as `.env` files, do not reach a new worktree. Copy one f
 4. **Get CI green.** Watch the pull request's checks and fix failures until they pass.
 5. **Turn on auto-merge.** After you open the pull request, queue it with `gh pr merge --auto --merge`. GitHub merges it once CI passes; you don't need to ask the owner first. Advance a local `main` with `git pull --ff-only`, and never force-push it.
 6. **Clean up.** After the merge, remove the worktree (through T3, or `git worktree remove <path>`) once it has no uncommitted or unmerged work. GitHub deletes the remote branch.
+
+## Delegated work
+
+A child agent follows the same steps and opens its own pull request. If its work depends on another unmerged branch, it bases its branch on that one and opens a draft pull request against it. An orchestrator's brief always asks the child for a pull request and its URL.
 
 ## What a merge runs
 

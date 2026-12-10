@@ -8,6 +8,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
 import { authFor, signedInPerson } from "./auth.ts";
 import { logServerErrors } from "./server-errors.ts";
+import { config } from "./config.ts";
 import { can } from "./access.ts";
 import { assignments } from "./assignments.ts";
 import { attendance } from "./attendance.ts";
@@ -58,6 +59,10 @@ export const app = new Hono();
 app.use("*", secureHeaders({ crossOriginResourcePolicy: false }));
 
 app.get("/health", (c) => c.text("ok"));
+// Before anyone signs in, the sign-in screen asks which ways in this server offers.
+app.get("/sign-in-methods", (c) =>
+  c.json({ google: !!(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET) }),
+);
 
 // Refuse oversized bodies before reading them, so one request can't exhaust the process's memory.
 const tooLarge = bodyLimit({

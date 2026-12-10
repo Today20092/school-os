@@ -22,7 +22,14 @@ import { AnnouncementList } from "../widgets/announcement-list.tsx";
 import { NewAnnouncementButton } from "../widgets/announcement-form.tsx";
 import { UpcomingEvents } from "../widgets/upcoming-events.tsx";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
-import { useAbsencesToday, useAnnouncements, useEvents, useLatestAlert, useMe } from "../hooks.ts";
+import {
+  useAbsencesToday,
+  useAnnouncements,
+  useEvents,
+  useLatestAlert,
+  useMe,
+  useScreenAvailable,
+} from "../hooks.ts";
 
 /**
  * The office starts the day with absences: unexplained ones first, each with the
@@ -33,7 +40,8 @@ export function OfficeHome() {
   const me = useMe();
   const billingOnly = !me.person.permissions.some((p) => p !== "billing");
   const principal = me.person.permissions.includes("principal");
-  const latest = useLatestAlert(principal).data;
+  const alertsOnServer = useScreenAvailable()("/alerts");
+  const latest = useLatestAlert(principal && alertsOnServer).data;
   // An emergency sent today stays open until the principal sends "All clear".
   const open = latest && latest.template !== "allClear" && latest.sentAt.startsWith(me.today);
   return (
@@ -42,7 +50,8 @@ export function OfficeHome() {
         title={t(greetingKey(), { name: firstName(me.person) })}
         description={longDate(me.today)}
         actions={
-          principal && (
+          principal &&
+          alertsOnServer && (
             <Link to="/alerts" className={buttonVariants({ variant: "destructive" })}>
               <messageIcon.urgent data-icon="inline-start" />
               {t("alerts.homeButton")}

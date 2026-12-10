@@ -502,6 +502,9 @@ describePostgres("admin command line on PostgreSQL", () => {
       (p) => p.email === "office@example.org",
     );
     expect(office!.permissions).toEqual(["office"]);
+    // Percentages in the file, fractions in the gradebook (Category.weight is 0–1).
+    const weights = (await conn.db.select().from(t.category)).map((k) => k.weight);
+    expect(weights.toSorted((x, y) => x - y)).toEqual([0.4, 0.6]);
 
     // An unknown teacher and student: every problem is listed and nothing is saved.
     const bad = structuredClone(good);
@@ -509,6 +512,7 @@ describePostgres("admin command line on PostgreSQL", () => {
     bad.sections[0]!.teachers = ["nobody@example.org"];
     bad.sections[0]!.students = [{ givenName: "Zaid", familyName: "Nobody", gradeLevel: 3 }];
     bad.staff.push({ ...bad.staff[0]!, givenName: "Twin" });
+    bad.sections[0]!.categories = [{ name: "Homework", weight: 40 }];
     await writeFile(file, JSON.stringify(bad));
     const failed = await cli("setup", "--school", c, "--file", file, "--json");
     expect(failed.code).toBe(1);
@@ -517,6 +521,7 @@ describePostgres("admin command line on PostgreSQL", () => {
     expect(out.message).toContain("nobody@example.org");
     expect(out.message).toContain("Zaid Nobody");
     expect(out.message).toContain("huda@example.org is listed more than once");
+    expect(out.message).toContain("category weights add up to 40");
     expect(await conn.db.select().from(t.section)).toHaveLength(1);
   });
 
