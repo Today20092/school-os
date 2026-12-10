@@ -385,6 +385,12 @@ describePostgres("server on PostgreSQL", () => {
       attachments: [],
     });
     const lineItemId = created.lineItem.id;
+    // New work is on the student's to-do list before anyone hands it in or grades it.
+    const fresh = await server(student).assignments.todo({ studentId: student });
+    expect(fresh.find((x) => x.lineItem.id === lineItemId)).toMatchObject({
+      result: null,
+      state: "dueToday",
+    });
     await teacher.gradebook.setResult({ lineItemId, studentId: student, score: 3 });
     await teacher.gradebook.setResult({ lineItemId, studentId: student, score: 4 });
     const recentIds = async (who: string) =>

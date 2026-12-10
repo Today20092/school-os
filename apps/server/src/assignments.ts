@@ -219,21 +219,20 @@ export const assignments = {
     const view = await can.studentWork(db, viewing, input.studentId);
     const today = await schoolToday(db);
     const horizon = addDays(today, 14);
+    // From the work itself: a student has no result row until they hand in or are graded.
     const rows = await db
       .select({ result: t.result, item: t.lineItem })
-      .from(t.result)
-      .innerJoin(t.lineItem, eq(t.lineItem.id, t.result.lineItemId))
-      .where(
-        and(
-          eq(t.result.studentId, input.studentId),
-          inArray(t.lineItem.sectionId, view.sectionIds),
-        ),
-      );
+      .from(t.lineItem)
+      .leftJoin(
+        t.result,
+        and(eq(t.result.lineItemId, t.lineItem.id), eq(t.result.studentId, input.studentId)),
+      )
+      .where(inArray(t.lineItem.sectionId, view.sectionIds));
     const items = rows
       .map(({ result: r, item }) => {
         const due = item.dueAt.slice(0, 10);
-        const result = toResult(r);
-        const done = result.status !== "notSubmitted" && result.status !== "missing";
+        const result = r && toResult(r);
+        const done = !!result && result.status !== "notSubmitted" && result.status !== "missing";
         const state = done
           ? ("done" as const)
           : due < today
@@ -243,14 +242,14 @@ export const assignments = {
               : ("upcoming" as const);
         return {
           item,
-          result: view.seesHeld || item.posted ? result : heldResult(result),
+          result: !result || view.seesHeld || item.posted ? result : heldResult(result),
           state,
           due,
         };
       })
       // Overdue work only when marked missing; otherwise what is due in the next two weeks.
       .filter((x) =>
-        x.state === "overdue" ? x.result.status === "missing" : x.due >= today && x.due <= horizon,
+        x.state === "overdue" ? x.result?.status === "missing" : x.due >= today && x.due <= horizon,
       )
       .sort(
         (a, b) => a.item.dueAt.localeCompare(b.item.dueAt) || a.item.id.localeCompare(b.item.id),
