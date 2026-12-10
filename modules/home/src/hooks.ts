@@ -8,7 +8,7 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import type { Audience } from "@school-os/contract";
-import { useApi } from "@school-os/contract/react";
+import { useApi, useScreenAvailable } from "@school-os/contract/react";
 
 /** Who is signed in. The shell has already loaded it, so this never suspends in practice. */
 export function useMe() {
@@ -136,3 +136,6 @@ export function useEvents(from: string, to: string, studentId?: string) {
   const api = useApi();
   return useQuery(api.calendar.events.queryOptions({ input: { from, to, studentId } }));
 }
+
+/** Whether the school's server has the screen at this path yet; hide links to it if not. */
+export { useScreenAvailable };

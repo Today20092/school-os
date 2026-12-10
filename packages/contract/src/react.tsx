@@ -16,24 +16,33 @@ export type FileStore = {
 };
 
 /** Fake data keeps no bytes: uploads get a key so screens work, and nothing downloads. */
+const everywhere = () => true;
+
 const noStorage: FileStore = {
   upload: async () => ({ key: `fake-${crypto.randomUUID()}` }),
   url: () => undefined,
 };
 
-const ApiContext = createContext<{ utils: ApiUtils; files: FileStore } | null>(null);
+type Context = { utils: ApiUtils; files: FileStore; available: (path: string) => boolean };
+const ApiContext = createContext<Context | null>(null);
 
 /** The app picks the client (fake data in development, HTTP later); modules never do. */
 export function ApiProvider({
   client,
   files = noStorage,
+  available = everywhere,
   children,
 }: {
   client: ApiClient;
   files?: FileStore | undefined;
+  /** Whether the server serves the screen at a route path, so screens can hide links to it. */
+  available?: ((path: string) => boolean) | undefined;
   children: ReactNode;
 }) {
-  const value = useMemo(() => ({ utils: createUtils(client), files }), [client, files]);
+  const value = useMemo(
+    () => ({ utils: createUtils(client), files, available }),
+    [client, files, available],
+  );
   return <ApiContext value={value}>{children}</ApiContext>;
 }
 
@@ -51,4 +60,9 @@ export function useApi(): ApiUtils {
 /** For module data hooks only: upload to and link to the school's file storage. */
 export function useFiles(): FileStore {
   return useApiContext().files;
+}
+
+/** For module data hooks only: tells whether the server serves the screen at a route path, such as "/alerts". */
+export function useScreenAvailable(): (path: string) => boolean {
+  return useApiContext().available;
 }
