@@ -241,4 +241,24 @@ describePostgres("notifications on PostgreSQL", () => {
     expect(url).toMatch(/^https:\/\/school\.test\/auth\/magic-link\/verify\?token=\w+/);
     expect(devOutbox.length).toBe(before);
   });
+
+  it("returns only a person's newest notices, newest first", async () => {
+    const { INBOX_LIMIT } = await import("./notifications.ts");
+    const { schoolSchema: t } = await import("./db/index.ts");
+    const base = Date.parse("2020-01-01T00:00:00Z");
+    await school.db.insert(t.notice).values(
+      Array.from({ length: INBOX_LIMIT + 1 }, (_, i) => ({
+        id: `old-${i}`,
+        schoolId: school.schoolId,
+        recipientId: dad,
+        title: `Old ${i}`,
+        body: "x",
+        createdAt: new Date(base + i * 60_000).toISOString(),
+      })),
+    );
+    const got = await n.inbox(school, dad);
+    expect(got).toHaveLength(INBOX_LIMIT);
+    expect(got.map((x) => x.title)).toContain(`Old ${INBOX_LIMIT}`);
+    expect(got.map((x) => x.title)).not.toContain("Old 0");
+  });
 });

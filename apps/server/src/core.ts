@@ -14,7 +14,6 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   type Context,
   can,
-  isAdminStaff,
   coveredSectionIds,
   inForceOn,
   mustExist,
@@ -208,12 +207,12 @@ export const core = {
     const { db } = context;
     const actor = await viewer(context);
     can.readPermissions(actor);
-    const admins = (await db.select().from(t.person).orderBy(asc(t.person.familyName))).filter(
-      isAdminStaff,
-    );
-    const log = (await audit.read(db, actor)).filter(
-      (e) => e.action === "permissions.changed" || e.action === "cover.granted",
-    );
+    const admins = await db
+      .select()
+      .from(t.person)
+      .where(sql`'admin' = any(${t.person.roles})`)
+      .orderBy(asc(t.person.familyName));
+    const log = await audit.read(db, actor, ["permissions.changed", "cover.granted"]);
     return { admins: admins.map(toPerson), log };
   }),
 

@@ -51,13 +51,17 @@ export type Notifications = ReturnType<typeof createNotifications>;
 const pick = (n: NewNotice, language: Language | null | undefined) =>
   (language && n.translations?.[language]) || { title: n.title, body: n.body };
 
-/** A person's notices, newest first. Served as `core.inbox`. */
+/** How many notices the inbox returns. shortcut: older ones aren't reachable; add paging if people need them. */
+export const INBOX_LIMIT = 200;
+
+/** A person's newest notices, newest first. Served as `core.inbox`. */
 export async function inbox(db: SchoolDb, personId: PersonId) {
   return db
     .select()
     .from(notice)
     .where(eq(notice.recipientId, personId))
-    .orderBy(desc(notice.createdAt));
+    .orderBy(desc(notice.createdAt))
+    .limit(INBOX_LIMIT);
 }
 
 /** Saves one device's subscription; a device that changes hands moves to its new person. */
