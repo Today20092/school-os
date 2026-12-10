@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
-import { app } from "./app.ts";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { app, setNotifications } from "./app.ts";
 import { signInLinkFor } from "./auth.ts";
 import { config, missingForProduction } from "./config.ts";
 import { CONTROL_DATABASE_URL, schoolById } from "./db/index.ts";
@@ -12,6 +13,7 @@ import {
   twilioSms,
   webPush,
 } from "./notifications.ts";
+import { publicOrigin } from "./origin.ts";
 
 const missing = missingForProduction(config);
 if (missing.length) {
@@ -19,9 +21,6 @@ if (missing.length) {
     `Set ${missing.join(" and ")} before starting in production (or NODE_ENV=development).`,
   );
 }
-
-const origin = (hostname: string) =>
-  config.dev ? `http://${hostname}:${config.PORT}` : `https://${hostname}`;
 
 // Copies by email, push and SMS go out only where they are configured; development prints email.
 let jobs: Jobs<{ "notice.deliver": (job: DeliveryJob) => Promise<void> }> | undefined;
@@ -51,15 +50,44 @@ const notifications = createNotifications({
         })
       : undefined,
   signInLink: async (school, email) =>
-    signInLinkFor(school, email, origin((await schoolById(school.schoolId)).hostname)),
+    signInLinkFor(school, email, publicOrigin((await schoolById(school.schoolId)).hostname)),
 });
+
+setNotifications(notifications);
 
 // Modules add their job handlers here as they arrive.
 jobs = await startJobs(CONTROL_DATABASE_URL, {
   "notice.deliver": (job: DeliveryJob) => notifications.deliver(job),
 });
-process.once("SIGTERM", () => void jobs?.stop());
+// The built web app (the Docker image sets WEB_ROOT). Hashed assets cache for a year; every other
+// path that isn't a file gets index.html, so deep links load the app.
+if (config.WEB_ROOT) {
+  const root = config.WEB_ROOT;
+  app.use(
+    "/assets/*",
+    serveStatic({
+      root,
+      onFound: (_path, c) => c.header("cache-control", "public, max-age=31536000, immutable"),
+    }),
+  );
+  app.use("*", serveStatic({ root }));
+  app.get("*", (c, next) =>
+    /^\/(rpc|api|auth|files|calendar)\//.test(c.req.path)
+      ? next()
+      : serveStatic({
+          root,
+          path: "index.html",
+          onFound: (_path, ctx) => ctx.header("cache-control", "no-cache"),
+        })(c, next),
+  );
+}
 
-serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0" }, () =>
+const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0" }, () =>
   log.info("school-os server started", { port: config.PORT }),
 );
+// docker stop sends SIGTERM: finish requests and running jobs, then exit.
+for (const signal of ["SIGTERM", "SIGINT"] as const)
+  process.once(signal, () => {
+    // Uploads in progress finish first; docker stop gives up after 10 seconds anyway.
+    server.close(() => void (jobs?.stop() ?? Promise.resolve()).finally(() => process.exit(0)));
+  });

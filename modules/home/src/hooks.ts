@@ -110,6 +110,28 @@ export function useDeleteAnnouncement() {
   );
 }
 
+/** One assignment with a student's work and (posted) result; the signed-in student by default. */
+export function useAssignment(assignmentId: string, studentId?: string) {
+  const api = useApi();
+  return useQuery({
+    ...api.assignments.get.queryOptions({ input: { assignmentId, studentId } }),
+    retry: false,
+  });
+}
+
+export function useSubmitWork() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.assignments.submit.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.assignments.key() }),
+    }),
+  );
+}
+
+/** Upload to and link to the school's file storage. */
+export { useFiles } from "@school-os/contract/react";
+
 export function useEvents(from: string, to: string, studentId?: string) {
   const api = useApi();
   return useQuery(api.calendar.events.queryOptions({ input: { from, to, studentId } }));

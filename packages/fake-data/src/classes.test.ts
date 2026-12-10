@@ -1,6 +1,7 @@
 // Classes, grades and attendance on the new model: who may see and change what (docs/privacy.md, #26).
 import { describe, expect, it } from "vitest";
-import { Announcement, ClassGrade, Person, Section } from "@school-os/contract";
+import { Announcement, ClassGrade, Person, Section, TAKE_WINDOW_DAYS } from "@school-os/contract";
+import { addDays } from "./generate.ts";
 import { DEMO, createFakeClient, generateDataset } from "./index.ts";
 
 const as = (viewerId: string) => createFakeClient({ getViewerId: () => viewerId });
@@ -118,7 +119,9 @@ describe("classes and grades content", () => {
       studentId: e.student.id,
       status: "present" as const,
     }));
-    expect(await teacher.attendance.take({ sectionId: section.id, entries })).toEqual({
+    expect(
+      await teacher.attendance.take({ sectionId: section.id, entries, date: before.date }),
+    ).toEqual({
       saved: entries.length,
     });
     const after = await teacher.attendance.sectionToday({ sectionId: section.id });
@@ -128,11 +131,30 @@ describe("classes and grades content", () => {
       teacher.attendance.take({
         sectionId: section.id,
         entries: [{ studentId: DEMO.parent, status: "present" }],
+        date: before.date,
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
-      as(DEMO.parent).attendance.take({ sectionId: section.id, entries }),
+      as(DEMO.parent).attendance.take({ sectionId: section.id, entries, date: before.date }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // A register queued offline yesterday saves under yesterday; one older than the window is refused.
+    expect(
+      await teacher.attendance.take({
+        sectionId: section.id,
+        entries,
+        date: addDays(before.date, -1),
+      }),
+    ).toEqual({ saved: entries.length });
+    await expect(
+      teacher.attendance.take({
+        sectionId: section.id,
+        entries,
+        date: addDays(before.date, -TAKE_WINDOW_DAYS - 1),
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(
+      await teacher.attendance.take({ sectionId: section.id, entries, date: before.date }),
+    ).toEqual({ saved: entries.length });
   });
 
   it("gives a class's announcements to its teacher", async () => {

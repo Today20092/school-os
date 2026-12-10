@@ -8,9 +8,10 @@ export function useMe() {
   return useSuspenseQuery(api.core.me.queryOptions()).data;
 }
 
-export function useSectionGradebook(sectionId: string) {
+/** A class's gradebook for one grading period; today's when none is given. */
+export function useSectionGradebook(sectionId: string, gradingPeriodId?: string) {
   const api = useApi();
-  return useQuery(api.gradebook.section.queryOptions({ input: { sectionId } }));
+  return useQuery(api.gradebook.section.queryOptions({ input: { sectionId, gradingPeriodId } }));
 }
 
 export function useClassGlance(sectionId: string) {

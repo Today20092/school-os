@@ -7,6 +7,7 @@ import type {
   RichText,
   AttendanceRecord,
   AuditEntry,
+  Feedback,
   CalendarEvent,
   Category,
   CoverGrant,
@@ -17,6 +18,7 @@ import type {
   Person,
   Project,
   Result,
+  Submission,
   School,
   Section,
   Thread,
@@ -643,7 +645,7 @@ export function generateDataset(seed = 20261209): Dataset {
     [DEMO.studentK5, "absent", undefined],
     [students[8]!.id, "absent", undefined],
     [students[15]!.id, "excused", "Dentist, back after lunch"],
-    [students[22]!.id, "absent", undefined],
+    [students[22]!.id, "absent", "Parent called: family trip"],
     [students[30]!.id, "tardy", undefined],
   ];
   for (const s of students) {
@@ -721,6 +723,19 @@ export function generateDataset(seed = 20261209): Dataset {
     categories,
     lineItems,
     results,
+    submissions: results.flatMap((r) =>
+      r.submittedAt
+        ? [
+            {
+              lineItemId: r.lineItemId,
+              studentId: r.studentId,
+              text: "My answers are below. I showed my working for each one.",
+              attachments: [],
+              submittedAt: r.submittedAt,
+            },
+          ]
+        : [],
+    ),
     attendance,
     threads,
     announcements,
@@ -729,6 +744,7 @@ export function generateDataset(seed = 20261209): Dataset {
     events,
     projects: staffProjects,
     auditLog: [],
+    feedback: [],
     alerts: [],
     webhookEndpoints: [],
     webhookDeliveries: [],
@@ -748,6 +764,8 @@ export type Dataset = {
   categories: Category[];
   lineItems: LineItem[];
   results: Result[];
+  /** What students handed in online: one for each seeded result that was turned in (issue 128). */
+  submissions: Submission[];
   attendance: AttendanceRecord[];
   threads: Thread[];
   announcements: Announcement[];
@@ -757,6 +775,7 @@ export type Dataset = {
   projects: Project[];
   /** Append-only (ADR 0007). */
   auditLog: AuditEntry[];
+  feedback: Feedback[];
   alerts: Alert[];
   webhookEndpoints: WebhookEndpoint[];
   webhookDeliveries: WebhookDelivery[];

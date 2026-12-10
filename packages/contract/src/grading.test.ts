@@ -1,10 +1,4 @@
-import {
-  PersonId,
-  SectionId,
-  type Category,
-  type LineItem,
-  type Result,
-} from "@school-os/contract";
+import { PersonId, SectionId, type Category, type LineItem, type Result } from "./schemas.ts";
 import { describe, expect, it } from "vitest";
 
 import { letterFor, weightedPercent } from "./grading.ts";

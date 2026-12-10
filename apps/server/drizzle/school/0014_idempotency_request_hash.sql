@@ -1,0 +1,1 @@
+ALTER TABLE "idempotent_request" ADD COLUMN "request_hash" text;

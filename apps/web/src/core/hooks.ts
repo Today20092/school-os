@@ -14,6 +14,12 @@ export function useViewers() {
   return useQuery(api.core.viewers.queryOptions());
 }
 
+/** Sends a note from the feedback button with the page it came from (issue 132). */
+export function useSendFeedback() {
+  const api = useApi();
+  return useMutation(api.feedback.send.mutationOptions());
+}
+
 export function useSetLanguage() {
   const api = useApi();
   const queryClient = useQueryClient();

@@ -1,5 +1,11 @@
 // The only file in this module that talks to the API (ADR 0002).
-import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { useApi } from "@school-os/contract/react";
 
 /** The viewer, with the school's today. */
@@ -48,8 +54,46 @@ export function useClassAnnouncements(sectionId: string) {
   );
 }
 
-/** The class's work and who has turned it in. */
-export function useClassWork(sectionId: string) {
+/** A class's assignments, newest due first, with how many turned each in, and its categories. */
+export function useAssignments(sectionId: string) {
   const api = useApi();
-  return useQuery(api.gradebook.section.queryOptions({ input: { sectionId } }));
+  return useQuery(api.assignments.list.queryOptions({ input: { sectionId } }));
 }
+
+/** One assignment's grading queue: each student on the register with their work and result. */
+export function useGradingQueue(assignmentId: string) {
+  const api = useApi();
+  return useQuery({
+    ...api.assignments.queue.queryOptions({ input: { assignmentId } }),
+    retry: false,
+  });
+}
+
+/** Saving or grading work changes the class's lists, the gradebook and what students see. */
+function useRefreshWork() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: api.assignments.key() }),
+      queryClient.invalidateQueries({ queryKey: api.gradebook.key() }),
+    ]);
+}
+
+export function useSaveAssignment() {
+  const api = useApi();
+  return useMutation(api.assignments.save.mutationOptions({ onSuccess: useRefreshWork() }));
+}
+
+export function useGrade() {
+  const api = useApi();
+  return useMutation(api.assignments.grade.mutationOptions({ onSuccess: useRefreshWork() }));
+}
+
+export function useSetPosted() {
+  const api = useApi();
+  return useMutation(api.assignments.setPosted.mutationOptions({ onSuccess: useRefreshWork() }));
+}
+
+/** Upload to and link to the school's file storage. */
+export { useFiles } from "@school-os/contract/react";

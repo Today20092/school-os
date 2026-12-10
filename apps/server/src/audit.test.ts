@@ -2,6 +2,7 @@
 import { PersonId, type Person } from "@school-os/contract";
 import { generateDataset } from "@school-os/fake-data";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { suiteDatabases } from "./test-databases.ts";
 import { describePostgres } from "./testing.ts";
 
 describePostgres("audit log on PostgreSQL", () => {
@@ -38,12 +39,8 @@ describePostgres("audit log on PostgreSQL", () => {
   }, 60_000);
   afterAll(async () => {
     await closeAll();
-    const { Client } = await import("pg");
-    const client = new Client({ connectionString: process.env["CONTROL_DATABASE_URL"] });
-    await client.connect();
-    await client.query(`DROP DATABASE IF EXISTS "${dbName}"`);
-    await client.end();
-  });
+    await suiteDatabases("cleanup").drop(dbName);
+  }, 60_000);
 
   const viewer = (
     id: string,

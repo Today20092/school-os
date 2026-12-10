@@ -71,8 +71,9 @@ export function TodoList({
                 {g.items.map((item) => (
                   <li key={item.lineItem.id}>
                     <Link
-                      to="/grades"
-                      search={{ student: studentId, class: item.section.id }}
+                      to="/work/$assignmentId"
+                      params={{ assignmentId: item.lineItem.id }}
+                      search={{ student: studentId }}
                       className="flex items-center gap-3 p-3 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     >
                       <WorkKindIcon kind={item.lineItem.kind} />

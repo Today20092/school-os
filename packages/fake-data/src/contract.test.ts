@@ -11,7 +11,7 @@ import {
   School,
   ThreadWithPeople,
 } from "@school-os/contract";
-import { DEMO, createFakeClient, generateDataset } from "./index.ts";
+import { DEMO, TODAY, createFakeClient, generateDataset } from "./index.ts";
 
 describe("core follows the View as switch", () => {
   const as = (id: string) => createFakeClient({ getViewerId: () => id });
@@ -64,6 +64,7 @@ describe("core follows the View as switch", () => {
       client.attendance.take({
         sectionId: shared.id,
         entries: [{ studentId: child!.id, status: "present" }],
+        date: TODAY,
       }),
     ).rejects.toThrow(/forbidden/i);
     await client.gradebook.setResult({ lineItemId, studentId: classmate.id, score: 10 });

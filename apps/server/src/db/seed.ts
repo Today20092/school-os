@@ -30,7 +30,7 @@ export async function seed({
   const { gradingPeriods, ...school } = data.school;
   await schoolDb(databaseUrl).transaction(async (tx) => {
     await tx.execute(
-      sql`truncate dev_viewer, cover_grant, section_member, section, guardianship, family_member, family, person, grading_period, school cascade`,
+      sql`truncate submission, result, line_item, category, calendar_feed, message, thread_participant, message_thread, announcement, calendar_event, dev_viewer,cover_grant, section_member, section, guardianship, family_member, family, person, grading_period, school cascade`,
     );
     await tx.insert(t.school).values(school);
     await tx
@@ -78,6 +78,39 @@ export async function seed({
       ]),
     );
     if (data.coverGrants.length > 0) await tx.insert(t.coverGrant).values(data.coverGrants);
+    await tx.insert(t.category).values(data.categories);
+    // In batches: PostgreSQL takes at most 65,535 parameters per statement.
+    for (let i = 0; i < data.lineItems.length; i += 2000)
+      await tx.insert(t.lineItem).values(data.lineItems.slice(i, i + 2000));
+    for (let i = 0; i < data.results.length; i += 4000)
+      await tx.insert(t.result).values(data.results.slice(i, i + 4000));
+    const submissions = data.submissions.map((s) => ({ ...s, schoolId: data.school.id }));
+    for (let i = 0; i < submissions.length; i += 4000)
+      await tx.insert(t.submission).values(submissions.slice(i, i + 4000));
+    // shortcut: school-wide events start public, as in the fake school, until admins mark events public (#36).
+    await tx.insert(t.calendarEvent).values(
+      data.events.map((e) => ({
+        ...e,
+        public: !e.ownerId && e.kind !== "project" && e.audience.scope === "school",
+      })),
+    );
+    if (data.announcements.length > 0) await tx.insert(t.announcement).values(data.announcements);
+    for (const th of data.threads) {
+      const { participantIds, messages, readAt, starredBy, archivedBy, ...thread } = th;
+      await tx.insert(t.messageThread).values(thread);
+      await tx.insert(t.threadParticipant).values(
+        participantIds.map((personId, position) => ({
+          threadId: th.id,
+          personId,
+          position,
+          readAt: readAt[personId],
+          starred: starredBy.includes(personId),
+          archived: archivedBy.includes(personId),
+        })),
+      );
+      if (messages.length > 0)
+        await tx.insert(t.message).values(messages.map((m) => ({ ...m, threadId: th.id })));
+    }
     await tx
       .insert(t.devViewer)
       .values(Object.values(DEMO).map((personId, position) => ({ personId, position })));

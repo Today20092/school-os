@@ -68,8 +68,57 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1796883262098,
-      "tag": "0009_unique_person_email",
+      "when": 1796873764264,
+      "tag": "0009_idempotent_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796874343554,
+      "tag": "0010_communication",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796874941280,
+      "tag": "0011_assignments",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796875271147,
+      "tag": "0012_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796879032379,
+      "tag": "0013_calendar_feed_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796883211581,
+      "tag": "0014_idempotency_request_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796884574249,
+      "tag": "0015_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796901743220,
+      "tag": "0016_unique_person_email",
       "breakpoints": true
     }
   ]

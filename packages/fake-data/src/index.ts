@@ -1,6 +1,18 @@
 // Generated people only. Never load real student, parent or staff data (AGENTS.md).
 import { implement, ORPCError, createRouterClient } from "@orpc/server";
-import { hasRole, isPrivateEndpoint, limitsCustody } from "@school-os/contract";
+import {
+  hasRole,
+  isOffice,
+  isPrincipal,
+  isPrivateEndpoint,
+  letterFor,
+  limitsCustody,
+  periodOn,
+  postedAs,
+  TAKE_WINDOW_DAYS,
+  TAKE_WINDOW_MESSAGE,
+  weightedPercent,
+} from "@school-os/contract";
 import {
   applyMove,
   PersonId,
@@ -8,18 +20,33 @@ import {
   canChangeAnnouncement,
   canMarkUrgent,
   contract,
+  gradeChange,
+  handsInOnline,
+  heldResult,
   smsSegments,
+  type Assignment,
+  type LineItem,
+  type Result,
+  type WorkAttachment,
   wordCount,
   WebhookEvent,
   type WebhookEndpoint,
   type WebhookEventType,
+  type SectionId,
+  type FeedSettings,
 } from "@school-os/contract";
-import { applyDecisions, proposeFamilies, readRows } from "./import.ts";
-import { buildOneRoster } from "./oneroster.ts";
+import {
+  importPlanFor,
+  planPermissionChange,
+  proposeFamilies,
+  readRows,
+  type Person,
+} from "@school-os/contract";
+import { buildOneRoster } from "@school-os/contract";
 import { webhookHeaders } from "./webhooks.ts";
 import { DEMO, addDays, generateDataset, type Dataset } from "./generate.ts";
-import { letterFor, weightedPercent } from "./grading.ts";
-import { type FeedEvent, toICalendar } from "./ical.ts";
+
+import { type FeedEvent, toICalendar } from "@school-os/contract";
 
 // shortcut: a fixed host for feed UIDs; the real server uses the school's own domain.
 const FEED_HOST = "school-os.example";
@@ -52,15 +79,8 @@ const outcome = (id: string) => {
 /** Rules and helpers the admin screens share: who may act, alerts' reach, and webhook delivery. */
 function adminArea(db: Dataset) {
   // Who may see what (ADR 0007, #26). Principal can do everything; the real server enforces the same rules.
-  const allow = (person: NewPerson, ...perms: NewPerson["permissions"]) => {
-    if (
-      !hasRole(person, "admin") ||
-      !(
-        person.permissions.includes("principal") ||
-        perms.some((x) => person.permissions.includes(x))
-      )
-    )
-      throw new ORPCError("FORBIDDEN");
+  const allow = (ok: boolean, person: NewPerson) => {
+    if (!ok) throw new ORPCError("FORBIDDEN");
     return person;
   };
   const stamp = () => `${db.today}T${new Date().toTimeString().slice(0, 8)}`;
@@ -105,8 +125,8 @@ function adminArea(db: Dataset) {
   }
 
   return {
-    principalOnly: (person: NewPerson) => allow(person),
-    officeOrPrincipal: (person: NewPerson) => allow(person, "office"),
+    principalOnly: (person: NewPerson) => allow(isPrincipal(person), person),
+    officeOrPrincipal: (person: NewPerson) => allow(isOffice(person), person),
     stamp,
     secrets,
     deliver,
@@ -156,7 +176,6 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
   const custodyLimited = new Set(db.guardianships.filter(limitsCustody).map((g) => g.studentId));
   const admin = adminArea(db);
   const isStaff = (p: NewPerson) => hasRole(p, "teacher") || hasRole(p, "admin");
-  const isPrincipal = (p: NewPerson) => hasRole(p, "admin") && p.permissions.includes("principal");
   /** Projects are staff work: parents and students never reach them (#31). */
   const staffOnly = (context: FakeContext) => {
     const person = viewer(context);
@@ -179,11 +198,11 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
   };
   // The school's fixed "today" with the real clock time, so new changes sort after the seeded ones.
   const stamp = () => `${db.today}T${new Date().toTimeString().slice(0, 8)}`;
-  // Who may see what (ADR 0007, #26). The real server enforces the same rules.
-  const isAdmin = (p: NewPerson, ...perms: NewPerson["permissions"]) =>
-    hasRole(p, "admin") &&
-    (p.permissions.includes("principal") || perms.some((x) => p.permissions.includes(x)));
   const personById = (id: string) => db.people.find((p) => p.id === id)!;
+  const byName = (a: NewPerson, b: NewPerson) =>
+    a.familyName.localeCompare(b.familyName) ||
+    a.givenName.localeCompare(b.givenName) ||
+    a.id.localeCompare(b.id);
   const fullName = (p: NewPerson) => `${p.givenName} ${p.familyName}`;
   const teachesSection = (section: Section, personId: PersonId) =>
     section.teacherIds.includes(personId);
@@ -203,9 +222,31 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         db.sections.some(
           (s) => teachesSection(s, viewing.id) && s.studentIds.includes(studentId),
         )) ||
-      isAdmin(viewing, "office");
+      isOffice(viewing);
     if (!ok) throw new ORPCError("FORBIDDEN");
     return viewing;
+  };
+  /**
+   * How the viewer sees a student's grades and work (docs/privacy.md): the student and their
+   * guardians with seesGrades see every class, posted scores only, even a guardian who also teaches
+   * (issue 119); Principal and Office every class with held scores; a teacher only the classes they
+   * teach (issue 121: cover teachers see no work).
+   */
+  const studentWork = (context: FakeContext, studentId: PersonId) => {
+    const viewing = viewer(context);
+    const own = db.sections.filter((s) => s.studentIds.includes(studentId));
+    const guardian = hasRole(viewing, "parent")
+      ? guardianshipsOf(viewing.id).find((g) => g.studentId === studentId)
+      : undefined;
+    if ((hasRole(viewing, "student") && viewing.id === studentId) || guardian?.seesGrades)
+      return { viewing, seesHeld: false, sections: own };
+    if (!guardian && isOffice(viewing)) return { viewing, seesHeld: true, sections: own };
+    const taught =
+      !guardian && hasRole(viewing, "teacher")
+        ? own.filter((s) => teachesSection(s, viewing.id))
+        : [];
+    if (!taught.length) throw new ORPCError("FORBIDDEN");
+    return { viewing, seesHeld: true, sections: taught };
   };
   const within = (from: string, to: string | null) => from <= db.today && (!to || db.today <= to);
   /** A substitute covering this class today (issue 121). */
@@ -233,9 +274,8 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
     if (!section) throw new ORPCError("NOT_FOUND");
     const allowed =
       action === "grade"
-        ? isAdmin(viewing)
-        : isAdmin(viewing, "office") ||
-          (action === "register" && coversSection(section, viewing.id));
+        ? isPrincipal(viewing)
+        : isOffice(viewing) || (action === "register" && coversSection(section, viewing.id));
     if (!teachesSection(section, viewing.id) && !allowed) throw new ORPCError("FORBIDDEN");
     return section;
   };
@@ -258,15 +298,58 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
     discussionSection(context, discussion.sectionId);
     return discussion;
   };
-  /** Categories, work and results of one class. */
-  const bookOf = (section: Section) => {
+  /** Today's grading period, or the one asked for (issue 129). */
+  const periodIdOf = (gradingPeriodId?: string) =>
+    gradingPeriodId ?? periodOn(db.school.gradingPeriods, db.today)?.id;
+  /** Categories, work and results of one class; only one grading period's work if given. */
+  const bookOf = (section: Section, gradingPeriodId?: string) => {
     const categories = db.categories.filter((c) => c.sectionId === section.id);
     const lineItems = db.lineItems
-      .filter((li) => li.sectionId === section.id)
-      .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+      .filter(
+        (li) =>
+          li.sectionId === section.id &&
+          (!gradingPeriodId || li.gradingPeriodId === gradingPeriodId),
+      )
+      .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.id.localeCompare(b.id));
     const itemIds = new Set(lineItems.map((li) => li.id));
     const results = db.results.filter((r) => itemIds.has(r.lineItemId));
     return { categories, lineItems, results };
+  };
+  // Assignment details beyond the line item (issue 128). Seeded work is handed in online and posted.
+  const assignmentMeta = new Map<
+    string,
+    { attachments: WorkAttachment[]; submission: Assignment["submission"]; posted: boolean }
+  >();
+  const submissions = db.submissions;
+  const assignmentOf = (lineItem: LineItem): Assignment => ({
+    lineItem,
+    ...(assignmentMeta.get(lineItem.id) ?? { attachments: [], submission: "online", posted: true }),
+  });
+  const lineItemFor = (id: string) => {
+    const item = db.lineItems.find((li) => li.id === id);
+    if (!item) throw new ORPCError("NOT_FOUND");
+    return item;
+  };
+  const submissionOf = (lineItemId: string, studentId: PersonId) =>
+    submissions.find((x) => x.lineItemId === lineItemId && x.studentId === studentId) ?? null;
+  const resultOf = (lineItemId: string, studentId: PersonId) =>
+    db.results.find((r) => r.lineItemId === lineItemId && r.studentId === studentId) ?? null;
+  const resultFor = (lineItemId: string, studentId: PersonId) => {
+    let result = resultOf(lineItemId, studentId);
+    if (!result) {
+      result = {
+        id: `${lineItemId}-${studentId}`,
+        schoolId: db.school.id,
+        lineItemId,
+        studentId,
+        status: "notSubmitted",
+        score: null,
+        submittedAt: null,
+        gradedAt: null,
+      } satisfies Result;
+      db.results.push(result);
+    }
+    return result;
   };
   /** Students and sections an announcement or event can reach for this viewer. */
   const reach = (context: FakeContext, studentId?: PersonId) => {
@@ -316,14 +399,7 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
   /** Who sent it, as readers see it: the office by role on school and grade notices. */
   const announcementCard = (a: Announcement): AnnouncementCard => {
     const author = personById(a.authorId);
-    const postedAs =
-      a.audience.scope === "section" || !hasRole(author, "admin")
-        ? undefined
-        : author.permissions.includes("principal")
-          ? ("principal" as const)
-          : author.permissions.includes("office")
-            ? ("office" as const)
-            : undefined;
+    const signedAs = postedAs(author, a.audience);
     return {
       ...a,
       author: {
@@ -331,7 +407,7 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         familyName: author.familyName,
         arabicName: author.arabicName,
       },
-      postedAs,
+      postedAs: signedAs,
       courseName: db.sections.find((s) => s.id === sectionIdOf(a.audience))?.courseName,
     };
   };
@@ -355,13 +431,25 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
   };
   // shortcut: a made-up host and no feed served at the link yet (#36).
   const feedTokens = new Map<string, string>();
-  const feedLink = (context: FakeContext) => {
-    const { id } = viewer(context);
-    if (!feedTokens.has(id)) feedTokens.set(id, crypto.randomUUID().replaceAll("-", ""));
+  let feedSettings: FeedSettings = { enabled: true, offForRoles: [], publicFeed: false };
+  // One token per person and feed: their own (no class) or one class they are in.
+  const feedLink = (context: FakeContext, sectionId?: SectionId, reset = false) => {
+    const person = viewer(context);
+    if (!feedSettings.enabled || person.roles.some((r) => feedSettings.offForRoles.includes(r)))
+      throw new ORPCError("FORBIDDEN");
+    if (sectionId) {
+      if (!db.sections.some((s) => s.id === sectionId)) throw new ORPCError("NOT_FOUND");
+      if (!reach(context).sectionIds.has(sectionId)) throw new ORPCError("FORBIDDEN");
+    }
+    const key = `${person.id}:${sectionId ?? ""}`;
+    if (reset || !feedTokens.has(key)) feedTokens.set(key, crypto.randomUUID().replaceAll("-", ""));
     return {
       schoolId: db.school.id,
-      url: `https://calendar.school-os.example/feed/${feedTokens.get(id)}.ics`,
+      url: `https://calendar.school-os.example/feed/${feedTokens.get(key)}.ics`,
     };
+  };
+  const principalOnly = (context: FakeContext) => {
+    if (!isPrincipal(viewer(context))) throw new ORPCError("FORBIDDEN");
   };
 
   return os.router({
@@ -393,20 +481,10 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
       }),
       setPermissions: os.core.setPermissions.handler(({ context, input }) => {
         const actor = admin.principalOnly(viewer(context));
-        const person = db.people.find((p) => p.id === input.personId);
-        if (!person || !hasRole(person, "admin")) throw new ORPCError("NOT_FOUND");
-        const after = [...new Set(input.permissions)].sort();
-        const principals = db.people.filter(
-          (p) => hasRole(p, "admin") && p.permissions.includes("principal"),
-        );
-        if (
-          person.permissions.includes("principal") &&
-          !after.includes("principal") &&
-          principals.length === 1
-        )
-          throw new ORPCError("BAD_REQUEST", {
-            message: "The school needs at least one principal.",
-          });
+        const plan = planPermissionChange(db.people, actor.id, input.personId, input.permissions);
+        if (!plan.ok) throw new ORPCError(plan.code, plan.message ? { message: plan.message } : {});
+        const person = db.people.find((p) => p.id === input.personId)!;
+        if (!plan.changed) return person;
         db.auditLog.push({
           id: `audit-${db.auditLog.length + 1}`,
           schoolId: db.school.id,
@@ -414,11 +492,11 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
           actorId: actor.id,
           action: "permissions.changed",
           subjectId: person.id,
-          before: [...person.permissions],
-          after,
+          before: plan.before,
+          after: plan.after,
         });
-        // shortcut: the real server also tells the person by email (#26).
-        person.permissions = after;
+        // shortcut: nobody is told by email yet, here or on the server (#26).
+        person.permissions = plan.after;
         return person;
       }),
       sections: os.core.sections.handler(({ context, input }) => {
@@ -429,7 +507,7 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
           return db.sections.filter((s) => s.studentIds.includes(studentId));
         }
         // Billing sees no class lists (docs/privacy.md).
-        if (isAdmin(viewing, "office")) return db.sections;
+        if (isOffice(viewing)) return db.sections;
         return db.sections.filter(
           (s) =>
             teachesSection(s, viewing.id) ||
@@ -493,41 +571,44 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
     },
     gradebook: {
       studentGrades: os.gradebook.studentGrades.handler(({ context, input }) => {
-        assertCanSeeStudent(context, input.studentId, "grades");
-        return db.sections
-          .filter((s) => s.studentIds.includes(input.studentId))
-          .map((section) => {
-            const categories = db.categories.filter((c) => c.sectionId === section.id);
-            const lineItems = db.lineItems.filter((li) => li.sectionId === section.id);
-            const itemIds = new Set(lineItems.map((li) => li.id));
-            const results = db.results.filter(
-              (r) => r.studentId === input.studentId && itemIds.has(r.lineItemId),
-            );
-            const percent = weightedPercent(categories, lineItems, results);
-            const recent = results
-              .filter((r) => r.gradedAt)
-              .sort((a, b) => b.gradedAt!.localeCompare(a.gradedAt!))
-              .slice(0, 3)
-              .map((result) => ({
-                result,
-                lineItem: lineItems.find((li) => li.id === result.lineItemId)!,
-              }));
-            return {
-              section,
-              teacherNames: section.teacherIds.map((id) => fullName(personById(id))),
-              percent,
-              letter: letterFor(percent, db.school.scoreScale),
-              missingCount: results.filter((r) => r.status === "missing").length,
-              recent,
-            };
-          });
+        const view = studentWork(context, input.studentId);
+        return view.sections.map((section) => {
+          const book = bookOf(section, periodIdOf(input.gradingPeriodId));
+          const { categories, lineItems } = book;
+          const results = book.results.filter((r) => r.studentId === input.studentId);
+          // Students and parents see held work only once the teacher posts it; missing work still shows.
+          const posted = view.seesHeld
+            ? results
+            : results.filter((r) => assignmentOf(lineItemFor(r.lineItemId)).posted);
+          const percent = weightedPercent(categories, lineItems, posted);
+          const recent = posted
+            .filter((r) => r.gradedAt)
+            .sort(
+              (a, b) =>
+                b.gradedAt!.localeCompare(a.gradedAt!) || a.lineItemId.localeCompare(b.lineItemId),
+            )
+            .slice(0, 3)
+            .map((result) => ({
+              result,
+              lineItem: lineItems.find((li) => li.id === result.lineItemId)!,
+            }));
+          return {
+            section,
+            teacherNames: section.teacherIds.map((id) => fullName(personById(id))),
+            percent,
+            letter: letterFor(percent, db.school.scoreScale),
+            missingCount: results.filter((r) => r.status === "missing").length,
+            recent,
+          };
+        });
       }),
       section: os.gradebook.section.handler(({ context, input }) => {
         const section = sectionFor(context, input.sectionId);
-        const { categories, lineItems, results } = bookOf(section);
-        const students = section.studentIds
-          .map(personById)
-          .sort((a, b) => a.familyName.localeCompare(b.familyName));
+        const { categories, lineItems, results } = bookOf(
+          section,
+          periodIdOf(input.gradingPeriodId),
+        );
+        const students = section.studentIds.map(personById).sort(byName);
         const averages = Object.fromEntries(
           students.map((s) => [
             s.id,
@@ -563,48 +644,52 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
           };
           db.results.push(result);
         }
-        result.score = input.score;
-        result.status = input.status ?? (input.score === null ? result.status : "graded");
-        result.gradedAt = input.score === null ? result.gradedAt : now;
+        const { comment, ...change } = gradeChange(result, input, now);
+        Object.assign(result, change);
+        if (comment) result.comment = comment;
+        else delete result.comment;
         return result;
       }),
       trend: os.gradebook.trend.handler(({ context, input }) => {
-        assertCanSeeStudent(context, input.studentId, "grades");
-        return db.sections
-          .filter((s) => s.studentIds.includes(input.studentId))
-          .map((section) => {
-            const { categories, lineItems, results } = bookOf(section);
-            const own = results.filter((r) => r.studentId === input.studentId);
-            // Missing work counts from its due date; graded work from when it was graded.
-            const dateOf = (r: (typeof own)[number]) =>
-              r.status === "missing"
-                ? lineItems.find((li) => li.id === r.lineItemId)!.dueAt.slice(0, 10)
-                : r.gradedAt?.slice(0, 10);
-            const dates = [
-              ...new Set(own.map(dateOf).filter((d): d is string => Boolean(d))),
-            ].sort();
-            const points = dates.flatMap((date) => {
-              const p = weightedPercent(
-                categories,
-                lineItems,
-                own.filter((r) => (dateOf(r) ?? "9999") <= date),
-              );
-              return p === null ? [] : [{ date, percent: p }];
-            });
-            return { sectionId: section.id, points };
+        const view = studentWork(context, input.studentId);
+        return view.sections.map((section) => {
+          const { categories, lineItems, results } = bookOf(section, periodIdOf());
+          const own = results.filter(
+            (r) =>
+              r.studentId === input.studentId &&
+              (view.seesHeld || assignmentOf(lineItemFor(r.lineItemId)).posted),
+          );
+          // Missing work counts from its due date; graded work from when it was graded.
+          const dateOf = (r: (typeof own)[number]) =>
+            r.status === "missing"
+              ? lineItems.find((li) => li.id === r.lineItemId)!.dueAt.slice(0, 10)
+              : r.gradedAt?.slice(0, 10);
+          const dates = [...new Set(own.map(dateOf).filter((d): d is string => Boolean(d)))].sort();
+          const points = dates.flatMap((date) => {
+            const p = weightedPercent(
+              categories,
+              lineItems,
+              own.filter((r) => (dateOf(r) ?? "9999") <= date),
+            );
+            return p === null ? [] : [{ date, percent: p }];
           });
+          return { sectionId: section.id, points };
+        });
       }),
       glance: os.gradebook.glance.handler(({ context, input }) => {
         const section = sectionFor(context, input.sectionId);
-        const { categories, lineItems, results } = bookOf(section);
-        const perStudent = section.studentIds.map((id) => {
-          const own = results.filter((r) => r.studentId === id);
-          return {
-            student: personById(id),
-            percent: weightedPercent(categories, lineItems, own),
-            missing: own.filter((r) => r.status === "missing").length,
-          };
-        });
+        const { categories, lineItems, results } = bookOf(section, periodIdOf());
+        const perStudent = section.studentIds
+          .map(personById)
+          .sort(byName)
+          .map((student) => {
+            const own = results.filter((r) => r.studentId === student.id);
+            return {
+              student,
+              percent: weightedPercent(categories, lineItems, own),
+              missing: own.filter((r) => r.status === "missing").length,
+            };
+          });
         const distribution = db.school.scoreScale.map(({ label }) => ({
           letter: label,
           count: perStudent.filter((s) => letterFor(s.percent, db.school.scoreScale) === label)
@@ -638,13 +723,16 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
     },
     assignments: {
       todo: os.assignments.todo.handler(({ context, input }) => {
-        assertCanSeeStudent(context, input.studentId, "grades");
+        const view = studentWork(context, input.studentId);
         const horizon = addDays(db.today, 14);
         return db.results
           .filter((r) => r.studentId === input.studentId)
-          .map((result) => {
+          .flatMap((result) => {
             const lineItem = db.lineItems.find((li) => li.id === result.lineItemId)!;
-            const section = db.sections.find((s) => s.id === lineItem.sectionId)!;
+            const section = view.sections.find((s) => s.id === lineItem.sectionId);
+            return section ? [{ result, lineItem, section }] : [];
+          })
+          .map(({ result, lineItem, section }) => {
             const due = lineItem.dueAt.slice(0, 10);
             const turnedIn = result.status !== "notSubmitted" && result.status !== "missing";
             const state = turnedIn
@@ -654,7 +742,10 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
                 : due === db.today
                   ? "dueToday"
                   : "upcoming";
-            return { lineItem, section, result, state } as const;
+            // Students and parents see held scores only once posted.
+            const shown =
+              view.seesHeld || assignmentOf(lineItem).posted ? result : heldResult(result);
+            return { lineItem, section, result: shown, state } as const;
           })
           .filter((t) =>
             t.state === "overdue"
@@ -662,7 +753,11 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
               : t.lineItem.dueAt.slice(0, 10) >= db.today &&
                 t.lineItem.dueAt.slice(0, 10) <= horizon,
           )
-          .sort((a, b) => a.lineItem.dueAt.localeCompare(b.lineItem.dueAt));
+          .sort(
+            (a, b) =>
+              a.lineItem.dueAt.localeCompare(b.lineItem.dueAt) ||
+              a.lineItem.id.localeCompare(b.lineItem.id),
+          );
       }),
       toGrade: os.assignments.toGrade.handler(({ context }) => {
         const viewing = viewer(context);
@@ -683,7 +778,146 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
               })),
           )
           .filter((x) => x.waiting > 0)
-          .sort((a, b) => a.lineItem.dueAt.localeCompare(b.lineItem.dueAt));
+          .sort(
+            (a, b) =>
+              a.lineItem.dueAt.localeCompare(b.lineItem.dueAt) ||
+              a.lineItem.id.localeCompare(b.lineItem.id),
+          );
+      }),
+      list: os.assignments.list.handler(({ context, input }) => {
+        const section = sectionFor(context, input.sectionId);
+        const { categories, lineItems, results } = bookOf(section);
+        const done = new Set(["submitted", "graded", "late"]);
+        // Only students on today's register count, so "turned in" never exceeds the class size.
+        const register = new Set(onRegister(section));
+        return {
+          categories,
+          students: register.size,
+          assignments: lineItems.toReversed().map((li) => ({
+            assignment: assignmentOf(li),
+            turnedIn: results.filter(
+              (r) => r.lineItemId === li.id && done.has(r.status) && register.has(r.studentId),
+            ).length,
+          })),
+        };
+      }),
+      get: os.assignments.get.handler(({ context, input }) => {
+        const viewing = viewer(context);
+        const lineItem = lineItemFor(input.assignmentId);
+        const section = db.sections.find((s) => s.id === lineItem.sectionId)!;
+        const assignment = assignmentOf(lineItem);
+        const studentId = input.studentId ?? (hasRole(viewing, "student") ? viewing.id : undefined);
+        if (!studentId) {
+          sectionFor(context, section.id);
+          return { assignment, section, submission: null, result: null };
+        }
+        const view = studentWork(context, studentId);
+        if (!section.studentIds.includes(studentId)) throw new ORPCError("NOT_FOUND");
+        if (!view.sections.includes(section)) throw new ORPCError("FORBIDDEN");
+        const result = resultOf(lineItem.id, studentId);
+        return {
+          assignment,
+          section,
+          submission: submissionOf(lineItem.id, studentId),
+          // Staff see held scores; students and parents only once posted.
+          result: result && !view.seesHeld && !assignment.posted ? heldResult(result) : result,
+        };
+      }),
+      save: os.assignments.save.handler(({ context, input }) => {
+        const section = sectionFor(context, input.sectionId, "grade");
+        if (!db.categories.some((c) => c.id === input.categoryId && c.sectionId === section.id))
+          throw new ORPCError("BAD_REQUEST", { message: "Pick one of the class's categories." });
+        const { id, attachments, submission, ...fields } = input;
+        const due = input.dueAt.slice(0, 10);
+        const periods = db.school.gradingPeriods;
+        const gradingPeriodId = (
+          periods.find((p) => p.startsOn <= due && due <= p.endsOn) ?? periods.at(-1)!
+        ).id;
+        let lineItem: LineItem;
+        if (id) {
+          lineItem = lineItemFor(id);
+          if (lineItem.sectionId !== section.id) throw new ORPCError("NOT_FOUND");
+          Object.assign(lineItem, fields, { gradingPeriodId });
+        } else {
+          lineItem = {
+            id: `assignment-${crypto.randomUUID()}`,
+            schoolId: db.school.id,
+            ...fields,
+            gradingPeriodId,
+            assignedAt: stamp(),
+            source: "assignments",
+          };
+          db.lineItems.push(lineItem);
+        }
+        // New work starts held; editing keeps what the teacher chose.
+        const posted = id ? assignmentOf(lineItem).posted : false;
+        assignmentMeta.set(lineItem.id, { attachments, submission, posted });
+        return assignmentOf(lineItem);
+      }),
+      submit: os.assignments.submit.handler(({ context, input }) => {
+        const viewing = viewer(context);
+        const lineItem = lineItemFor(input.assignmentId);
+        const section = db.sections.find((s) => s.id === lineItem.sectionId)!;
+        // Students from grade 6, enrolled in the class today (issue 128).
+        if (
+          !hasRole(viewing, "student") ||
+          !handsInOnline(viewing) ||
+          !onRegister(section).includes(viewing.id)
+        )
+          throw new ORPCError("FORBIDDEN");
+        const assignment = assignmentOf(lineItem);
+        if (assignment.submission !== "online")
+          throw new ORPCError("BAD_REQUEST", { message: "This work is not handed in online." });
+        const submittedAt = stamp();
+        const submission = {
+          lineItemId: lineItem.id,
+          studentId: viewing.id,
+          text: input.text,
+          attachments: input.attachments,
+          submittedAt,
+        };
+        const i = submissions.findIndex(
+          (x) => x.lineItemId === lineItem.id && x.studentId === viewing.id,
+        );
+        if (i >= 0) submissions.splice(i, 1);
+        submissions.push(submission);
+        const result = resultFor(lineItem.id, viewing.id);
+        if (result.status !== "graded" && result.status !== "excused")
+          result.status = submittedAt > lineItem.dueAt ? "late" : "submitted";
+        result.submittedAt = submittedAt;
+        return { submission, result: assignment.posted ? result : heldResult(result) };
+      }),
+      queue: os.assignments.queue.handler(({ context, input }) => {
+        const lineItem = lineItemFor(input.assignmentId);
+        const section = sectionFor(context, lineItem.sectionId);
+        const entries = onRegister(section)
+          .map(personById)
+          .sort((a, b) => a.familyName.localeCompare(b.familyName))
+          .map((student) => ({
+            student,
+            submission: submissionOf(lineItem.id, student.id),
+            result: resultOf(lineItem.id, student.id),
+          }));
+        return { assignment: assignmentOf(lineItem), section, entries };
+      }),
+      grade: os.assignments.grade.handler(({ context, input }) => {
+        const lineItem = lineItemFor(input.assignmentId);
+        const section = sectionFor(context, lineItem.sectionId, "grade");
+        if (!section.studentIds.includes(input.studentId)) throw new ORPCError("NOT_FOUND");
+        assertNotOwnChild(context, input.studentId);
+        const result = resultFor(lineItem.id, input.studentId);
+        const { comment, ...change } = gradeChange(result, input, stamp());
+        Object.assign(result, change);
+        if (comment) result.comment = comment;
+        else delete result.comment;
+        return result;
+      }),
+      setPosted: os.assignments.setPosted.handler(({ context, input }) => {
+        const lineItem = lineItemFor(input.assignmentId);
+        sectionFor(context, lineItem.sectionId, "grade");
+        const { lineItem: _li, ...meta } = assignmentOf(lineItem);
+        assignmentMeta.set(lineItem.id, { ...meta, posted: input.posted });
+        return assignmentOf(lineItem);
       }),
     },
     attendance: {
@@ -709,6 +943,7 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         return {
           date: db.today,
           taken: taken.length > 0,
+          codes: ["present", "absent", "tardy", "excused"] as AttendanceStatus[],
           entries: onRegister(section).map((id) => ({
             student: personById(id),
             status: taken.find((a) => a.studentId === id)?.status ?? null,
@@ -718,18 +953,22 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
       take: os.attendance.take.handler(({ context, input }) => {
         const section = sectionFor(context, input.sectionId, "register");
         const register = onRegister(section);
+        // The day the teacher took it (the screen sends it), within the window (as the server).
+        const day = input.date;
+        if (day > db.today || day < addDays(db.today, -TAKE_WINDOW_DAYS))
+          throw new ORPCError("BAD_REQUEST", { message: TAKE_WINDOW_MESSAGE });
         for (const entry of input.entries) {
           if (!register.includes(entry.studentId)) throw new ORPCError("FORBIDDEN");
           assertNotOwnChild(context, entry.studentId);
         }
         for (const entry of input.entries) {
-          const id = `att-${entry.studentId}-${section.id}-${db.today}`;
+          const id = `att-${entry.studentId}-${section.id}-${day}`;
           db.attendance = db.attendance.filter((a) => a.id !== id);
           db.attendance.push({
             id,
             schoolId: db.school.id,
             studentId: entry.studentId,
-            date: db.today,
+            date: day,
             sectionId: section.id,
             status: entry.status,
           });
@@ -737,9 +976,9 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         return { saved: input.entries.length };
       }),
       absencesToday: os.attendance.absencesToday.handler(({ context }) => {
-        if (!isAdmin(viewer(context), "office")) throw new ORPCError("FORBIDDEN");
+        if (!isOffice(viewer(context))) throw new ORPCError("FORBIDDEN");
         return db.attendance
-          .filter((a) => a.date === db.today && a.sectionId === null && a.status !== "present")
+          .filter((a) => a.date === db.today && a.sectionId === null && a.status === "absent")
           .map((record) => ({
             record,
             student: personById(record.studentId),
@@ -748,6 +987,33 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
               .flatMap((f) => f.guardianIds.map(personById)),
           }))
           .sort((a, b) => Number(Boolean(a.record.reason)) - Number(Boolean(b.record.reason)));
+      }),
+      correct: os.attendance.correct.handler(({ context, input }) => {
+        if (!isOffice(viewer(context))) throw new ORPCError("FORBIDDEN");
+        if (input.date > db.today) throw new ORPCError("BAD_REQUEST");
+        assertNotOwnChild(context, input.studentId);
+        const record = {
+          id: `att-${input.studentId}-${input.sectionId ?? "day"}-${input.date}`,
+          schoolId: db.school.id,
+          studentId: input.studentId,
+          date: input.date,
+          sectionId: input.sectionId,
+          status: input.status,
+          reason: input.reason,
+        };
+        db.attendance = [...db.attendance.filter((a) => a.id !== record.id), record];
+        return record;
+      }),
+      register: os.attendance.register.handler(({ context, input }) => {
+        if (!isOffice(viewer(context))) throw new ORPCError("FORBIDDEN");
+        return db.attendance
+          .filter((a) => a.sectionId === null && a.date >= input.from && a.date <= input.to)
+          .map((record) => ({ record, student: personById(record.studentId) }))
+          .sort(
+            (a, b) =>
+              a.record.date.localeCompare(b.record.date) ||
+              a.student.familyName.localeCompare(b.student.familyName),
+          );
       }),
     },
     announcements: {
@@ -1112,6 +1378,25 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         return buildOneRoster(db, input);
       }),
     },
+    feedback: {
+      send: os.feedback.send.handler(({ context, input }) => {
+        const person = viewer(context);
+        const id = `feedback-${db.feedback.length + 1}`;
+        db.feedback.push({
+          id,
+          schoolId: db.school.id,
+          at: admin.stamp(),
+          personId: person.id,
+          personName: `${person.givenName} ${person.familyName}`,
+          ...input,
+        });
+        return { id };
+      }),
+      list: os.feedback.list.handler(({ context }) => {
+        admin.principalOnly(viewer(context));
+        return db.feedback.toReversed();
+      }),
+    },
     imports: {
       preview: os.imports.preview.handler(({ context, input }) => {
         admin.officeOrPrincipal(viewer(context));
@@ -1120,58 +1405,37 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
       }),
       commit: os.imports.commit.handler(async ({ context, input }) => {
         admin.officeOrPrincipal(viewer(context));
-        const { rows } = readRows(input.csv);
-        const proposal = proposeFamilies(rows, db.people);
-        const undecided = proposal.uncertain.filter((u) => !input.decisions[u.id]);
-        if (undecided.length)
+        const plan = importPlanFor(input.csv, db.people, input.decisions);
+        if (plan.undecided)
           throw new ORPCError("BAD_REQUEST", {
-            message: `${undecided.length} families still need a decision.`,
+            message: `${plan.undecided} families still need a decision.`,
           });
-        const { families, skipLines } = applyDecisions(
-          proposal.families,
-          proposal.uncertain,
-          input.decisions,
-        );
         const report = {
           studentsAdded: 0,
           guardiansAdded: 0,
           familiesAdded: 0,
-          rowsSkipped: [...skipLines].sort((a, b) => a - b),
+          rowsSkipped: plan.rowsSkipped,
         };
         const batch = Date.now().toString(36);
-        for (const fam of families) {
-          const famRows = rows.filter(
-            (r) => fam.rowLines.includes(r.line) && !skipLines.has(r.line),
+        let n = 0;
+        for (const fam of plan.families) {
+          const add = (p: Omit<Person, "id" | "schoolId">) => {
+            const id = PersonId.parse(`import-${batch}-${++n}`);
+            db.people.push({ id, schoolId: db.school.id, ...p });
+            return id;
+          };
+          const studentIds = fam.students.map((st) =>
+            add({ ...st, roles: ["student"], permissions: [] }),
           );
-          if (!famRows.length) continue;
-          const guardianIds: PersonId[] = [];
-          const studentIds: PersonId[] = [];
-          for (const r of famRows) {
-            const id = `import-${batch}-${r.line}`;
-            db.people.push({
-              id: PersonId.parse(`${id}-s`),
-              schoolId: db.school.id,
-              givenName: r.student.givenName,
-              familyName: r.student.familyName,
-              gradeLevel: r.student.gradeLevel,
-              roles: ["student"],
-              permissions: [],
-            });
-            studentIds.push(PersonId.parse(`${id}-s`));
-            report.studentsAdded++;
-            // One guardian record per person: the same email or phone is the same guardian.
-            const g = r.guardian;
-            const same = famRows.find(
-              (o) =>
-                o.line < r.line &&
-                ((g.email && o.guardian.email === g.email) ||
-                  (g.phone && o.guardian.phone === g.phone)) &&
-                o.guardian.givenName === g.givenName,
-            );
-            if (!g.givenName || same) continue;
-            db.people.push({
-              id: PersonId.parse(`${id}-g`),
-              schoolId: db.school.id,
+          const guardianIds = fam.guardians.map((g) => {
+            const known = g.existingId && db.people.find((p) => p.id === g.existingId);
+            if (known) {
+              // A teacher who is also a parent gains the parent role, so they see their child.
+              if (!known.roles.includes("parent")) known.roles = [...known.roles, "parent"];
+              return known.id;
+            }
+            report.guardiansAdded++;
+            return add({
               givenName: g.givenName,
               familyName: g.familyName,
               ...(g.email ? { email: g.email } : {}),
@@ -1179,13 +1443,12 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
               roles: ["parent"],
               permissions: [],
             });
-            guardianIds.push(PersonId.parse(`${id}-g`));
-            report.guardiansAdded++;
-          }
+          });
+          report.studentsAdded += studentIds.length;
           db.families.push({
-            id: `family-${batch}-${fam.key}`,
+            id: `family-${batch}-${report.familiesAdded}`,
             schoolId: db.school.id,
-            name: `${famRows[0]!.guardian.familyName || famRows[0]!.student.familyName} family`,
+            name: fam.name,
             guardianIds,
             studentIds,
           });
@@ -1308,10 +1571,20 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
           events,
         );
       }),
-      feedLink: os.calendar.feedLink.handler(({ context }) => feedLink(context)),
-      resetFeed: os.calendar.resetFeed.handler(({ context }) => {
-        feedTokens.delete(viewer(context).id);
-        return feedLink(context);
+      feedLink: os.calendar.feedLink.handler(({ context, input }) =>
+        feedLink(context, input?.sectionId),
+      ),
+      resetFeed: os.calendar.resetFeed.handler(({ context, input }) =>
+        feedLink(context, input?.sectionId, true),
+      ),
+      feedSettings: os.calendar.feedSettings.handler(({ context }) => {
+        principalOnly(context);
+        return feedSettings;
+      }),
+      setFeedSettings: os.calendar.setFeedSettings.handler(({ context, input }) => {
+        principalOnly(context);
+        feedSettings = input;
+        return feedSettings;
       }),
     },
     messaging: {
@@ -1366,6 +1639,22 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         thread.archivedBy = toggle(thread.archivedBy, me.id, input.archived);
         return threadView(thread, me.id);
       }),
+      oversee: os.messaging.oversee.handler(({ context, input }) => {
+        const me = viewer(context);
+        if (!isOffice(me)) throw new ORPCError("FORBIDDEN");
+        const thread = db.threads.find((t) => t.id === input.threadId);
+        if (!thread) throw new ORPCError("NOT_FOUND");
+        db.auditLog.push({
+          id: `audit-${db.auditLog.length + 1}`,
+          schoolId: db.school.id,
+          at: admin.stamp(),
+          actorId: me.id,
+          action: "thread.opened",
+          subjectId: thread.id,
+          reason: input.reason,
+        });
+        return threadView(thread, me.id);
+      }),
     },
   });
 
@@ -1401,7 +1690,7 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
    * Parents and students reply only. Families are reached through their child.
    */
   function recipients(person: SchoolPerson): RecipientClass[] {
-    const all = hasRole(person, "admin") && person.permissions.some((p) => p !== "billing");
+    const all = isOffice(person);
     if (!hasRole(person, "teacher") && !all) return [];
     const guardiansOf = (studentId: PersonId) =>
       db.families

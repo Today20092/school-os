@@ -7,17 +7,25 @@ import {
   DownloadIcon,
   PlusIcon,
   RssIcon,
+  CalendarPlusIcon,
 } from "lucide-react";
-import { createElement, useMemo, useState } from "react";
+import { createElement, useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { arSA, enUS } from "react-day-picker/locale";
-import type { CalendarEvent, ClassColor, Person } from "@school-os/contract";
+import type {
+  CalendarEvent,
+  ClassColor,
+  FeedSettings,
+  Person,
+  Role,
+  SectionId,
+} from "@school-os/contract";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { WorkKindIcon } from "@school-os/ui/components/work-kind";
 import { Badge } from "@school-os/ui/components/badge";
 import { IconTile } from "@school-os/ui/components/icon-tile";
-import { Button } from "@school-os/ui/components/button";
+import { Button, buttonVariants } from "@school-os/ui/components/button";
 import { Calendar } from "@school-os/ui/components/calendar";
 import { Checkbox } from "@school-os/ui/components/checkbox";
 import {
@@ -33,6 +41,13 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@school-os/ui/
 import { Field, FieldGroup, FieldLabel } from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
 import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@school-os/ui/components/select";
 import { Skeleton } from "@school-os/ui/components/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@school-os/ui/components/toggle-group";
 import { eventKindIcon, workKindIcon } from "@school-os/ui/lib/icons";
@@ -55,8 +70,10 @@ import {
   useCalendarFeedLink,
   useCalendarFile,
   useCalendarSections,
+  useFeedSettings,
   useMe,
   useResetCalendarFeed,
+  useSetFeedSettings,
 } from "../hooks.ts";
 
 const MAX_CHIPS = 3;
@@ -287,6 +304,9 @@ export function CalendarPage({
             ))}
           </fieldset>
           <AddToCalendar />
+          {hasRole(me.person, "admin") && me.person.permissions.includes("principal") && (
+            <FeedSwitches />
+          )}
         </aside>
       </div>
 
@@ -806,12 +826,19 @@ function AddToCalendar() {
   );
 }
 
-/** Placeholder for the private iCal feed (#36): the link and reset work against fake data; no feed is served yet. */
+/** The private iCal feed (#36): a secret link to copy or open in a calendar app, and a reset. */
 function FeedLink() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const feed = useCalendarFeedLink(open);
+  const [sectionId, setSectionId] = useState<SectionId>();
+  const sections = useCalendarSections();
+  const feed = useCalendarFeedLink(open, sectionId);
   const reset = useResetCalendarFeed();
+  const off = !!feed.error && "code" in feed.error && feed.error.code === "FORBIDDEN";
+  const options = [
+    { value: "", label: t("calendar.feed.mine") },
+    ...(sections.data ?? []).map((s) => ({ value: s.id as string, label: s.courseName })),
+  ];
   const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -843,11 +870,36 @@ function FeedLink() {
           <DialogDescription>{t("calendar.feed.description")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
+          {options.length > 1 && (
+            <Field>
+              <FieldLabel htmlFor="feed-which">{t("calendar.feed.which")}</FieldLabel>
+              <Select
+                items={options}
+                value={sectionId ?? ""}
+                onValueChange={(v) => {
+                  setSectionId(sections.data?.find((s) => s.id === v)?.id);
+                  setConfirming(false);
+                  setCopied(false);
+                }}
+              >
+                <SelectTrigger id="feed-which" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      <bdi>{o.label}</bdi>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
           {feed.isPending ? (
             <Skeleton className="h-9" />
           ) : feed.isError ? (
             <p role="alert" className="text-sm">
-              {t("calendar.feed.loadFailed")}
+              {off ? t("calendar.feed.off") : t("calendar.feed.loadFailed")}
             </p>
           ) : (
             <div className="flex gap-2">
@@ -863,6 +915,15 @@ function FeedLink() {
                 {copied ? t("calendar.feed.copied") : t("calendar.feed.copy")}
               </Button>
             </div>
+          )}
+          {feed.data && (
+            <a
+              className={buttonVariants({ variant: "outline" })}
+              href={feed.data.url.replace(/^https?:/, "webcal:")}
+            >
+              <CalendarPlusIcon data-icon="inline-start" aria-hidden="true" />
+              {t("calendar.feed.subscribe")}
+            </a>
           )}
           <output className="sr-only">{copied ? t("calendar.feed.copiedStatus") : ""}</output>
           <p className="text-sm">
@@ -881,7 +942,7 @@ function FeedLink() {
                 variant="danger"
                 disabled={reset.isPending}
                 onClick={() =>
-                  reset.mutate(undefined, {
+                  reset.mutate(sectionId ? { sectionId } : {}, {
                     onSuccess: () => {
                       setConfirming(false);
                       setCopied(false);
@@ -893,12 +954,122 @@ function FeedLink() {
               </Button>
             </>
           ) : (
-            <Button variant="destructive" onClick={() => setConfirming(true)}>
+            <Button variant="destructive" disabled={!feed.data} onClick={() => setConfirming(true)}>
               {t("calendar.feed.reset")}
             </Button>
           )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const FEED_ROLES: Role[] = ["parent", "student", "teacher"];
+
+/** The principal's feed switches (#36): private feeds on or off, off by role, and the public feed. */
+function FeedSwitches() {
+  const { t } = useTranslation();
+  const current = useFeedSettings(true);
+  return (
+    <PageSection
+      title={t("calendar.feedSettings.title")}
+      description={t("calendar.feedSettings.description")}
+    >
+      {current.isPending ? (
+        <Skeleton className="h-24" />
+      ) : current.isError ? (
+        <ErrorText>{t("calendar.feedSettings.loadFailed")}</ErrorText>
+      ) : (
+        <FeedSwitchesForm saved={current.data} />
+      )}
+    </PageSection>
+  );
+}
+
+function FeedSwitchesForm({ saved }: { saved: FeedSettings }) {
+  const { t } = useTranslation();
+  const save = useSetFeedSettings();
+  const [draft, setDraft] = useState(saved);
+  const [done, setDone] = useState(false);
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+  const set = (next: Partial<FeedSettings>) => {
+    setDone(false);
+    setDraft((d) => ({ ...d, ...next }));
+  };
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <SwitchRow
+        checked={draft.enabled}
+        onChange={(on) => set({ enabled: on })}
+        label={t("calendar.feedSettings.enabled")}
+        help={t("calendar.feedSettings.enabledHelp")}
+      />
+      <fieldset className="flex flex-col gap-2 ps-6" disabled={!draft.enabled}>
+        <legend className="mb-1 text-muted-foreground">{t("calendar.feedSettings.offFor")}</legend>
+        {FEED_ROLES.map((role) => (
+          <label key={role} className="flex items-center gap-2">
+            <Checkbox
+              checked={draft.offForRoles.includes(role)}
+              disabled={!draft.enabled}
+              onCheckedChange={(on) =>
+                set({
+                  offForRoles: on
+                    ? [...draft.offForRoles, role]
+                    : draft.offForRoles.filter((r) => r !== role),
+                })
+              }
+            />
+            {t(`roles.${role}`)}
+          </label>
+        ))}
+      </fieldset>
+      <SwitchRow
+        checked={draft.publicFeed}
+        onChange={(on) => set({ publicFeed: on })}
+        label={t("calendar.feedSettings.publicFeed")}
+        help={t("calendar.feedSettings.publicFeedHelp")}
+      />
+      {changed && (
+        <div>
+          <Button
+            disabled={save.isPending}
+            onClick={() => save.mutate(draft, { onSuccess: () => setDone(true) })}
+          >
+            {t("calendar.feedSettings.save")}
+          </Button>
+        </div>
+      )}
+      <div aria-live="polite" className="empty:hidden">
+        {done && !changed && <p>{t("calendar.feedSettings.saved")}</p>}
+        {save.isError && <ErrorText>{t("calendar.feedSettings.saveFailed")}</ErrorText>}
+      </div>
+    </div>
+  );
+}
+
+function SwitchRow(props: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  label: string;
+  help: string;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox
+        id={id}
+        aria-describedby={`${id}-help`}
+        checked={props.checked}
+        onCheckedChange={props.onChange}
+      />
+      <div>
+        <label htmlFor={id} className="font-medium">
+          {props.label}
+        </label>
+        <p id={`${id}-help`} className="text-muted-foreground">
+          {props.help}
+        </p>
+      </div>
+    </div>
   );
 }

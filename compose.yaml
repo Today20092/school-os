@@ -1,0 +1,87 @@
+# A school-os install (ADR 0008): the app, PostgreSQL, HTTPS and daily backups.
+# Copy .env.example to .env, fill it in, then: docker compose up -d. See docs/deploy.md.
+name: school-os
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    image: ${SCHOOL_OS_IMAGE:-school-os:latest}
+    build: .
+    restart: unless-stopped
+    env_file: ${SCHOOL_OS_ENV_FILE:-.env}
+    environment:
+      CONTROL_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/school_os_control
+    # Every start: create the control database if new, then back up and migrate every school
+    # (rolls back if a migration fails). Then serve.
+    command:
+      - sh
+      - -c
+      - school-os install && school-os upgrade --dir /backups && exec node apps/server/src/main.ts
+    volumes:
+      - files:/data/files
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SCHOOL_HOSTNAMES: ${SCHOOL_HOSTNAMES:?Set SCHOOL_HOSTNAMES in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Each school's rows daily, kept for BACKUP_KEEP_DAYS, plus a copy of its stored files in
+  # /backups/files. Copy the volume off the server (docs/deploy.md).
+  backup:
+    image: ${SCHOOL_OS_IMAGE:-school-os:latest}
+    build: .
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    env_file: ${SCHOOL_OS_ENV_FILE:-.env}
+    environment:
+      CONTROL_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/school_os_control
+    command:
+      - sh
+      - -c
+      - >-
+        while true; do
+        sleep 86400;
+        school-os backup --dir /backups --json;
+        find /backups -name '*.json' -mtime +$${BACKUP_KEEP_DAYS:-14} -delete;
+        done
+    volumes:
+      - backups:/backups
+      # Read-only: backup copies uploads into /backups/files; without this mount it sees none.
+      - files:/data/files:ro
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  files:
+  backups:
+  caddy_data:
+  caddy_config:

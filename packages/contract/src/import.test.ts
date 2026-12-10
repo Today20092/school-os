@@ -1,7 +1,7 @@
-import { PersonId, type Person } from "@school-os/contract";
+import { PersonId, type Person } from "./schemas.ts";
 import { describe, expect, it } from "vitest";
 
-import { applyDecisions, parseCsv, proposeFamilies, readRows } from "./import.ts";
+import { applyDecisions, importPlanFor, parseCsv, proposeFamilies, readRows } from "./import.ts";
 
 const header =
   "student_given_name,student_family_name,grade_level,guardian_given_name,guardian_family_name,guardian_email,guardian_phone";
@@ -100,5 +100,50 @@ describe("proposeFamilies", () => {
       [phone.id]: "join",
     });
     expect([...out.skipLines]).toEqual([3]);
+  });
+});
+
+describe("importPlanFor", () => {
+  const parent: Person = {
+    id: PersonId.parse("p-1"),
+    schoolId: "s",
+    givenName: "Huda",
+    familyName: "Najjar",
+    email: "family@example.org",
+    roles: ["parent"],
+    permissions: [],
+  };
+
+  it("adds a couple sharing one address with the address on the first guardian only", () => {
+    const plan = importPlanFor(
+      csv(
+        "Yusuf,Najjar,3,Huda,Najjar,family@example.org,",
+        "Yusuf,Najjar,3,Omar,Najjar,family@example.org,",
+      ),
+      [],
+      {},
+    );
+    expect(plan.families).toHaveLength(1);
+    expect(plan.families[0]!.students).toHaveLength(1);
+    expect(plan.families[0]!.guardians.map((g) => [g.givenName, g.email])).toEqual([
+      ["Huda", "family@example.org"],
+      ["Omar", undefined],
+    ]);
+  });
+
+  it("reuses someone already here only when the name matches their address", () => {
+    const file = csv(
+      "Maryam,Najjar,1,Huda,Najjar,FAMILY@example.org,",
+      "Maryam,Najjar,1,Omar,Najjar,family@example.org,",
+    );
+    const proposal = proposeFamilies(readRows(file).rows, [parent]);
+    const decisions = Object.fromEntries(
+      proposal.uncertain.map((u) => [u.id, "separate" as const]),
+    );
+    const [fam] = importPlanFor(file, [parent], decisions).families;
+    expect(fam!.guardians.map((g) => [g.givenName, g.existingId, g.email])).toEqual([
+      ["Huda", "p-1", "family@example.org"],
+      ["Omar", undefined, undefined],
+    ]);
   });
 });

@@ -13,6 +13,7 @@ export default defineConfig({
     proxy: {
       "/rpc": { target: server, changeOrigin: true },
       "/auth": { target: server, changeOrigin: true },
+      "/files": { target: server, changeOrigin: true },
     },
   },
 });

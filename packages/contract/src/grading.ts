@@ -1,6 +1,15 @@
-import type { Category, LineItem, Result, School } from "@school-os/contract";
+import type { Category, LineItem, Result, School } from "./schemas.ts";
 
-// shortcut: grading rules live with the fake server until the real server exists (#6); move them to the gradebook module then.
+// The school's grading rules, shared by the server and the fake school so both grade alike (issue 129).
+
+/** The grading period a day falls in; between periods the last one that started, else the first. */
+export function periodOn(periods: School["gradingPeriods"], day: string) {
+  return (
+    periods.find((p) => p.startsOn <= day && day <= p.endsOn) ??
+    periods.findLast((p) => p.startsOn <= day) ??
+    periods[0]
+  );
+}
 
 /** Does this result count toward the grade? Missing work counts as zero; excused and ungraded work don't count. */
 export function counts(result: Result) {

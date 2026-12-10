@@ -1,14 +1,18 @@
 // Connections: one control database, and one database per school found through it (ADR 0004).
 import { eq } from "drizzle-orm";
 import { config } from "../config.ts";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { log } from "../log.ts";
+import { drizzle, type NodePgDatabase, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { Pool } from "pg";
 import * as controlSchema from "./control-schema.ts";
 import * as schoolSchema from "./school-schema.ts";
 
 export { controlSchema, schoolSchema };
 export type ControlDb = NodePgDatabase<typeof controlSchema> & { $client: Pool };
-export type SchoolDb = NodePgDatabase<typeof schoolSchema> & { $client: Pool };
+/** A school database or a transaction on it: the queries are the same. */
+export type SchoolDb = PgDatabase<NodePgQueryResultHKT, typeof schoolSchema>;
+type SchoolPool = NodePgDatabase<typeof schoolSchema> & { $client: Pool };
 
 export const CONTROL_DATABASE_URL =
   config.CONTROL_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/school_os_control";
@@ -18,8 +22,7 @@ export const CONTROL_DATABASE_URL =
  * with no listener that crashes the whole server. Log it instead: the pool reconnects on next use.
  */
 function survivesDrops<T extends { $client: Pool }>(db: T): T {
-  // oxlint-disable-next-line no-console -- an idle pool error has no caller to throw to.
-  db.$client.on("error", (error) => console.error("postgres pool:", error.message));
+  db.$client.on("error", (error) => log.error("postgres pool error", { error }));
   return db;
 }
 
@@ -29,8 +32,8 @@ export const controlDb: ControlDb = survivesDrops(
 
 // shortcut: one pool per school (pg's default, 10 connections), kept for the life of the process,
 // and a school's host is looked up once; restart after moving a school. Revisit with many schools.
-const pools = new Map<string, SchoolDb>();
-export function schoolDb(databaseUrl: string): SchoolDb {
+const pools = new Map<string, SchoolPool>();
+export function schoolDb(databaseUrl: string): SchoolPool {
   let db = pools.get(databaseUrl);
   if (!db) {
     db = survivesDrops(drizzle(databaseUrl, { schema: schoolSchema }));
@@ -39,7 +42,7 @@ export function schoolDb(databaseUrl: string): SchoolDb {
   return db;
 }
 
-export type SchoolConnection = { schoolId: string; db: SchoolDb };
+export type SchoolConnection = { schoolId: string; db: SchoolDb; hostname?: string };
 const byHost = new Map<string, SchoolConnection>();
 
 /** The school that requests on this host name belong to, or undefined for an unknown host. */
@@ -51,7 +54,7 @@ export async function schoolForHost(hostname: string): Promise<SchoolConnection 
     .from(controlSchema.school)
     .where(eq(controlSchema.school.hostname, hostname));
   if (!row) return undefined;
-  const connection = { schoolId: row.id, db: schoolDb(row.databaseUrl) };
+  const connection = { schoolId: row.id, db: schoolDb(row.databaseUrl), hostname: row.hostname };
   byHost.set(hostname, connection);
   return connection;
 }

@@ -44,6 +44,7 @@ describe("cover grants", () => {
     const saved = await school.attendance.take({
       sectionId: section.id,
       entries: today.entries.map((e) => ({ studentId: e.student.id, status: "present" })),
+      date: today.date,
     });
     expect(saved.saved).toBe(roster.length);
     viewer.id = DEMO.teacher;
@@ -110,6 +111,7 @@ describe("dated enrolments", () => {
       teacher.attendance.take({
         sectionId: section!.id,
         entries: [{ studentId: left[0]!.id, status: "present" }],
+        date: today.date,
       }),
     ).rejects.toThrow("Forbidden");
   });

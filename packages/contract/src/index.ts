@@ -22,11 +22,13 @@ import {
   Notice,
   Person,
   PushSubscription,
+  Feedback,
   Project,
   ProjectLabel,
   ProjectStage,
   Result,
   ResultStatus,
+  Role,
   School,
   Section,
   Thread,
@@ -36,6 +38,14 @@ import {
   PersonId,
   SectionId,
 } from "./schemas.ts";
+import {
+  Assignment,
+  AssignmentDraft,
+  GradeInput,
+  QueueEntry,
+  Submission,
+  SubmissionDraft,
+} from "./assignments.ts";
 
 // Every record carries schoolId, so exports, audits and multi-school accounts never lose track of the school.
 const id = z.string().min(1);
@@ -71,6 +81,14 @@ const AnnouncementInput = z.object({
 });
 
 const MAX_RANGE_DAYS = 100;
+
+/**
+ * How far back a teacher's register may land (today and this many days before): a change queued
+ * offline over a long weekend still saves. Older days go to the office's correction.
+ */
+export const TAKE_WINDOW_DAYS = 7;
+export const TAKE_WINDOW_MESSAGE =
+  "Attendance can be saved for today and the week before only. Ask the office.";
 /** School dates, YYYY-MM-DD, both inclusive. */
 const CalendarRange = z
   .object({ from: z.iso.date(), to: z.iso.date(), studentId: PersonId.optional() })
@@ -89,6 +107,14 @@ export const NewPersonalEvent = z.object({
 
 /** A private iCal feed link (#36). A secret: anyone with the link can read the feed. */
 export const CalendarFeedLink = z.object({ schoolId: id, url: z.url() });
+/** Which feed link: the person's own (no class) or one class they are in (#36). */
+const FeedOf = z.object({ sectionId: SectionId.optional() }).optional();
+/** School-wide feed switches (#36): private feeds on or off, off for some roles, and the public feed. */
+export const FeedSettings = z.object({
+  enabled: z.boolean(),
+  offForRoles: z.array(Role),
+  publicFeed: z.boolean(),
+});
 const MessageBody = z.string().trim().min(1).max(5000);
 
 /** A thread as the signed-in person sees it: everyone in it, and their own read, star and archive. */
@@ -115,6 +141,7 @@ export const RecipientClass = z.object({
 
 export type NewPersonalEvent = z.infer<typeof NewPersonalEvent>;
 export type CalendarFeedLink = z.infer<typeof CalendarFeedLink>;
+export type FeedSettings = z.infer<typeof FeedSettings>;
 export type ClassColor = z.infer<typeof ClassColor>;
 export type TodoItem = z.infer<typeof TodoItem>;
 export type ClassGrade = z.infer<typeof ClassGrade>;
@@ -288,20 +315,21 @@ export const contract = {
       .route({
         method: "GET",
         path: "/students/{studentId}/grades",
-        summary: "A student's grade in each class this grading period",
+        summary:
+          "A student's grade in each class for a grading period (today's by default); students and parents see posted work only",
       })
       .errors({ FORBIDDEN: {} })
-      .input(ByStudent)
+      .input(ByStudent.extend({ gradingPeriodId: id.optional() }))
       .output(z.array(ClassGrade)),
     section: oc
       .route({
         method: "GET",
         path: "/sections/{sectionId}/gradebook",
         summary:
-          "A class's gradebook: categories, work, students, results and each student's average",
+          "A class's gradebook for a grading period (today's by default): categories, work, students, results and each student's average",
       })
       .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
-      .input(BySection)
+      .input(BySection.extend({ gradingPeriodId: id.optional() }))
       .output(
         z.object({
           section: Section,
@@ -333,7 +361,8 @@ export const contract = {
       .route({
         method: "GET",
         path: "/students/{studentId}/grades/trend",
-        summary: "A student's grade in each class after each graded piece of work this quarter",
+        summary:
+          "A student's grade in each class after each graded piece of work this quarter; students and parents see posted work only",
       })
       .errors({ FORBIDDEN: {} })
       .input(ByStudent)
@@ -388,6 +417,83 @@ export const contract = {
       .output(
         z.array(z.object({ lineItem: LineItem, section: Section, waiting: z.number().int() })),
       ),
+    list: oc
+      .route({
+        method: "GET",
+        path: "/sections/{sectionId}/assignments",
+        summary: "A class's assignments, newest due first, with how many students turned each in",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(BySection)
+      .output(
+        z.object({
+          categories: z.array(Category),
+          students: z.number().int(),
+          assignments: z.array(z.object({ assignment: Assignment, turnedIn: z.number().int() })),
+        }),
+      ),
+    get: oc
+      .route({
+        method: "GET",
+        path: "/assignments/{assignmentId}",
+        summary:
+          "One assignment, with a student's submission and result (the signed-in student by default)",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(z.object({ assignmentId: id, studentId: PersonId.min(1).optional() }))
+      .output(
+        z.object({
+          assignment: Assignment,
+          section: Section,
+          submission: Submission.nullable(),
+          result: Result.nullable(),
+        }),
+      ),
+    save: oc
+      .route({
+        method: "POST",
+        path: "/assignments",
+        summary: "Create or edit an assignment and its gradebook line item; the class's teachers",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {}, BAD_REQUEST: {} })
+      .input(AssignmentDraft)
+      .output(Assignment),
+    submit: oc
+      .route({
+        method: "PUT",
+        path: "/assignments/{assignmentId}/submission",
+        summary: "Hand in work: the signed-in student, for work handed in online",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {}, BAD_REQUEST: {} })
+      .input(SubmissionDraft)
+      .output(z.object({ submission: Submission, result: Result })),
+    queue: oc
+      .route({
+        method: "GET",
+        path: "/assignments/{assignmentId}/queue",
+        summary: "Every student's submission and result, for grading on one screen",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(z.object({ assignmentId: id }))
+      .output(z.object({ assignment: Assignment, section: Section, entries: z.array(QueueEntry) })),
+    grade: oc
+      .route({
+        method: "PUT",
+        path: "/assignments/{assignmentId}/results/{studentId}",
+        summary: "Score, comment and status for one student; writes the gradebook result",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(GradeInput)
+      .output(Result),
+    setPosted: oc
+      .route({
+        method: "PUT",
+        path: "/assignments/{assignmentId}/posted",
+        summary: "Post scores and comments to students and parents, or hold them",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(z.object({ assignmentId: id, posted: z.boolean() }))
+      .output(Assignment),
   },
   attendance: {
     forStudent: oc
@@ -417,6 +523,8 @@ export const contract = {
         z.object({
           date: z.string(),
           taken: z.boolean(),
+          /** The marks this school uses, in the order to offer them. */
+          codes: z.array(AttendanceStatus).min(1),
           entries: z.array(z.object({ student: Person, status: AttendanceStatus.nullable() })),
         }),
       ),
@@ -425,11 +533,15 @@ export const contract = {
         method: "PUT",
         path: "/sections/{sectionId}/attendance/today",
         summary: "Save today's attendance for students in one class",
+        description:
+          "date is the day the screen showed, so a change sent later from the offline queue lands on that day. Accepted for today and the TAKE_WINDOW_DAYS before; older days are the office's to correct.",
       })
-      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {}, BAD_REQUEST: {} })
       .input(
         BySection.extend({
           entries: z.array(z.object({ studentId: PersonId, status: AttendanceStatus })).max(200),
+          /** The school day the screen showed (see TAKE_WINDOW_DAYS). */
+          date: z.iso.date(),
         }),
       )
       .output(z.object({ saved: z.number().int() })),
@@ -437,7 +549,7 @@ export const contract = {
       .route({
         method: "GET",
         path: "/attendance/absences/today",
-        summary: "The office's list of today's absences, unexplained first",
+        summary: "The office's list of today's unexcused absences, unexplained first",
       })
       .errors({ FORBIDDEN: {} })
       .output(
@@ -445,6 +557,33 @@ export const contract = {
           z.object({ record: AttendanceRecord, student: Person, guardians: z.array(Person) }),
         ),
       ),
+    correct: oc
+      .route({
+        method: "POST",
+        path: "/attendance/corrections",
+        summary: "Change a mark or record its reason, on any day so far; audited",
+      })
+      .errors({ FORBIDDEN: {}, BAD_REQUEST: {} })
+      .input(
+        z.object({
+          studentId: PersonId.min(1),
+          date: z.iso.date(),
+          /** Null for the daily register. */
+          sectionId: SectionId.min(1).nullable(),
+          status: AttendanceStatus,
+          reason: z.string().trim().min(1).max(500),
+        }),
+      )
+      .output(AttendanceRecord),
+    register: oc
+      .route({
+        method: "GET",
+        path: "/attendance/register",
+        summary: "The legal daily register between two dates, for export",
+      })
+      .errors({ FORBIDDEN: {} })
+      .input(z.object({ from: z.iso.date(), to: z.iso.date() }))
+      .output(z.array(z.object({ record: AttendanceRecord, student: Person }))),
   },
   announcements: {
     list: oc
@@ -670,8 +809,11 @@ export const contract = {
       .route({
         method: "GET",
         path: "/me/calendar/feed",
-        summary: "The person's private feed link",
+        summary:
+          "The person's private feed link, or one class's; FORBIDDEN when feeds are off for them",
       })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(FeedOf)
       .output(CalendarFeedLink),
     resetFeed: oc
       .route({
@@ -679,7 +821,27 @@ export const contract = {
         path: "/me/calendar/feed/reset",
         summary: "Replace the feed link; the old link stops working",
       })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(FeedOf)
       .output(CalendarFeedLink),
+    feedSettings: oc
+      .route({
+        method: "GET",
+        path: "/admin/calendar-feeds",
+        summary: "Feed switches. Principal only",
+      })
+      .errors({ FORBIDDEN: {} })
+      .output(FeedSettings),
+    setFeedSettings: oc
+      .route({
+        method: "PUT",
+        path: "/admin/calendar-feeds",
+        summary:
+          "Turn feeds off school-wide or by role, and the public feed on or off. Principal only",
+      })
+      .errors({ FORBIDDEN: {} })
+      .input(FeedSettings)
+      .output(FeedSettings),
   },
   messaging: {
     threads: oc
@@ -732,6 +894,16 @@ export const contract = {
           archived: z.boolean().optional(),
         }),
       )
+      .output(ThreadWithPeople),
+    /** Principal and Office open a thread they are not in, with a recorded reason (docs/privacy.md). */
+    oversee: oc
+      .route({
+        method: "POST",
+        path: "/threads/{threadId}/oversee",
+        summary: "Open someone else's thread with a reason, which the audit log records",
+      })
+      .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
+      .input(z.object({ threadId: id, reason: z.string().trim().min(3).max(500) }))
       .output(ThreadWithPeople),
   },
   webhooks: {
@@ -869,6 +1041,25 @@ export const contract = {
       )
       .output(ImportReport),
   },
+  feedback: {
+    send: oc
+      .route({
+        method: "POST",
+        path: "/feedback",
+        summary:
+          "Save a note from the feedback button with the page it came from. Anyone signed in",
+      })
+      .input(Feedback.pick({ page: true, note: true }))
+      .output(z.object({ id: z.string() })),
+    list: oc
+      .route({
+        method: "POST",
+        path: "/feedback/list",
+        summary: "Every feedback note, newest first. Principal only, for triage",
+      })
+      .errors({ FORBIDDEN: {} })
+      .output(z.array(Feedback)),
+  },
 };
 
 export type Contract = typeof contract;
@@ -877,7 +1068,13 @@ export type { ModuleManifest, ModuleNavItem } from "./module.ts";
 export { navFor } from "./module.ts";
 export * from "./schemas.ts";
 export { isPrivateEndpoint } from "./endpoints.ts";
+export * from "./import.ts";
+export * from "./oneroster.ts";
+export * from "./permissions.ts";
 export * from "./projects.ts";
+export * from "./assignments.ts";
+export { counts, letterFor, periodOn, weightedPercent } from "./grading.ts";
 export { countWords, plainText, wordCount } from "./discussions.ts";
 export * from "./announcements.ts";
 export { SMS_COST_PER_SEGMENT, smsSegments } from "./sms.ts";
+export { type FeedEvent, toICalendar } from "./ical.ts";

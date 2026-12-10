@@ -1,18 +1,18 @@
-import { useState } from "react";
-import type { AttendanceStatus } from "@school-os/contract";
+import { AttendanceStatus } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
+import { z } from "zod";
 import { Button } from "@school-os/ui/components/button";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { PageSection } from "@school-os/ui/components/page";
 import { toast } from "@school-os/ui/components/toast";
 import { IconTile } from "@school-os/ui/components/icon-tile";
 import { ToggleGroup, ToggleGroupItem } from "@school-os/ui/components/toggle-group";
+import { useDraft } from "@school-os/ui/lib/drafts";
 import { longDate, personName } from "@school-os/ui/lib/format";
 import { attendanceIcon } from "@school-os/ui/lib/icons";
 
 import { useSectionAttendance, useTakeAttendance } from "../hooks.ts";
 
-const statuses: AttendanceStatus[] = ["present", "absent", "tardy", "excused"];
 /** Every option shows its shape; only the chosen mark shows its status colour, so the set marks stand out. */
 const markTone = {
   present: "group-aria-pressed/toggle:bg-success group-aria-pressed/toggle:text-success-foreground",
@@ -29,7 +29,15 @@ const markTone = {
 export function AttendancePage({ sectionId }: { sectionId: string }) {
   const { t } = useTranslation();
   const today = useSectionAttendance(sectionId);
-  const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
+  // Unsaved marks stay on the device, so a refresh or a lost tab keeps them (ADR 0003).
+  const [draft, setDraft] = useDraft(`attendance:${sectionId}`);
+  const marks = readMarks(draft, today.data?.date);
+  const setMarks = (next: MarksDraft["marks"]) =>
+    setDraft(
+      Object.keys(next).length && today.data
+        ? JSON.stringify({ date: today.data.date, marks: next } satisfies MarksDraft)
+        : "",
+    );
   const save = useTakeAttendance({
     onSuccess: () => {
       setMarks({});
@@ -39,6 +47,7 @@ export function AttendancePage({ sectionId }: { sectionId: string }) {
   });
 
   const entries = today.data?.entries ?? [];
+  const statuses = today.data?.codes ?? [];
   const statusOf = (id: string) =>
     marks[id] ?? entries.find((e) => e.student.id === id)?.status ?? "present";
   const exceptions = entries.filter((e) => statusOf(e.student.id) !== "present").length;
@@ -60,6 +69,7 @@ export function AttendancePage({ sectionId }: { sectionId: string }) {
             e.preventDefault();
             save.mutate({
               sectionId,
+              date: today.data.date,
               entries: entries.map((en) => ({
                 studentId: en.student.id,
                 status: statusOf(en.student.id),
@@ -82,7 +92,7 @@ export function AttendancePage({ sectionId }: { sectionId: string }) {
                   value={[statusOf(student.id)]}
                   onValueChange={(v) => {
                     const next = statuses.find((s) => s === v[0]);
-                    if (next) setMarks((m) => ({ ...m, [student.id]: next }));
+                    if (next) setMarks({ ...marks, [student.id]: next });
                   }}
                   variant="outline"
                   size="sm"
@@ -114,4 +124,19 @@ export function AttendancePage({ sectionId }: { sectionId: string }) {
       )}
     </PageSection>
   );
+}
+
+/** Unsaved marks and the day they were made for, as kept on the device. */
+const MarksDraft = z.object({ date: z.string(), marks: z.record(z.string(), AttendanceStatus) });
+type MarksDraft = z.infer<typeof MarksDraft>;
+
+/** The draft's marks, if they were made on the day the register is for. */
+function readMarks(draft: string, date: string | undefined): MarksDraft["marks"] {
+  if (!draft || !date) return {};
+  try {
+    const parsed = MarksDraft.safeParse(JSON.parse(draft));
+    return parsed.success && parsed.data.date === date ? parsed.data.marks : {};
+  } catch {
+    return {};
+  }
 }

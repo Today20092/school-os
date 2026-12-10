@@ -7,13 +7,14 @@ import {
   MailIcon,
   StarIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ThreadWithPeople } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
 import { Textarea } from "@school-os/ui/components/textarea";
 import { toast } from "@school-os/ui/components/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@school-os/ui/components/tooltip";
+import { useDraft } from "@school-os/ui/lib/drafts";
 import { addDays, relativeDay, shortDate, time } from "@school-os/ui/lib/format";
 import { cn } from "@school-os/ui/lib/utils";
 import { useMe, useSend, useUpdateThread } from "../hooks.ts";
@@ -24,13 +25,20 @@ import { usePersonName } from "./parts.tsx";
  * Below md, where the sidebar becomes a slide-out menu, it is pinned to the screen under the app bar
  * (top-14 is the bar's h-14). From md up the sidebar sits beside the page, so it stays in the page.
  */
-export function Conversation({ thread }: { thread: ThreadWithPeople }) {
+/** One conversation. `overseen`: Principal or Office reading a thread they are not in, read only. */
+export function Conversation({
+  thread,
+  overseen = false,
+}: {
+  thread: ThreadWithPeople;
+  overseen?: boolean;
+}) {
   const { t } = useTranslation();
   const me = useMe();
   const meId = me.person.id;
   const name = usePersonName();
   const navigate = useNavigate();
-  const [body, setBody] = useState("");
+  const [body, setBody] = useDraft(`message:${thread.id}`);
   const update = useUpdateThread();
   const { mutate } = update;
   const send = useSend();
@@ -46,8 +54,8 @@ export function Conversation({ thread }: { thread: ThreadWithPeople }) {
 
   // Opening a conversation reads it, as in any inbox.
   useEffect(() => {
-    if (thread.unread) mutate({ threadId: thread.id, unread: false });
-  }, [thread.unread, thread.id, mutate]);
+    if (thread.unread && !overseen) mutate({ threadId: thread.id, unread: false });
+  }, [thread.unread, thread.id, mutate, overseen]);
 
   // The newest message sits just above the reply box, on opening and after each send.
   const count = thread.messages.length;
@@ -79,31 +87,40 @@ export function Conversation({ thread }: { thread: ThreadWithPeople }) {
           </p>
         </div>
         {/* Same-size icon buttons, so they line up; each names itself on hover and focus. */}
-        <IconAction
-          label={thread.starred ? t("messages.unstar") : t("messages.star")}
-          pressed={thread.starred}
-          onClick={() => update.mutate({ threadId: thread.id, starred: !thread.starred })}
-        >
-          <StarIcon aria-hidden="true" className={cn(thread.starred && "fill-current")} />
-        </IconAction>
-        <IconAction
-          label={t("messages.markUnread")}
-          onClick={() => update.mutate({ threadId: thread.id, unread: true }, { onSuccess: back })}
-        >
-          <MailIcon aria-hidden="true" />
-        </IconAction>
-        <IconAction
-          label={thread.archived ? t("messages.unarchive") : t("messages.archive")}
-          onClick={() =>
-            update.mutate({ threadId: thread.id, archived: !thread.archived }, { onSuccess: back })
-          }
-        >
-          {thread.archived ? (
-            <ArchiveRestoreIcon aria-hidden="true" />
-          ) : (
-            <ArchiveIcon aria-hidden="true" />
-          )}
-        </IconAction>
+        {!overseen && (
+          <>
+            <IconAction
+              label={thread.starred ? t("messages.unstar") : t("messages.star")}
+              pressed={thread.starred}
+              onClick={() => update.mutate({ threadId: thread.id, starred: !thread.starred })}
+            >
+              <StarIcon aria-hidden="true" className={cn(thread.starred && "fill-current")} />
+            </IconAction>
+            <IconAction
+              label={t("messages.markUnread")}
+              onClick={() =>
+                update.mutate({ threadId: thread.id, unread: true }, { onSuccess: back })
+              }
+            >
+              <MailIcon aria-hidden="true" />
+            </IconAction>
+            <IconAction
+              label={thread.archived ? t("messages.unarchive") : t("messages.archive")}
+              onClick={() =>
+                update.mutate(
+                  { threadId: thread.id, archived: !thread.archived },
+                  { onSuccess: back },
+                )
+              }
+            >
+              {thread.archived ? (
+                <ArchiveRestoreIcon aria-hidden="true" />
+              ) : (
+                <ArchiveIcon aria-hidden="true" />
+              )}
+            </IconAction>
+          </>
+        )}
       </header>
 
       <ol ref={scroller} className="flex flex-1 flex-col overflow-y-auto px-4 py-3">
@@ -152,45 +169,51 @@ export function Conversation({ thread }: { thread: ThreadWithPeople }) {
         })}
       </ol>
 
-      <form
-        className="flex items-end gap-2 border-t p-2 lg:p-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!body.trim()) return;
-          send.mutate(
-            { threadId: thread.id, body },
-            {
-              onSuccess: () => setBody(""),
-              onError: () => toast.add({ title: t("messages.notSent"), type: "error" }),
-            },
-          );
-        }}
-      >
-        <label htmlFor="reply" className="sr-only">
-          {t("messages.reply")}
-        </label>
-        <Textarea
-          id="reply"
-          dir="auto"
-          rows={1}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder={t("messages.replyPlaceholder")}
-          className="max-h-40 min-h-10 flex-1 resize-none rounded-2xl"
-        />
-        {/* Send shows once there is something to send, so it never sits there looking broken. */}
-        {body.trim() && (
-          <Button
-            type="submit"
-            size="icon-lg"
-            className="rounded-full"
-            aria-label={send.isPending ? t("messages.sending") : t("messages.send")}
-            disabled={send.isPending}
-          >
-            <ArrowUpIcon aria-hidden="true" />
-          </Button>
-        )}
-      </form>
+      {overseen ? (
+        <p className="border-t p-3 text-sm text-muted-foreground">
+          {t("messages.oversee.readOnly")}
+        </p>
+      ) : (
+        <form
+          className="flex items-end gap-2 border-t p-2 lg:p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!body.trim()) return;
+            send.mutate(
+              { threadId: thread.id, body },
+              {
+                onSuccess: () => setBody(""),
+                onError: () => toast.add({ title: t("messages.notSent"), type: "error" }),
+              },
+            );
+          }}
+        >
+          <label htmlFor="reply" className="sr-only">
+            {t("messages.reply")}
+          </label>
+          <Textarea
+            id="reply"
+            dir="auto"
+            rows={1}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder={t("messages.replyPlaceholder")}
+            className="max-h-40 min-h-10 flex-1 resize-none rounded-2xl"
+          />
+          {/* Send shows once there is something to send, so it never sits there looking broken. */}
+          {body.trim() && (
+            <Button
+              type="submit"
+              size="icon-lg"
+              className="rounded-full"
+              aria-label={send.isPending ? t("messages.sending") : t("messages.send")}
+              disabled={send.isPending}
+            >
+              <ArrowUpIcon aria-hidden="true" />
+            </Button>
+          )}
+        </form>
+      )}
     </article>
   );
 }

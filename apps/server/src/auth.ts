@@ -20,6 +20,7 @@ import {
   type SchoolConnection,
   type SchoolDb,
 } from "./db/index.ts";
+import { publicOrigin } from "./origin.ts";
 
 const secret =
   config.BETTER_AUTH_SECRET ??
@@ -102,10 +103,14 @@ function createAuth(school: SchoolConnection) {
   if (!secret) throw new Error("Set BETTER_AUTH_SECRET.");
   const { db } = school;
   const { GOOGLE_CLIENT_ID: googleId, GOOGLE_CLIENT_SECRET: googleSecret } = config;
+  // Links and cookies use the school's https address in production (origin.ts).
+  const baseURL = !config.dev && school.hostname ? publicOrigin(school.hostname) : undefined;
   return betterAuth({
     basePath: "/auth",
+    baseURL,
     secret,
-    trustedOrigins: config.TRUSTED_ORIGINS?.split(",") ?? ["http://localhost:5173"],
+    trustedOrigins:
+      config.TRUSTED_ORIGINS?.split(",") ?? (baseURL ? [baseURL] : ["http://localhost:5173"]),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

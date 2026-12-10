@@ -6,6 +6,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
+import type { SectionId } from "@school-os/contract";
 import { useApi } from "@school-os/contract/react";
 
 /** Who is signed in, their children and the school's today. The shell has already loaded it. */
@@ -45,9 +46,14 @@ export function useCalendarFile() {
   return useMutation(api.calendar.feed.mutationOptions());
 }
 
-export function useCalendarFeedLink(enabled: boolean) {
+/** The viewer's own feed link, or one class's when `sectionId` is set; each has its own token. */
+export function useCalendarFeedLink(enabled: boolean, sectionId?: SectionId) {
   const api = useApi();
-  return useQuery({ ...api.calendar.feedLink.queryOptions(), enabled });
+  return useQuery({
+    ...api.calendar.feedLink.queryOptions({ input: sectionId ? { sectionId } : {} }),
+    enabled,
+    retry: false,
+  });
 }
 
 export function useResetCalendarFeed() {
@@ -55,7 +61,30 @@ export function useResetCalendarFeed() {
   const queryClient = useQueryClient();
   return useMutation(
     api.calendar.resetFeed.mutationOptions({
-      onSuccess: (feed) => queryClient.setQueryData(api.calendar.feedLink.queryKey(), feed),
+      onSuccess: (feed, input) =>
+        queryClient.setQueryData(
+          api.calendar.feedLink.queryKey({ input: input?.sectionId ? input : {} }),
+          feed,
+        ),
+    }),
+  );
+}
+
+/** The school's feed switches; principal only (#36). */
+export function useFeedSettings(enabled: boolean) {
+  const api = useApi();
+  return useQuery({ ...api.calendar.feedSettings.queryOptions(), enabled });
+}
+
+export function useSetFeedSettings() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.calendar.setFeedSettings.mutationOptions({
+      onSuccess: (s) => {
+        queryClient.setQueryData(api.calendar.feedSettings.queryKey(), s);
+        void queryClient.invalidateQueries({ queryKey: api.calendar.feedLink.key() });
+      },
     }),
   );
 }

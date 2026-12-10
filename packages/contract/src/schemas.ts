@@ -61,6 +61,19 @@ export const hasRole = (
   role: z.infer<typeof Role>,
 ) => person?.roles.includes(role) ?? false;
 
+type Staff = {
+  roles: readonly z.infer<typeof Role>[];
+  permissions: readonly z.infer<typeof AdminPermission>[];
+};
+
+/** The principal. Admin permissions count only together with the admin role (issue 150). */
+export const isPrincipal = (person: Staff) =>
+  hasRole(person, "admin") && person.permissions.includes("principal");
+
+/** Principal or Office: the admin role with either permission. Billing alone is not the office. */
+export const isOffice = (person: Staff) =>
+  hasRole(person, "admin") && person.permissions.some((p) => p === "principal" || p === "office");
+
 export const Family = SchoolScoped.extend({
   name: z.string(),
   guardianIds: z.array(PersonId),
@@ -301,23 +314,56 @@ export const AuditEntry = z.discriminatedUnion("action", [
   AuditBase.extend({
     action: z.literal("grade.changed"),
     assignmentId: Id,
+    /** The score before and after; the same when only the status or comment changed. */
     before: z.number().nullable(),
     after: z.number().nullable(),
+    /** Present when the status changed (late, missing, excused, graded…). */
+    status: z.object({ before: ResultStatus.nullable(), after: ResultStatus }).optional(),
+    /** Present when the teacher's comment changed. */
+    comment: z.object({ before: z.string().nullable(), after: z.string().nullable() }).optional(),
   }),
   AuditBase.extend({
     action: z.literal("attendance.changed"),
     date: z.string(),
     before: AttendanceStatus.nullable(),
     after: AttendanceStatus.nullable(),
+    sectionId: SectionId.nullable().optional(),
+    reason: z.string().optional(),
   }),
   /** A hosting operator opened this school's data; the subject is the school (ADR 0007). */
   AuditBase.extend({ action: z.literal("host.accessed"), reason: z.string() }),
+  /** Principal or Office opened a thread they are not in; the subject is the thread. */
+  AuditBase.extend({ action: z.literal("thread.opened"), reason: z.string() }),
+  /** School records left the school in a bulk export; the subject is the school (disclosure log, docs/privacy.md). */
+  AuditBase.extend({
+    action: z.literal("records.exported"),
+    format: z.literal("oneroster"),
+    includes: z.array(z.enum(["email", "parents"])),
+  }),
+  /** A students-and-families import; the subject is the school. */
+  AuditBase.extend({
+    action: z.literal("people.imported"),
+    studentsAdded: z.number().int(),
+    guardiansAdded: z.number().int(),
+    guardiansReused: z.number().int(),
+    familiesAdded: z.number().int(),
+  }),
 ]);
 
 // shortcut: a fixed label set, so each has a tint that passes contrast; make labels per school if schools ask.
 export const ProjectLabel = z.enum(["urgent", "event", "admin", "facilities", "fundraising"]);
 
 /** Staff work such as an event, a trip or accreditation (#31). Never student details. */
+/** A note from the feedback button on every screen until beta ends (issue 132): who sent it and from which page. */
+export const Feedback = SchoolScoped.extend({
+  at: IsoDateTime,
+  personId: PersonId,
+  personName: z.string(),
+  page: z.string().max(500),
+  note: z.string().min(1).max(5000),
+});
+export type Feedback = z.infer<typeof Feedback>;
+
 export const Project = SchoolScoped.extend({
   title: z.string(),
   description: z.string().optional(),

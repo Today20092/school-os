@@ -3,6 +3,7 @@ import { PersonId } from "@school-os/contract";
 import { generateDataset } from "@school-os/fake-data";
 import { SMTPServer } from "smtp-server";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { suiteDatabases } from "./test-databases.ts";
 import { describePostgres } from "./testing.ts";
 import type { SchoolConnection } from "./db/index.ts";
 
@@ -102,12 +103,8 @@ describePostgres("notifications on PostgreSQL", () => {
   afterAll(async () => {
     await new Promise<void>((resolve) => smtp.close(resolve));
     await closeAll();
-    const { Client } = await import("pg");
-    const client = new Client({ connectionString: process.env["CONTROL_DATABASE_URL"] });
-    await client.connect();
-    await client.query(`DROP DATABASE IF EXISTS "${dbName}"`);
-    await client.end();
-  });
+    await suiteDatabases("cleanup").drop(dbName);
+  }, 60_000);
 
   const deliverQueued = async () => {
     for (const job of queued.splice(0)) await n.deliver(job);

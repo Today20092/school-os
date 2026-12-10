@@ -32,6 +32,8 @@ const Env = z.object({
   S3_REGION: text,
   S3_ENDPOINT: text,
   FILE_STORAGE_DIR: text,
+  // The built web app to serve (the Docker image sets it); unset in development, where Vite serves it.
+  WEB_ROOT: text,
   SEED_HOSTNAME: text,
   SEED_DATABASE_URL: text,
 });

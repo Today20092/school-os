@@ -1,4 +1,4 @@
-// shortcut: the feed builder lives with the fake server until the real server exists (#6); it moves to the calendar module then.
+// RFC 5545 calendar feeds (#36), shared by the fake school and the server.
 
 export type FeedEvent = {
   /** school-os record id; with the host it makes a UID that never changes, so edits replace the event. */
@@ -13,10 +13,10 @@ export type FeedEvent = {
 
 /** Converts a school-local wall time to UTC, "20261209T130000Z", using the IANA zone. */
 export function toUtc(local: string, timeZone: string) {
-  const [d, t = "00:00:00"] = local.split("T");
-  const [y, mo, da] = d!.split("-").map(Number);
+  const [d = "", t = "00:00:00"] = local.split("T");
+  const [y = Number.NaN, mo = Number.NaN, da] = d.split("-").map(Number);
   const [h, mi, s = 0] = t.split(":").map(Number);
-  const guess = Date.UTC(y!, mo! - 1, da, h, mi, s);
+  const guess = Date.UTC(y, mo - 1, da, h, mi, s);
   // The zone's offset at that moment: format the guess in the zone and compare.
   const offset = (at: number) => {
     const parts = new Map(

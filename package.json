@@ -19,6 +19,7 @@
     "school-os": "pnpm --silent --filter @school-os/server school-os",
     "ui:add": "pnpm --filter @school-os/ui exec shadcn add",
     "check:ui": "node scripts/check-raw-colors.mjs --tokens packages/ui/src/styles/tokens.css --allow-dark packages/ui/src/components apps modules packages && node scripts/check-contrast.mjs packages/ui/src/styles/tokens.css",
+    "check:speed": "pnpm --filter @school-os/web speed",
     "check:rtl": "node scripts/check-logical-direction.mjs apps/web/src modules packages/ui/src",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:ui && pnpm check:rtl",
     "fix": "oxfmt && oxlint --fix"

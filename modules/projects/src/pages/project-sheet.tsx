@@ -1,5 +1,6 @@
 import { ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { useDraft } from "@school-os/ui/lib/drafts";
 import { useTranslation } from "react-i18next";
 import {
   ProjectLabel,
@@ -199,7 +200,7 @@ function Details({
   const comment = useCommentProject();
   const [confirming, setConfirming] = useState(false);
   const [detail, setDetail] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useDraft(`project-note:${p.id}`);
   const name = (id: string) => nameOf(staff, id, i18n.language);
 
   return (

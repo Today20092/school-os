@@ -1,5 +1,5 @@
 {
-  "id": "83a519bb-b701-4959-9a4a-18c5b4cd5e4f",
+  "id": "a39ccc77-da9f-4dec-941b-b74a65867d86",
   "prevId": "16057972-6fd3-4dbd-82f0-cdc9ad904614",
   "version": "7",
   "dialect": "postgresql",
@@ -862,6 +862,55 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.idempotent_request": {
+      "name": "idempotent_request",
+      "schema": "",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "idempotent_request_person_id_key_pk": {
+          "name": "idempotent_request_person_id_key_pk",
+          "columns": ["person_id", "key"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.notice": {
       "name": "notice",
       "schema": "",
@@ -1126,23 +1175,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "person_email_unique": {
-          "name": "person_email_unique",
-          "columns": [
-            {
-              "expression": "lower(\"email\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "person_school_id_school_id_fk": {
           "name": "person_school_id_school_id_fk",

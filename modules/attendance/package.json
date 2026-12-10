@@ -9,7 +9,8 @@
   "dependencies": {
     "@school-os/contract": "workspace:*",
     "@school-os/ui": "workspace:*",
-    "lucide-react": "^1.89.0"
+    "lucide-react": "^1.89.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^19.3.3"

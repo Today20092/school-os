@@ -1,10 +1,11 @@
 // Uploaded files (ADR 0004): local disk for development, an S3-compatible bucket (R2, S3, MinIO) on
 // servers. Every key lives under its school's ID, so one school can never read another's files.
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { config, type Config } from "./config.ts";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
   NoSuchKey,
@@ -22,6 +23,10 @@ export interface FileStorage {
   get(schoolId: string, key: string): Promise<StoredFile | undefined>;
   /** Every key this school has, for backup manifests. */
   list(schoolId: string): Promise<string[]>;
+  /** Puts a backed-up file back under its own key (backups and restores only). */
+  restore(schoolId: string, key: string, file: StoredFile): Promise<void>;
+  /** Deletes a file; no error if it's already gone (backups only, for now). */
+  remove(schoolId: string, key: string): Promise<void>;
 }
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -52,13 +57,21 @@ function validate(file: Upload) {
 
 // Meta sidecar keeps the type with the file on disk; S3 stores it as ContentType.
 function diskStorage(root: string): FileStorage {
+  const restore: FileStorage["restore"] = async (schoolId, key, file) => {
+    const target = join(root, path(schoolId, key));
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, file.body);
+    await writeFile(`${target}.type`, file.type);
+  };
   return {
+    restore,
+    async remove(schoolId, key) {
+      const target = join(root, path(schoolId, key));
+      await Promise.all([rm(target, { force: true }), rm(`${target}.type`, { force: true })]);
+    },
     async put(schoolId, file) {
       const key = validate(file);
-      const target = join(root, path(schoolId, key));
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, file.body);
-      await writeFile(`${target}.type`, file.type);
+      await restore(schoolId, key, file);
       return { key };
     },
     async get(schoolId, key) {
@@ -88,17 +101,24 @@ function diskStorage(root: string): FileStorage {
 }
 
 function s3Storage(bucket: string, client: S3Client): FileStorage {
+  const restore: FileStorage["restore"] = async (schoolId, key, file) => {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: path(schoolId, key),
+        Body: file.body,
+        ContentType: file.type,
+      }),
+    );
+  };
   return {
+    restore,
+    async remove(schoolId, key) {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: path(schoolId, key) }));
+    },
     async put(schoolId, file) {
       const key = validate(file);
-      await client.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: path(schoolId, key),
-          Body: file.body,
-          ContentType: file.type,
-        }),
-      );
+      await restore(schoolId, key, file);
       return { key };
     },
     async get(schoolId, key) {

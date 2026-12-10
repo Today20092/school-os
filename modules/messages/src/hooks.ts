@@ -45,6 +45,12 @@ export function useSend() {
   return useMutation(api.messaging.send.mutationOptions({ onSuccess: useRefresh() }));
 }
 
+/** Principal and Office open a thread they are not in; the server records the reason. */
+export function useOversee() {
+  const api = useApi();
+  return useMutation(api.messaging.oversee.mutationOptions());
+}
+
 export function useUpdateThread() {
   const api = useApi();
   return useMutation(api.messaging.update.mutationOptions({ onSuccess: useRefresh() }));

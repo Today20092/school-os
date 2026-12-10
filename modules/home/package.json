@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@school-os/contract": "workspace:*",
+    "@school-os/module-attendance": "workspace:*",
     "@school-os/ui": "workspace:*",
     "lucide-react": "^1.89.0"
   },

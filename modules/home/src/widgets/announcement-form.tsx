@@ -23,6 +23,7 @@ import {
 import { Textarea } from "@school-os/ui/components/textarea";
 import { toast } from "@school-os/ui/components/toast";
 import { gradeName } from "@school-os/ui/lib/format";
+import { useDraft } from "@school-os/ui/lib/drafts";
 import { statusIcon } from "@school-os/ui/lib/icons";
 
 import {
@@ -37,7 +38,7 @@ type Errors = { title?: string | undefined; body?: string | undefined };
 
 /**
  * Write or edit an announcement. A class notice comes with its audience; the office picks the
- * whole school or one grade. The text survives closing the dialog until it is posted.
+ * whole school or one grade. The text is kept on the device until it is posted.
  */
 export function AnnouncementDialog({
   open,
@@ -57,8 +58,9 @@ export function AnnouncementDialog({
   const update = useUpdateAnnouncement();
   const save = editing ? update : create;
   const [choice, setChoice] = useState("school");
-  const [title, setTitle] = useState(editing?.title ?? "");
-  const [body, setBody] = useState(editing?.body ?? "");
+  const draft = `announcement:${editing?.id ?? (fixed?.scope === "section" ? fixed.sectionId : "new")}`;
+  const [title, setTitle, forgetTitle] = useDraft(`${draft}:title`, editing?.title);
+  const [body, setBody, forgetBody] = useDraft(`${draft}:body`, editing?.body);
   const [urgent, setUrgent] = useState(editing?.urgent ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const grades = useGradeLevels(!fixed && !editing);
@@ -81,7 +83,10 @@ export function AnnouncementDialog({
     if (first) return document.getElementById(`announcement-${first}`)?.focus();
     const done = (message: string) => () => {
       toast.add({ title: message });
-      if (!editing) {
+      if (editing) {
+        forgetTitle();
+        forgetBody();
+      } else {
         setTitle("");
         setBody("");
         setUrgent(false);

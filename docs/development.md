@@ -13,7 +13,7 @@ Open the address Vite prints. Use the account menu at the bottom of the sidebar 
 
 ## Run it on the server
 
-The real server (`apps/server`: Hono, oRPC and Drizzle on PostgreSQL, [ADR 0010](https://github.com/Today20092/school-os/pull/68)) answers the same contract. So far it serves the roster slice: `core.me`, `core.viewers`, `core.setLanguage`, `core.sections` and `core.roster`. Everything else still comes from the fake school in the browser.
+The real server (`apps/server`: Hono, oRPC and Drizzle on PostgreSQL, [ADR 0010](https://github.com/Today20092/school-os/pull/68)) answers the same contract. It serves core (sign-in, View as, language, classes, rosters, cover teachers, the notice inbox), assignments, attendance, the gradebook, messages, announcements and the calendar with its feeds. The list is `served` in `apps/web/src/main.tsx`. Everything else (projects, discussions, admin screens and so on) still comes from the fake school in the browser.
 
 Each school has its own database ([ADR 0004](adr/0004-one-database-per-school.md)). A control database lists the schools: their ID, the host name their requests arrive on, and their database URL. The server picks the school from the request's host.
 

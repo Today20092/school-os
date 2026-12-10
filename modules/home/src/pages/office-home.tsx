@@ -17,6 +17,7 @@ import {
   personName,
 } from "@school-os/ui/lib/format";
 import { canAnnounce } from "@school-os/contract";
+import { ExportRegister, ReasonForm } from "@school-os/module-attendance";
 import { AnnouncementList } from "../widgets/announcement-list.tsx";
 import { NewAnnouncementButton } from "../widgets/announcement-form.tsx";
 import { UpcomingEvents } from "../widgets/upcoming-events.tsx";
@@ -81,11 +82,15 @@ export function OfficeHome() {
 
 function Absences() {
   const { t } = useTranslation();
+  const me = useMe();
   const absences = useAbsencesToday();
   const unexplained = absences.data?.filter((a) => !a.record.reason) ?? [];
   return (
     <PageSection
       title={t("home.office.absences")}
+      actions={
+        <ExportRegister from={me.school.gradingPeriods[0]?.startsOn ?? me.today} today={me.today} />
+      }
       description={
         absences.data &&
         t("home.office.absenceSummary", {
@@ -140,6 +145,7 @@ function Absences() {
                         <span className="max-sm:sr-only">{contact.phone}</span>
                       </a>
                     )}
+                    <ReasonForm record={record} name={personName(student)} />
                     <Link
                       to="/inbox"
                       className={buttonVariants({

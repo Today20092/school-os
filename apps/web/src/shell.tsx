@@ -3,8 +3,18 @@ import { Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { navFor } from "@school-os/contract";
 import { useUnreadCount } from "@school-os/module-messages";
+import { CloudOffIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@school-os/ui/components/alert";
 import { AppShell } from "@school-os/ui/components/app-shell";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@school-os/ui/components/empty";
 import { Spinner } from "@school-os/ui/components/spinner";
+import { setDraftOwner } from "@school-os/ui/lib/drafts";
 import { applyTheme } from "@school-os/ui/lib/theme";
 import { ThemeToggle } from "@school-os/ui/components/theme-toggle";
 import { AccountMenu } from "./components/account-menu.tsx";
@@ -13,7 +23,10 @@ import { HelpButton } from "./components/help-button.tsx";
 import { LanguageSwitch } from "./components/language-switch.tsx";
 import { SchoolBrand } from "./components/school-brand.tsx";
 import { useMe } from "./core/hooks.ts";
-import { manifests } from "./menu.ts";
+import { Button } from "@school-os/ui/components/button";
+import { statusIcon } from "@school-os/ui/lib/icons";
+import { dismissRefused, setQueueOwner, useRefusedChanges, useUnsentCount } from "./lib/device.ts";
+import { manifests, screenUnavailable } from "./menu.ts";
 
 export function Shell() {
   return (
@@ -26,6 +39,10 @@ export function Shell() {
 function Frame() {
   const { t, i18n } = useTranslation();
   const me = useMe();
+  // Before any screen below reads a draft (useDraft reads on its first render).
+  setDraftOwner(me.person.id);
+  // In an effect: it updates the unsent banner, which can't change while this renders.
+  useEffect(() => setQueueOwner(me.person.id), [me.person.id]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const unread = useUnreadCount().data?.count ?? 0;
 
@@ -83,11 +100,67 @@ function Frame() {
     >
       {/* Pages not yet on the Page component get its gutters here. */}
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
-        <Suspense fallback={<FullPageSpinner />}>
-          <Outlet />
-        </Suspense>
+        <RefusedBanner />
+        <UnsentBanner />
+        {screenUnavailable(pathname) ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>
+                <h1>{t("notYet.title")}</h1>
+              </EmptyTitle>
+              <EmptyDescription>{t("notYet.description")}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Link to="/">{t("notYet.home")}</Link>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <Suspense fallback={<FullPageSpinner />}>
+            <Outlet />
+          </Suspense>
+        )}
       </div>
     </AppShell>
+  );
+}
+
+/** Shown while changes wait on this device for the connection to return (ADR 0003). */
+function UnsentBanner() {
+  const { t } = useTranslation();
+  const count = useUnsentCount();
+  if (!count) return null;
+  return (
+    <Alert className="mb-4">
+      <CloudOffIcon aria-hidden />
+      <AlertTitle>{t("offline.title")}</AlertTitle>
+      <AlertDescription>{t("offline.description", { count })}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** Unsent changes the server refused when the connection came back: the screen had shown them saved. */
+function RefusedBanner() {
+  const { t } = useTranslation();
+  const refused = useRefusedChanges();
+  if (!refused.length) return null;
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <statusIcon.destructive aria-hidden />
+      <AlertTitle>{t("offline.refusedTitle")}</AlertTitle>
+      <AlertDescription>
+        {t("offline.refusedDescription")}
+        <ul className="list-disc ps-5">
+          {refused.map((r) => (
+            <li key={r.change.key}>{r.message}</li>
+          ))}
+        </ul>
+        <div className="mt-3">
+          <Button variant="outline" onClick={dismissRefused}>
+            {t("offline.dismiss")}
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
   );
 }
 

@@ -21,6 +21,7 @@ import { FOLDERS, filterThreads, threadClasses, type Folder } from "../filter.ts
 import { useMe, useRecipients, useThreads } from "../hooks.ts";
 import { Compose } from "./compose.tsx";
 import { Conversation } from "./conversation.tsx";
+import { Oversee } from "./oversee.tsx";
 import { BackLink, LabeledSelect, PersonAvatar, useDates, usePersonName } from "./parts.tsx";
 
 /**
@@ -48,6 +49,10 @@ export function InboxPage({
   // Parents have a few threads, so the class filter would only add noise.
   const showClassFilter = !hasRole(me.person, "parent") && classes.length > 1;
   const canWrite = (recipients.data?.length ?? 0) > 0;
+  // Principal and Office may open others' threads with a reason; the server checks it again.
+  const canOversee =
+    hasRole(me.person, "admin") &&
+    me.person.permissions.some((x) => x === "principal" || x === "office");
   const open = all.find((th) => th.id === threadId);
   const detailOpen = compose || !!threadId;
   // Below md (no sidebar beside the page) an open chat fills the screen, like any messaging app.
@@ -167,6 +172,8 @@ export function InboxPage({
             <Compose classes={recipients.data ?? []} />
           ) : open ? (
             <Conversation key={open.id} thread={open} />
+          ) : threadId && threads.data && canOversee ? (
+            <Oversee key={threadId} threadId={threadId} />
           ) : threadId && threads.data ? (
             <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
               <BackLink />

@@ -1,6 +1,4 @@
-import type { Person, PersonId } from "@school-os/contract";
-import { hasRole } from "@school-os/contract";
-import type { Dataset } from "./generate.ts";
+import { hasRole, type Family, type Person, type PersonId, type School } from "./schemas.ts";
 
 /** The class fields an export needs. */
 export type RosterSection = {
@@ -13,7 +11,7 @@ export type RosterSection = {
   studentIds: string[];
 };
 
-// shortcut: the export lives with the fake server until the real server exists (#6); it becomes the OneRoster export module then (#35).
+// The OneRoster 1.2 CSV export (#35), shared by the server and the fake server.
 
 /** OneRoster 1.2 CSV binding: column order matters and names are case-sensitive. */
 export const ONEROSTER_COLUMNS = {
@@ -177,22 +175,29 @@ export type OneRosterOptions = {
  * tool like Clever needs. Never demographics; office and billing staff stay out.
  */
 export function buildOneRoster(
-  db: Pick<Dataset, "school" | "people" | "families"> & { sections: RosterSection[] },
+  db: { school: School; people: Person[]; families: Family[]; sections: RosterSection[] },
   options: OneRosterOptions,
 ): Record<string, string> {
   const school = db.school;
   const periods = school.gradingPeriods;
-  const yearId = `year-${periods.at(-1)!.endsOn.slice(0, 4)}`;
+  const first = periods[0];
+  const last = periods.at(-1);
+  if (!first || !last) throw new Error("OneRoster export: the school has no grading periods.");
+  const yearId = `year-${last.endsOn.slice(0, 4)}`;
   const year = {
     id: yearId,
-    start: periods[0]!.startsOn,
-    end: periods.at(-1)!.endsOn,
-    schoolYear: periods.at(-1)!.endsOn.slice(0, 4),
+    start: first.startsOn,
+    end: last.endsOn,
+    schoolYear: last.endsOn.slice(0, 4),
   };
 
   const sectionPeople = new Set(db.sections.flatMap((s) => [...s.studentIds, ...s.teacherIds]));
   const role = (p: Person) =>
-    hasRole(p, "admin") ? (p.permissions.includes("principal") ? "principal" : null) : p.roles[0]!; // shortcut: exports only the primary role; add "secondary" role rows if an importer needs them
+    hasRole(p, "admin")
+      ? p.permissions.includes("principal")
+        ? "principal"
+        : null
+      : (p.roles[0] ?? null); // shortcut: exports only the primary role; add "secondary" role rows if an importer needs them
   const people = db.people.filter((p) => {
     const r = role(p);
     if (!r) return false;
@@ -292,7 +297,7 @@ export function buildOneRoster(
         sourcedId: `role-${p.id}`,
         userSourcedId: p.id,
         roleType: "primary",
-        role: role(p)!,
+        role: role(p) ?? "",
         orgSourcedId: school.id,
       })),
     ),

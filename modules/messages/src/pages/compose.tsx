@@ -8,6 +8,7 @@ import { Checkbox } from "@school-os/ui/components/checkbox";
 import { Input } from "@school-os/ui/components/input";
 import { Textarea } from "@school-os/ui/components/textarea";
 import { toast } from "@school-os/ui/components/toast";
+import { useDraft } from "@school-os/ui/lib/drafts";
 import { statusIcon } from "@school-os/ui/lib/icons";
 import { useStart } from "../hooks.ts";
 import { BackLink, LabeledSelect, usePersonName } from "./parts.tsx";
@@ -23,8 +24,8 @@ export function Compose({ classes }: { classes: RecipientClass[] }) {
   const [sectionId, setSectionId] = useState("");
   const [to, setTo] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const [subject, setSubject] = useDraft("compose:subject");
+  const [body, setBody] = useDraft("compose:body");
   const [errors, setErrors] = useState<Errors>({});
   const students = classes.find((c) => c.section.id === sectionId)?.students ?? [];
   // A fixed field drops its error at once; the rest wait for the next Send.
@@ -54,6 +55,8 @@ export function Compose({ classes }: { classes: RecipientClass[] }) {
       { sectionId, studentIds: [...to], subject, body },
       {
         onSuccess: (threads) => {
+          setSubject("");
+          setBody("");
           toast.add({ title: t("messages.sentTo", { count: threads.length }) });
           void navigate({ to: "/inbox", search: threads[0] ? { c: threads[0].id } : {} });
         },
