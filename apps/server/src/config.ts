@@ -22,6 +22,7 @@ const Env = z.object({
   GOOGLE_CLIENT_SECRET: text,
   SMTP_URL: text,
   MAIL_FROM: text,
+  HOST_EMAIL: text,
   VAPID_PUBLIC_KEY: text,
   VAPID_PRIVATE_KEY: text,
   VAPID_SUBJECT: text,
