@@ -94,8 +94,8 @@ function Absences() {
       description={
         absences.data &&
         t("home.office.absenceSummary", {
-          total: absences.data.length,
-          unexplained: unexplained.length,
+          away: t("home.office.away", { count: absences.data.length }),
+          reasonless: t("home.office.reasonless", { count: unexplained.length }),
         })
       }
     >
