@@ -56,7 +56,10 @@ export const SchoolSetup = z.strictObject({
         /** 1 = Monday … 7 = Sunday. */
         days: z.array(z.number().int().min(1).max(7)).min(1),
         teachers: z.array(email).min(1),
-        categories: z.array(z.strictObject({ name, weight: z.number().positive() })).default([]),
+        /** Weights are percentages of the grade and add up to 100; stored as fractions (0–1). */
+        categories: z
+          .array(z.strictObject({ name, weight: z.number().positive().max(100) }))
+          .default([]),
         /** Students already in school-os (from the CSV import), matched by name and grade. */
         students: z
           .array(
@@ -113,6 +116,11 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
         problems.push(`staff: ${s.email} is listed more than once.`);
     for (const s of file.sections) {
       if (s.endsAt <= s.startsAt) problems.push(`sections.${s.id}: endsAt must be after startsAt.`);
+      const total = s.categories.reduce((sum, c) => sum + c.weight, 0);
+      if (s.categories.length && Math.abs(total - 100) > 0.001)
+        problems.push(
+          `sections.${s.id}: category weights add up to ${total}; they must add up to 100.`,
+        );
       for (const e of s.teachers)
         if (
           !file.staff.some((x) => x.email === e && x.roles.includes("teacher")) &&
@@ -256,11 +264,14 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
             schoolId,
             sectionId: id,
             name: c.name,
-            weight: c.weight,
+            weight: c.weight / 100,
           });
           report.categoriesAdded++;
-        } else if (known.weight !== c.weight)
-          await tx.update(t.category).set({ weight: c.weight }).where(eq(t.category.id, known.id));
+        } else if (known.weight !== c.weight / 100)
+          await tx
+            .update(t.category)
+            .set({ weight: c.weight / 100 })
+            .where(eq(t.category.id, known.id));
       }
     }
   });

@@ -116,7 +116,7 @@ MSYS_NO_PATHCONV=1 "${compose[@]}" exec -T app cat "/backups/files/smoke/$key" |
   || fail "the backup holds a copy of the uploaded file"
 ok "an uploaded file is copied into the backup"
 
-setup='{"timeZone":"America/New_York","gradingPeriods":[{"id":"q1","name":"Quarter 1","startsOn":"2026-09-01","endsOn":"2027-06-15"}],"staff":[{"givenName":"Rana","familyName":"Saleh","email":"rana@smoke.test","roles":["teacher"]}],"sections":[{"id":"math-3a","courseName":"Math 3","subject":"math","gradeLevel":3,"room":"12","startsAt":"08:30","endsAt":"09:15","days":[1,2,3,4,5],"teachers":["rana@smoke.test"],"categories":[{"name":"Homework","weight":100}],"students":[{"givenName":"Yusuf","familyName":"Najjar","gradeLevel":3}]}]}'
+setup='{"timeZone":"America/New_York","gradingPeriods":[{"id":"q1","name":"Quarter 1","startsOn":"2026-09-01","endsOn":"2027-06-15"}],"staff":[{"givenName":"Rana","familyName":"Saleh","email":"rana@smoke.test","roles":["teacher"]}],"sections":[{"id":"math-3a","courseName":"Math 3","subject":"math","gradeLevel":3,"room":"12","startsAt":"08:30","endsAt":"09:15","days":[1,2,3,4,5],"teachers":["rana@smoke.test"],"categories":[{"name":"Homework","weight":40},{"name":"Tests","weight":60}],"students":[{"givenName":"Yusuf","familyName":"Najjar","gradeLevel":3}]}]}'
 MSYS_NO_PATHCONV=1 "${compose[@]}" exec -T app sh -c 'cat > /tmp/setup.json' <<<"$setup" || fail "copy the setup file"
 MSYS_NO_PATHCONV=1 "${compose[@]}" exec -T app school-os setup --school smoke --file /tmp/setup.json --json \
   | grep -q '"studentsEnrolled":1' || fail "setup adds a teacher and a class and enrols the student"
@@ -139,10 +139,13 @@ curl -sk -b "$teacher_jar" -c "$teacher_jar" -o /dev/null "${teacher_link/https:
 sections=$(curl -sk -b "$teacher_jar" -X POST -H 'content-type: application/json' -d '{"json":{}}' "$base/rpc/core/sections")
 roster=$(curl -sk -b "$teacher_jar" -X POST -H 'content-type: application/json' \
   -d '{"json":{"sectionId":"math-3a"}}' "$base/rpc/core/roster")
+work=$(curl -sk -b "$teacher_jar" -X POST -H 'content-type: application/json' \
+  -d '{"json":{"sectionId":"math-3a"}}' "$base/rpc/assignments/list")
 rm -f "$teacher_jar"
 [[ $sections == *'math-3a'* && $roster == *'Yusuf'* ]] \
   || fail "the teacher signs in and sees the class and its student (got: $sections / $roster)"
-ok "setup adds a teacher and a class; the teacher signs in and sees the student"
+[[ $work == *'"weight":0.4'* ]] || fail "the teacher opens the class's assignments (got: $work)"
+ok "setup adds a teacher and a class; the teacher signs in, sees the student and opens assignments"
 link=$teacher_link
 
 req -o /dev/null -X POST -H 'content-type: application/json' \
