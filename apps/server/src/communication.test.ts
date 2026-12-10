@@ -5,10 +5,11 @@ import { ORPCError } from "@orpc/client";
 import type { ApiClient } from "@school-os/contract";
 import { createFakeClient, DEMO } from "@school-os/fake-data";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { describePostgres } from "./testing.ts";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
 
-describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("communication on PostgreSQL", () => {
+describePostgres("communication on PostgreSQL", () => {
   let app: typeof import("./app.ts").app;
   let index: typeof import("./db/index.ts");
   let data: Awaited<ReturnType<typeof import("./db/seed.ts").seed>>;

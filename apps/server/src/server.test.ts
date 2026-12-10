@@ -7,10 +7,9 @@ import { createFakeClient, DEMO } from "@school-os/fake-data";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { cookieOf, FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
+import { describePostgres } from "./testing.ts";
 
-const enabled = Boolean(process.env["CONTROL_DATABASE_URL"]);
-
-describe.skipIf(!enabled)("server on PostgreSQL", () => {
+describePostgres("server on PostgreSQL", () => {
   let app: typeof import("./app.ts").app;
   let closeAll: () => Promise<void>;
   // Its own control and school databases per run: seeding points the fake school at its host, so
@@ -145,14 +144,15 @@ describe.skipIf(!enabled)("server on PostgreSQL", () => {
     };
     const cookie = await follow(await linkFor(person.email!.toUpperCase()));
     expect((await clientWith({ cookie }).core.me()).person.id).toBe(DEMO.parent);
-    const strangerCookie = await follow(await linkFor("stranger@example.com"));
-    const code = await clientWith({ cookie: strangerCookie })
-      .core.me()
-      .then(
-        () => "ok",
-        (e: unknown) => (e instanceof ORPCError ? e.code : String(e)),
-      );
-    expect(code).toBe("UNAUTHORIZED");
+    // A stranger's address gets the same answer but no email, so the form can't relay the school's mail.
+    const res = await post("/auth/sign-in/magic-link", { email: "stranger@example.com" });
+    expect(res.status).toBe(200);
+    expect(devOutbox.some((m) => m.email === "stranger@example.com")).toBe(false);
+  });
+
+  it("refuses an oversized request before reading it", async () => {
+    const res = await post("/rpc/core/me", { padding: "x".repeat(2 * 1024 * 1024) });
+    expect(res.status).toBe(413);
   });
 
   it("saves the viewer's language", async () => {

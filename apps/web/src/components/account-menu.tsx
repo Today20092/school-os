@@ -41,26 +41,30 @@ export function AccountMenu({ person }: { person: Person }) {
         <ChevronsUpDownIcon className="size-4 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="w-64">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t("account.viewAs")}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={person.id}
-            onValueChange={(id) => {
-              setViewerId(id);
-              void navigate({ to: "/" });
-            }}
-          >
-            {viewers.map((v) => (
-              <DropdownMenuRadioItem key={v.id} value={v.id}>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{personName(v)}</span>
-                  <span className="truncate text-xs text-muted-foreground">{roleLabel(v)}</span>
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
+        {viewers.length > 0 && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t("account.viewAs")}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={person.id}
+                onValueChange={(id) => {
+                  setViewerId(id);
+                  void navigate({ to: "/" });
+                }}
+              >
+                {viewers.map((v) => (
+                  <DropdownMenuRadioItem key={v.id} value={v.id}>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{personName(v)}</span>
+                      <span className="truncate text-xs text-muted-foreground">{roleLabel(v)}</span>
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem onClick={() => void signOut(queryClient)}>
           <LogOutIcon aria-hidden />
           {t("account.signOut")}

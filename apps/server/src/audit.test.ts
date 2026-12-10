@@ -1,10 +1,11 @@
 // Needs PostgreSQL: set CONTROL_DATABASE_URL (CI does).
 import { PersonId, type Person } from "@school-os/contract";
 import { generateDataset } from "@school-os/fake-data";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { suiteDatabases } from "./test-databases.ts";
+import { describePostgres } from "./testing.ts";
 
-describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("audit log on PostgreSQL", () => {
+describePostgres("audit log on PostgreSQL", () => {
   let db: import("./db/index.ts").SchoolDb;
   let schoolId: string;
   let audit: typeof import("./audit.ts");

@@ -1,7 +1,8 @@
 // Needs PostgreSQL: set CONTROL_DATABASE_URL (CI does).
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
+import { describePostgres } from "./testing.ts";
 
-describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("background jobs on PostgreSQL", () => {
+describePostgres("background jobs on PostgreSQL", () => {
   let stop: (() => Promise<void>) | undefined;
   afterAll(() => stop?.());
 
@@ -30,6 +31,25 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("background jobs on Postgr
     expect(seen).toEqual(["hello"]);
     expect(attempts).toBe(2);
   }, 30_000);
+
+  it("backs off notice delivery for hours, not seconds", async () => {
+    const { startJobs } = await import("./jobs.ts");
+    const { PgBoss } = await import("pg-boss");
+    const url = process.env["CONTROL_DATABASE_URL"]!;
+    const jobs = await startJobs(url, { "notice.deliver": async () => {} });
+    const boss = new PgBoss(url);
+    await boss.start();
+    try {
+      expect(await boss.getQueue("notice.deliver")).toMatchObject({
+        retryLimit: 10,
+        retryDelay: 30,
+        retryBackoff: true,
+      });
+    } finally {
+      await boss.stop();
+      await jobs.stop();
+    }
+  });
 
   it("clears a burst of 5,000 jobs within 30 seconds", async () => {
     const { startJobs } = await import("./jobs.ts");

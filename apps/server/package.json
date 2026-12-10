@@ -7,7 +7,7 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/main.ts",
+    "dev": "node --env-file=dev.env --watch src/main.ts",
     "start": "node src/main.ts",
     "db:generate": "drizzle-kit generate --config drizzle.control.config.ts && drizzle-kit generate --config drizzle.school.config.ts",
     "db:migrate": "node src/db/migrate.ts",

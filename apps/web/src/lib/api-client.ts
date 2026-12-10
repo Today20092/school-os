@@ -1,9 +1,13 @@
 // The web app's choice of API client (AGENTS.md: apps/web owns it). The only file in apps/web that
 // imports oRPC; .oxlintrc.json allows it here.
-import { createORPCClient, DynamicLink, type ClientLink } from "@orpc/client";
+import { createORPCClient, DynamicLink, ORPCError, type ClientLink } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ApiClient, Contract } from "@school-os/contract";
 import { createOfflineQueue, type OfflineQueue, type Storage } from "./offline-queue.ts";
+
+/** True when the server turned a call away because nobody is signed in. */
+export const isSignedOut = (error: unknown) =>
+  error instanceof ORPCError && error.code === "UNAUTHORIZED";
 
 /** Every procedure's dotted path, such as "core.roster", so a typo in `served` fails `tsc`. */
 export type ProcedurePath<T = Contract, P extends string = ""> = {
@@ -24,12 +28,14 @@ const child = (node: unknown, key: string): unknown =>
 export function createServerClient(options: {
   url: string;
   served: readonly ProcedurePath[];
-  fallback: ApiClient;
+  /** Answers procedures not `served`. Without it (production), every call goes to the server. */
+  fallback?: ApiClient | undefined;
   /**
    * The View as person. Before a call, the client signs in as them with the server's development
-   * picker (`/auth/dev/sign-in`, development servers only) whenever they change.
+   * picker (`/auth/dev/sign-in`, development servers only) whenever they change. Without it
+   * (production), calls carry the session cookie from the sign-in screen.
    */
-  getViewerId: () => string;
+  getViewerId?: (() => string) | undefined;
   /** Where unsent changes wait (localStorage in the browser). */
   storage: Storage;
 }): { client: ApiClient; queue: OfflineQueue } {
@@ -56,8 +62,8 @@ export function createServerClient(options: {
     input: unknown,
     callOptions: Parameters<typeof rpc.call>[2],
   ) => {
-    const personId = options.getViewerId();
-    if (personId !== signedInId) {
+    const personId = options.getViewerId?.();
+    if (personId && personId !== signedInId) {
       signedInId = personId;
       signedInAs = signIn(personId).catch((error: unknown) => {
         signedInId = undefined; // The next call tries again.
@@ -87,7 +93,7 @@ export function createServerClient(options: {
     },
   };
   const client: ApiClient = createORPCClient(
-    new DynamicLink((_, path) => (served.has(path.join(".")) ? http : local)),
+    new DynamicLink((_, path) => (!options.fallback || served.has(path.join(".")) ? http : local)),
   );
   return { client, queue };
 }

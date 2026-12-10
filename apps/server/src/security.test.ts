@@ -8,10 +8,11 @@ import * as z from "zod";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
+import { describePostgres } from "./testing.ts";
 
-describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on PostgreSQL", () => {
+describePostgres("forbidden calls on PostgreSQL", () => {
   let app: typeof import("./app.ts").app;
   let router: typeof import("./app.ts").router;
   let index: typeof import("./db/index.ts");
@@ -25,11 +26,13 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
   const B = `school-b-${run}`;
   const B_PRINCIPAL = PersonId.parse("b-principal");
   const B_SECTION = SectionId.parse("b-section");
+  const filesDir = join(tmpdir(), `school-os-files-${run}`);
 
   beforeAll(async () => {
     // Its own control database, so other test files' schools and revoke-sessions don't race it.
     // Seed creates it through the maintenance database.
     process.env["CONTROL_DATABASE_URL"] = dbUrl("control");
+    process.env["FILE_STORAGE_DIR"] = filesDir;
     // The fake school's fixed day, so "today" and "late" don't depend on when this runs.
     (await import("./clock.ts")).setNow(FAKE_SCHOOL_NOW);
     index = await import("./db/index.ts");
@@ -89,11 +92,13 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
         endsOn: "2026-12-01",
       }),
     "core.permissions": (c) => c.core.permissions(),
+    "core.setPermissions": (c) =>
+      c.core.setPermissions({ personId: DEMO.office, permissions: ["office"] }),
     "core.teachers": (c) => c.core.teachers(),
     "core.inbox": (c) => c.core.inbox(),
     "core.savePushSubscription": (c) =>
       c.core.savePushSubscription({
-        endpoint: "https://push.example/x",
+        endpoint: "https://fcm.googleapis.com/fcm/send/x",
         keys: { p256dh: "k", auth: "a" },
       }),
     "assignments.todo": (c) => c.assignments.todo({ studentId: DEMO.student612 }),
@@ -160,10 +165,14 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
     "messaging.send": (c) => c.messaging.send({ threadId: "any", body: "y" }),
     "messaging.update": (c) => c.messaging.update({ threadId: "any", starred: true }),
     "messaging.oversee": (c) => c.messaging.oversee({ threadId: "any", reason: "check" }),
+    "imports.preview": (c) => c.imports.preview({ csv: "x" }),
+    "imports.commit": (c) => c.imports.commit({ csv: "x", decisions: {} }),
+    "exports.oneRoster": (c) => c.exports.oneRoster({ email: false, parents: false }),
+    "feedback.send": (c) => c.feedback.send({ page: "/", note: "x" }),
+    "feedback.list": (c) => c.feedback.list(),
   };
 
   it("uploads and downloads a file for signed-in people of this school only", async () => {
-    process.env["FILE_STORAGE_DIR"] = join(tmpdir(), `school-os-files-${run}`);
     const { cookie } = await signIn(DEMO.teacher);
     const upload = (host: string, type: string, withCookie = cookie) => {
       const form = new FormData();
@@ -188,7 +197,12 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
     expect((await get(A_HOST, "")).status).toBe(401);
     // School B has no such file, even for its own principal.
     expect((await get(B_HOST, (await signIn(B_PRINCIPAL, B_HOST)).cookie)).status).toBe(404);
-    await rm(process.env["FILE_STORAGE_DIR"], { recursive: true, force: true });
+    const getKey = (k: string) =>
+      app.fetch(new Request(`http://${A_HOST}/files/${k}`, { headers: { cookie } }));
+    expect((await getKey("missing.txt")).status).toBe(404);
+    expect((await getKey("bad%20key")).status).toBe(404);
+    // An unlinked key is refused before storage is read; storage.test.ts covers a disk failure.
+    await rm(filesDir, { recursive: true, force: true });
   });
 
   it("lists teachers for cover to the office and Principal only", async () => {
@@ -200,12 +214,12 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
   });
 
   it("offers no View as people in production", async () => {
-    const before = process.env["NODE_ENV"];
-    process.env["NODE_ENV"] = "production";
+    const { config } = await import("./config.ts");
+    config.dev = false;
     try {
       expect(await clientOn(A_HOST).core.viewers()).toEqual([]);
     } finally {
-      process.env["NODE_ENV"] = before;
+      config.dev = true;
     }
   });
 
@@ -240,10 +254,70 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
     expect(await code(office.core.permissions())).toBe("FORBIDDEN");
   });
 
+  it("only a Principal changes permissions; it's logged and the last Principal stays", async () => {
+    const principal = as(DEMO.principal);
+    const set = (c: ApiClient, permissions: ("principal" | "office" | "billing")[]) =>
+      c.core.setPermissions({ personId: DEMO.office, permissions });
+    expect(await code(set(as(DEMO.office), ["office", "principal"]))).toBe("FORBIDDEN");
+    expect(await code(set(as(DEMO.teacher), ["office"]))).toBe("FORBIDDEN");
+    const updated = await set(principal, ["office", "billing", "office"]);
+    expect(updated.permissions).toEqual(["billing", "office"]);
+    const { log } = await principal.core.permissions();
+    expect(
+      log.some(
+        (e) =>
+          e.action === "permissions.changed" &&
+          e.subjectId === DEMO.office &&
+          e.actorId === DEMO.principal,
+      ),
+    ).toBe(true);
+    await set(principal, ["office"]);
+    expect(
+      await code(
+        principal.core.setPermissions({ personId: DEMO.principal, permissions: ["office"] }),
+      ),
+    ).toBe("BAD_REQUEST");
+    expect(
+      await code(principal.core.setPermissions({ personId: DEMO.parent, permissions: ["office"] })),
+    ).toBe("NOT_FOUND");
+  });
+
+  it("anyone signed in sends feedback; only a Principal reads it, without the page's query string", async () => {
+    const note = `Hard to find the roster ${run}`;
+    await as(DEMO.parent).feedback.send({ page: "/messages?search=Haddad", note });
+    expect(await code(as(DEMO.teacher).feedback.list())).toBe("FORBIDDEN");
+    expect(await code(as(DEMO.office).feedback.list())).toBe("FORBIDDEN");
+    const mine = (await as(DEMO.principal).feedback.list()).find((f) => f.note === note);
+    expect(mine).toMatchObject({ personId: DEMO.parent, page: "/messages" });
+  });
+
+  it("only a Principal exports OneRoster, with email and parents only when asked, and it's logged", async () => {
+    const opts = { email: false, parents: false };
+    expect(await code(as(DEMO.office).exports.oneRoster(opts))).toBe("FORBIDDEN");
+    expect(await code(as(DEMO.teacher).exports.oneRoster(opts))).toBe("FORBIDDEN");
+    const principal = as(DEMO.principal);
+    const plain = await principal.exports.oneRoster(opts);
+    expect(Object.keys(plain)).toEqual(
+      expect.arrayContaining(["users.csv", "classes.csv", "enrollments.csv", "manifest.csv"]),
+    );
+    expect(plain["users.csv"]).not.toContain("@");
+    expect(plain["users.csv"]).not.toContain(",parent,");
+    const full = await principal.exports.oneRoster({ email: true, parents: true });
+    expect(full["users.csv"]).toContain("@");
+    const rows = await index
+      .schoolDb(dbUrl("a"))
+      .select()
+      .from(index.schoolSchema.auditEntry)
+      .where(eq(index.schoolSchema.auditEntry.action, "records.exported"));
+    expect(rows.map((r) => r.details["includes"])).toEqual(
+      expect.arrayContaining([[], ["email", "parents"]]),
+    );
+  });
+
   it("a person reads only their own inbox and saves a push subscription", async () => {
     const parent = as(DEMO.parent);
     await parent.core.savePushSubscription({
-      endpoint: `https://push.example/${run}`,
+      endpoint: `https://fcm.googleapis.com/fcm/send/${run}`,
       keys: { p256dh: "k", auth: "a" },
     });
     const t = index.schoolSchema;
@@ -252,7 +326,7 @@ describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("forbidden calls on Postgr
       .select()
       .from(t.pushSubscription)
       .where(eq(t.pushSubscription.personId, DEMO.parent));
-    expect(subs.map((s) => s.endpoint)).toContain(`https://push.example/${run}`);
+    expect(subs.map((s) => s.endpoint)).toContain(`https://fcm.googleapis.com/fcm/send/${run}`);
     await a.insert(t.notice).values({
       id: `n-${run}`,
       schoolId: schoolA,

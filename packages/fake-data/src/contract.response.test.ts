@@ -66,7 +66,7 @@ const cases: Cases = {
     inbox: (as) => as(DEMO.parent).core.inbox(),
     savePushSubscription: (as) =>
       as(DEMO.parent).core.savePushSubscription({
-        endpoint: "https://push.example/device",
+        endpoint: "https://fcm.googleapis.com/fcm/send/device",
         keys: { p256dh: "key", auth: "secret" },
       }),
   },
@@ -262,6 +262,13 @@ const cases: Cases = {
       const c = as(DEMO.principal);
       await c.alerts.send({ template: "allClear", message: "All clear.", test: false });
       return c.alerts.latest();
+    },
+  },
+  feedback: {
+    send: (as) => as(DEMO.parent).feedback.send({ page: "/", note: "The menu is hard to find." }),
+    list: async (as) => {
+      await as(DEMO.teacher).feedback.send({ page: "/classes", note: "Love the roster." });
+      return as(DEMO.principal).feedback.list();
     },
   },
   exports: {

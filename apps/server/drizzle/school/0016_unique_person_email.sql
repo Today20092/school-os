@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "person_email_unique" ON "person" USING btree (lower("email"));

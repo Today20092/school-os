@@ -1,9 +1,14 @@
-import type { Person } from "@school-os/contract";
-import { hasRole } from "@school-os/contract";
+import { hasRole, type Person, type PersonId } from "./schemas.ts";
 
-// shortcut: import rules live with the fake server until the real server exists (#6); move them to the core import service then.
+// The CSV import rules (issue 22), shared by the server and the fake server.
 
-/** Columns of the students-and-families CSV template (#22). */
+/** A value the algorithm guarantees is there (an index in range, a row it just grouped). */
+function got<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Import rules: a value that must exist is missing.");
+  return value;
+}
+
+/** Columns of the students-and-families CSV template (issue 22). */
 export const IMPORT_COLUMNS = [
   "student_given_name",
   "student_family_name",
@@ -58,7 +63,7 @@ export function parseCsv(text: string): string[][] {
   let quoted = false;
   const src = text.replace(/^﻿/, "");
   for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
+    const c = got(src[i]);
     if (quoted) {
       if (c === '"' && src[i + 1] === '"') {
         field += '"';
@@ -115,7 +120,7 @@ export function readRows(text: string): {
   const rows: ImportRow[] = [];
   body.forEach((cells, i) => {
     const line = i + 2;
-    const get = (c: (typeof IMPORT_COLUMNS)[number]) => (cells[index[c]!] ?? "").trim();
+    const get = (c: (typeof IMPORT_COLUMNS)[number]) => (cells[got(index[c])] ?? "").trim();
     const grade = get("grade_level").toUpperCase();
     const gradeLevel = grade === "K" ? 0 : Number(grade);
     if (!get("student_given_name") || !get("student_family_name")) {
@@ -175,7 +180,7 @@ export function readRows(text: string): {
 export function proposeFamilies(rows: ImportRow[], existing: Person[]) {
   // Union-find over rows, joined by shared contact.
   const parent = rows.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(got(parent[i]))));
   const byContact = new Map<string, number>();
   const via = new Map<number, Set<string>>();
   rows.forEach((row, i) => {
@@ -192,29 +197,31 @@ export function proposeFamilies(rows: ImportRow[], existing: Person[]) {
   const groups = new Map<number, number[]>();
   rows.forEach((_, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), i]));
   const families: ProposedFamily[] = [...groups.values()].map((members) => ({
-    key: `fam-${rows[members[0]!]!.line}`,
-    rowLines: members.map((m) => rows[m]!.line),
+    key: `fam-${got(rows[got(members[0])]).line}`,
+    rowLines: members.map((m) => got(rows[m]).line),
     matchedBy: [...new Set(members.flatMap((m) => [...(via.get(m) ?? [])]))],
   }));
-  const familyOf = (line: number) => families.find((f) => f.rowLines.includes(line))!;
+  const familyOf = (line: number) => got(families.find((f) => f.rowLines.includes(line)));
   const surnames = (f: ProposedFamily) =>
     new Set(
-      f.rowLines.map((l) => rows.find((r) => r.line === l)!.guardian.familyName.toLowerCase()),
+      f.rowLines.map((l) => got(rows.find((r) => r.line === l)).guardian.familyName.toLowerCase()),
     );
 
   const uncertain: Uncertain[] = [];
   // Two families with the same surname and no shared contact may be one family with old details.
   for (let a = 0; a < families.length; a++) {
     for (let b = a + 1; b < families.length; b++) {
-      const shared = [...surnames(families[a]!)].find((s) => s && surnames(families[b]!).has(s));
+      const fa = got(families[a]);
+      const fb = got(families[b]);
+      const shared = [...surnames(fa)].find((s) => s && surnames(fb).has(s));
       if (shared) {
         uncertain.push({
-          id: `surname-${families[a]!.key}-${families[b]!.key}`,
+          id: `surname-${fa.key}-${fb.key}`,
           kind: "sameSurnameNoContact",
-          lines: [...families[a]!.rowLines, ...families[b]!.rowLines],
-          familyKeys: [families[a]!.key, families[b]!.key],
+          lines: [...fa.rowLines, ...fb.rowLines],
+          familyKeys: [fa.key, fb.key],
           // Show the surname as the file wrote it, not lowercased.
-          detail: rows.find((r) => r.guardian.familyName.toLowerCase() === shared)!.guardian
+          detail: got(rows.find((r) => r.guardian.familyName.toLowerCase() === shared)).guardian
             .familyName,
         });
       }
@@ -224,7 +231,7 @@ export function proposeFamilies(rows: ImportRow[], existing: Person[]) {
   for (const f of families) {
     const phones = new Map<string, Set<string>>();
     for (const l of f.rowLines) {
-      const r = rows.find((x) => x.line === l)!;
+      const r = got(rows.find((x) => x.line === l));
       if (r.guardian.phone)
         phones.set(
           r.guardian.phone,
@@ -282,11 +289,13 @@ export function applyDecisions(
     if (u.kind !== "sameSurnameNoContact" && d === "skip") u.lines.forEach((l) => skipLines.add(l));
     if (u.kind === "sameSurnameNoContact" && d === "join") {
       const [a, b] = u.familyKeys.map((k) =>
-        result.find(
-          (f) =>
-            f.key === k ||
-            f.rowLines.some((l) => families.find((x) => x.key === k)?.rowLines.includes(l)),
-        )!,
+        got(
+          result.find(
+            (f) =>
+              f.key === k ||
+              f.rowLines.some((l) => families.find((x) => x.key === k)?.rowLines.includes(l)),
+          ),
+        ),
       );
       if (a && b && a !== b) {
         a.rowLines.push(...b.rowLines);
@@ -296,4 +305,103 @@ export function applyDecisions(
     }
   }
   return { families: result, skipLines };
+}
+
+export type ImportPlan = {
+  families: {
+    name: string;
+    students: ImportRow["student"][];
+    /** One per person: rows repeating a guardian's name with the same email or phone are one guardian. */
+    guardians: (ImportRow["guardian"] & {
+      /** Someone already in school-os (a parent of an older child, a teacher who is a parent): reuse them. */
+      existingId?: PersonId | undefined;
+    })[];
+  }[];
+  rowsSkipped: number[];
+};
+
+/** What a commit adds, from the rows and the decided families. Storage-free, so every server adds the same. */
+export function planImport(
+  rows: ImportRow[],
+  families: ProposedFamily[],
+  skipLines: Set<number>,
+  existing: Person[] = [],
+): ImportPlan {
+  const lower = (v: string) => v.trim().toLowerCase();
+  // The same person: their email with the same given name (couples share family addresses), or their phone
+  // with the same full name (families share phones).
+  const existingFor = (g: ImportRow["guardian"]) =>
+    existing.find(
+      (p) =>
+        (g.email &&
+          normalizeEmail(p.email) === g.email &&
+          lower(p.givenName) === lower(g.givenName)) ||
+        (g.phone &&
+          normalizePhone(p.phone) === g.phone &&
+          lower(p.givenName) === lower(g.givenName) &&
+          lower(p.familyName) === lower(g.familyName)),
+    )?.id;
+  // One person per email address (sign-in finds people by it): a new guardian whose address someone
+  // already has is added without it, keeping their phone.
+  const taken = new Set(existing.flatMap((p) => normalizeEmail(p.email) ?? []));
+  const planned: ImportPlan["families"] = [];
+  for (const fam of families) {
+    const famRows = rows.filter((r) => fam.rowLines.includes(r.line) && !skipLines.has(r.line));
+    if (!famRows.length) continue;
+    const guardians = famRows
+      .filter((r) => {
+        const g = r.guardian;
+        const same = famRows.find(
+          (o) =>
+            o.line < r.line &&
+            ((g.email && o.guardian.email === g.email) ||
+              (g.phone && o.guardian.phone === g.phone)) &&
+            o.guardian.givenName === g.givenName,
+        );
+        return g.givenName && !same;
+      })
+      .map((r) => ({ ...r.guardian, existingId: existingFor(r.guardian) }))
+      .filter(
+        (g, i, all) => !g.existingId || all.findIndex((o) => o.existingId === g.existingId) === i,
+      )
+      .map((g) => {
+        if (g.existingId || !g.email) return g;
+        if (taken.has(g.email)) return { ...g, email: undefined };
+        taken.add(g.email);
+        return g;
+      });
+    // A child listed once per guardian is one child.
+    const students = famRows
+      .map((r) => r.student)
+      .filter(
+        (st, i, all) =>
+          all.findIndex(
+            (o) =>
+              lower(o.givenName) === lower(st.givenName) &&
+              lower(o.familyName) === lower(st.familyName) &&
+              o.gradeLevel === st.gradeLevel,
+          ) === i,
+      );
+    planned.push({
+      name: `${got(famRows[0]).guardian.familyName || got(famRows[0]).student.familyName} family`,
+      students,
+      guardians,
+    });
+  }
+  return { families: planned, rowsSkipped: [...skipLines].sort((a, b) => a - b) };
+}
+
+/** The whole commit decision: read the file, propose families, apply the office's decisions. */
+export function importPlanFor(
+  csv: string,
+  existing: Person[],
+  decisions: Record<string, Decision>,
+): ImportPlan & { undecided: number } {
+  const { rows } = readRows(csv);
+  const proposal = proposeFamilies(rows, existing);
+  const undecided = proposal.uncertain.filter((u) => !decisions[u.id]).length;
+  // applyDecisions needs every decision; with any missing, there is nothing to add yet.
+  if (undecided) return { families: [], rowsSkipped: [], undecided };
+  const { families, skipLines } = applyDecisions(proposal.families, proposal.uncertain, decisions);
+  return { ...planImport(rows, families, skipLines, existing), undecided };
 }

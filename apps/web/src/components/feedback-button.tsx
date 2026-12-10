@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { MessageSquareHeartIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "@school-os/ui/components/button";
+import { ErrorText } from "@school-os/ui/components/error-text";
 import { Field, FieldDescription, FieldLabel } from "@school-os/ui/components/field";
 import {
   Sheet,
@@ -15,6 +16,7 @@ import {
 } from "@school-os/ui/components/sheet";
 import { Textarea } from "@school-os/ui/components/textarea";
 import { toast } from "@school-os/ui/components/toast";
+import { useSendFeedback } from "../core/hooks.ts";
 
 /** The feedback button on every screen until beta ends (docs/features.md). Sends the note and the page it came from. */
 export function FeedbackButton() {
@@ -22,19 +24,21 @@ export function FeedbackButton() {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const page = useRouterState({ select: (s) => s.location.pathname });
+  const sending = useSendFeedback();
 
   function send(event: React.FormEvent) {
     event.preventDefault();
-    if (!note.trim()) return;
-    // shortcut: no server yet, so the note goes nowhere; post it to the feedback endpoint once one exists.
-    // oxlint-disable-next-line no-console -- stand-in for the feedback endpoint (shortcut above)
-    console.info("feedback", { page, note });
-    setNote("");
-    setOpen(false);
-    toast.add({
-      title: t("feedback.thanks"),
-      description: t("feedback.thanksDetail"),
-    });
+    if (!note.trim() || sending.isPending) return;
+    sending.mutate(
+      { page, note: note.trim() },
+      {
+        onSuccess: () => {
+          setNote("");
+          setOpen(false);
+          toast.add({ title: t("feedback.thanks"), description: t("feedback.thanksDetail") });
+        },
+      },
+    );
   }
 
   return (
@@ -63,7 +67,11 @@ export function FeedbackButton() {
             </Field>
           </div>
           <SheetFooter>
-            <Button type="submit">{t("feedback.send")}</Button>
+            {/* A failed send keeps the note, so nothing typed is lost. */}
+            {sending.isError ? <ErrorText>{t("feedback.failed")}</ErrorText> : null}
+            <Button type="submit" disabled={sending.isPending}>
+              {sending.isPending ? t("feedback.sending") : t("feedback.send")}
+            </Button>
           </SheetFooter>
         </form>
       </SheetContent>

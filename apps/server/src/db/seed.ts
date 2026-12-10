@@ -2,6 +2,7 @@
 // control database for the host "localhost". Fake data only; it wipes that school's database first.
 import { DEMO, generateDataset } from "@school-os/fake-data";
 import { sql } from "drizzle-orm";
+import { config } from "../config.ts";
 import { closeAll, CONTROL_DATABASE_URL, controlDb, controlSchema, schoolDb } from "./index.ts";
 import { ensureDatabase, migrateControl, migrateSchool } from "./migrate.ts";
 import * as t from "./school-schema.ts";
@@ -13,8 +14,8 @@ const fakeSchoolUrl = () => {
 };
 
 export async function seed({
-  hostname = process.env["SEED_HOSTNAME"] ?? "localhost",
-  databaseUrl = process.env["SEED_DATABASE_URL"] ?? fakeSchoolUrl(),
+  hostname = config.SEED_HOSTNAME ?? "localhost",
+  databaseUrl = config.SEED_DATABASE_URL ?? fakeSchoolUrl(),
 } = {}) {
   // The same default seed as the fake client, so IDs match in the browser and on the server.
   const data = generateDataset();

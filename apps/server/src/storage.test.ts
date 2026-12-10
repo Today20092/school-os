@@ -1,6 +1,6 @@
 // Local disk always runs. The S3 case needs an S3-compatible bucket: set S3_BUCKET (and S3_ENDPOINT,
 // AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY for MinIO or R2).
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -33,9 +33,9 @@ function behavesLikeStorage(make: () => Promise<FileStorage>) {
     ).rejects.toThrow(/not allowed/);
   });
 
-  it("refuses keys that try to leave the school's folder", async () => {
+  it("finds no file for keys that try to leave the school's folder", async () => {
     const storage = await make();
-    await expect(storage.get("school-a", "../school-b/x")).rejects.toThrow(/invalid/i);
+    expect(await storage.get("school-a", "../school-b/x")).toBeUndefined();
   });
 }
 
@@ -47,8 +47,21 @@ describe("local disk storage", () => {
     dirs.push(dir);
     return createStorage({ FILE_STORAGE_DIR: dir });
   });
+
+  it("reports a disk failure instead of a missing file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "school-os-files-"));
+    dirs.push(dir);
+    const storage = createStorage({ FILE_STORAGE_DIR: dir });
+    await storage.put("school-a", { name: "a.pdf", type: "application/pdf", body: pdf });
+    // A folder where the file should be: reading it fails, which must not look like "no such file".
+    const [schoolDir = ""] = await readdir(dir);
+    await mkdir(join(dir, schoolDir, "broken.pdf"));
+    await writeFile(join(dir, schoolDir, "broken.pdf.type"), "application/pdf");
+    await expect(storage.get("school-a", "broken.pdf")).rejects.toMatchObject({ code: "EISDIR" });
+  });
 });
 
+// oxlint-disable-next-line no-restricted-properties -- S3 is optional; CI has no bucket, so skipping is correct here.
 describe.skipIf(!process.env["S3_BUCKET"])("S3-compatible storage", () => {
   behavesLikeStorage(async () => createStorage(process.env));
 });

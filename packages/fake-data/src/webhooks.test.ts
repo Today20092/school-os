@@ -1,12 +1,7 @@
+import { isPrivateEndpoint } from "@school-os/contract";
 import { describe, expect, it } from "vitest";
 
-import {
-  RETRY_DELAYS,
-  isPrivateEndpoint,
-  nextRetry,
-  verifyWebhook,
-  webhookHeaders,
-} from "./webhooks.ts";
+import { RETRY_DELAYS, nextRetry, verifyWebhook, webhookHeaders } from "./webhooks.ts";
 
 // Test vector from the Standard Webhooks reference libraries.
 const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";

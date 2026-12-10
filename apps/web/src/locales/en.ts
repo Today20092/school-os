@@ -45,6 +45,34 @@ export const en = {
     englishOnly: "This help page is in English for now.",
     fullPage: "Open the full page",
   },
+  notYet: {
+    title: "Not available yet",
+    description:
+      "This part of school-os isn't ready on your school's server yet. It's coming in a later update.",
+    home: "Back to Home",
+  },
+  signIn: {
+    title: "Sign in",
+    description: "Use the Google account or email address your school has for you.",
+    google: "Continue with Google",
+    or: "or",
+    email: "Email address",
+    sendLink: "Email me a sign-in link",
+    checkEmail: "Check your email",
+    linkSent: "We sent a sign-in link to {{email}}. It works once, for a few minutes.",
+    failed: "Couldn't sign in",
+    googleFailed:
+      "Google sign-in isn't working for this school right now. Use the email link instead.",
+    emailFailed:
+      "We couldn't send a link. Check the address and try again, or ask the school office.",
+    notLinked:
+      "That account isn't linked to anyone at this school. Try another account, or ask the school office.",
+  },
+  appError: {
+    title: "school-os didn't load",
+    description: "The server didn't answer as expected. Check your connection and try again.",
+    retry: "Try again",
+  },
   account: { viewAs: "View as (development only)", signOut: "Sign out" },
   offline: {
     title: "Not sent yet — saved on this device",
@@ -64,6 +92,8 @@ export const en = {
     label: "Your note",
     pageNote: "We'll include the page you're on: {{page}}",
     send: "Send feedback",
+    sending: "Sending…",
+    failed: "Your note wasn't sent. Check your connection and try again.",
     thanks: "Thank you",
     thanksDetail: "Your note was sent.",
   },

@@ -1,10 +1,12 @@
 // `school-os`: the admin command line (ADR 0008) for people and agents. Every command returns one
 // result object; `--json` prints it, failures print {reason, message, next}. Commands that touch a
 // school's data log a `host.accessed` audit entry in that school (ADR 0007).
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { PersonId } from "@school-os/contract";
+import { isStaffAdmin } from "./access.ts";
 import { eq, inArray, sql } from "drizzle-orm";
 import { record } from "./audit.ts";
 import {
@@ -22,7 +24,9 @@ import {
   readJournal,
   SCHOOL_MIGRATIONS,
 } from "./db/migrate.ts";
-import { createStorage } from "./storage.ts";
+import { feedbackList } from "./feedback.ts";
+import { setupSchool, SetupProblems } from "./setup.ts";
+import { createStorage, type FileStorage } from "./storage.ts";
 import * as z from "zod";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -62,7 +66,7 @@ async function schoolIds(school?: string) {
   );
 }
 
-function logHostAccess(db: SchoolDb, schoolId: string, reason: string) {
+function logHostAccess(db: Pick<SchoolDb, "insert">, schoolId: string, reason: string) {
   return record(db, {
     schoolId,
     actorId: HOST,
@@ -147,6 +151,8 @@ async function journalLength(db: Pick<SchoolDb, "execute">) {
 }
 
 type Row = Record<string, unknown>;
+/** Sessions, OAuth tokens, unused sign-in links and push keys: never part of a school's export. */
+const SIGN_IN_TABLES = /^(auth_|push_subscription$)/;
 const quote = (name: string) => sql.identifier(name);
 
 async function publicTables(db: Pick<SchoolDb, "execute">) {
@@ -172,6 +178,7 @@ export async function backup(opts: {
       async (tx) => {
         const out: Record<string, Row[]> = {};
         for (const name of await publicTables(tx)) {
+          if (opts.reason === "export" && SIGN_IN_TABLES.test(name)) continue;
           const { rows } = await tx.execute<{ rows: Row[] }>(
             sql`select coalesce(json_agg(t), '[]'::json) as rows from ${quote(name)} t`,
           );
@@ -182,12 +189,62 @@ export async function backup(opts: {
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
     const files = await storage.list(id);
+    const kept = await keysInBackups(opts.dir, id);
+    // An empty list while earlier backups held files means this process can't see the store (a
+    // missing volume or bucket setting), not that the school deleted everything.
+    if (!files.length && kept.size)
+      throw new AdminError(
+        "files_unreachable",
+        `Found no stored files for ${id}, but earlier backups list ${kept.size}. Nothing was backed up.`,
+        "Check FILE_STORAGE_DIR (and the files volume) or S3_BUCKET for this process. If the school really has no files now, move its old backups out of the folder.",
+      );
+    await copyFiles(
+      storage,
+      createStorage({ FILE_STORAGE_DIR: join(opts.dir, "files") }),
+      id,
+      files,
+      new Set([...kept, ...files]),
+    );
     const content: BackupFile = { format: 1, schoolId: id, takenAt, tables, files, migrations };
     const file = resolve(join(opts.dir, `${id}-${takenAt.replaceAll(":", "-")}.json`));
     await writeFile(file, JSON.stringify(content));
     schools.push({ id, file, files });
   }
   return { message: `Backed up ${schools.length} school(s) to ${opts.dir}.`, schools };
+}
+
+/**
+ * Copies the school's stored files into the backup folder (`<dir>/files/<school>/<key>`), only those
+ * not there yet: keys never change, so each backup copies just the new uploads. Copies of files the
+ * school has since deleted are removed, so the folder holds what the school holds (docs/privacy.md).
+ */
+async function copyFiles(
+  from: FileStorage,
+  to: FileStorage,
+  schoolId: string,
+  keys: string[],
+  keep: Set<string>,
+) {
+  const have = new Set(await to.list(schoolId));
+  for (const key of keys) {
+    if (have.has(key)) continue;
+    const file = await from.get(schoolId, key);
+    if (file) await to.restore(schoolId, key, file);
+  }
+  for (const key of have) if (!keep.has(key)) await to.remove(schoolId, key);
+}
+
+/** Every file key the backups still in `dir` list for a school, so restoring any of them finds its files. */
+async function keysInBackups(dir: string, schoolId: string) {
+  const keys = new Set<string>();
+  const names = await readdir(dir).catch(() => []);
+  for (const name of names) {
+    if (!name.startsWith(`${schoolId}-`) || !name.endsWith(".json")) continue;
+    const content: unknown = JSON.parse(await readFile(join(dir, name), "utf8"));
+    if (isBackup(content) && content.schoolId === schoolId)
+      for (const k of content.files) keys.add(k);
+  }
+  return keys;
 }
 
 function isBackup(v: unknown): v is BackupFile {
@@ -216,36 +273,115 @@ export async function restore(opts: {
       "school-os backup",
     );
   }
-  const { db, databaseUrl, schoolId } = await connect(content.schoolId);
-  // Rebuild the schema at the current version, then load rows by column name: columns added since
-  // the backup take their defaults, so an older backup restores into a newer server.
-  await db.execute(sql`drop schema public cascade`);
-  await db.execute(sql`drop schema if exists drizzle cascade`);
-  await db.execute(sql`create schema public`);
-  await migrateSchool(databaseUrl, {
-    folder: opts.migrationsFolder,
-    upTo: opts.atBackupVersion ? content.migrations : undefined,
-  });
-  await db.transaction(async (tx) => {
-    // shortcut: replica role skips foreign-key order and needs a superuser; sort tables instead if hosts run without one.
-    await tx.execute(sql`set local session_replication_role = replica`);
-    for (const [name, rows] of Object.entries(content.tables)) {
-      if (!rows.length) continue;
-      const { rows: cols } = await tx.execute<{ name: string }>(
-        sql`select column_name as name from information_schema.columns where table_schema = 'public' and table_name = ${name}`,
-      );
-      const present = new Set(Object.keys(rows[0] ?? {}));
-      const list = sql.join(
-        cols.filter((c) => present.has(c.name)).map((c) => quote(c.name)),
-        sql`, `,
-      );
-      await tx.execute(
-        sql`insert into ${quote(name)} (${list}) select ${list} from json_populate_recordset(null::${quote(name)}, ${JSON.stringify(rows)}::json)`,
+  const backupFile = content;
+  const { db, databaseUrl, schoolId } = await connect(backupFile.schoolId);
+  await assertCanPauseForeignKeys(db);
+  // Set the current data aside instead of dropping it, so a restore that fails puts it back.
+  const aside = (schema: string) => quote(`${schema}_before_restore`);
+  const schemas = new Set(
+    (
+      await db.execute<{ name: string }>(
+        sql`select schema_name as name from information_schema.schemata where schema_name in ('drizzle', 'public_before_restore', 'drizzle_before_restore')`,
+      )
+    ).rows.map((r) => r.name),
+  );
+  // Data set aside by an interrupted restore may be the only copy of the old data: never drop it.
+  const leftOver = ["public_before_restore", "drizzle_before_restore"].filter((n) =>
+    schemas.has(n),
+  );
+  if (leftOver.length) {
+    throw new AdminError(
+      "interrupted_restore",
+      `${schoolId} still has ${leftOver.join(" and ")} from an earlier restore that did not finish. It may hold the only copy of the old data. Nothing was changed.`,
+      `Inspect ${leftOver.join(" and ")} in ${schoolId}'s database, then rename or drop it before you restore again.`,
+    );
+  }
+  const hasDrizzle = schemas.has("drizzle");
+  await db.execute(sql`alter schema public rename to ${aside("public")}`);
+  if (hasDrizzle) await db.execute(sql`alter schema drizzle rename to ${aside("drizzle")}`);
+  try {
+    await db.execute(sql`create schema public`);
+    await rebuild();
+  } catch (error) {
+    try {
+      await db.execute(sql`drop schema if exists public cascade`);
+      await db.execute(sql`drop schema if exists drizzle cascade`);
+      await db.execute(sql`alter schema ${aside("public")} rename to public`);
+      if (hasDrizzle) await db.execute(sql`alter schema ${aside("drizzle")} rename to drizzle`);
+    } catch (rollbackError) {
+      throw new AdminError(
+        "rollback_failed",
+        `Restore failed (${errorText(error)}), and putting ${schoolId}'s old data back also failed (${errorText(rollbackError)}). The old data is in public_before_restore.`,
+        `Rename public_before_restore (and drizzle_before_restore) back to public (and drizzle) in ${schoolId}'s database by hand.`,
       );
     }
-  });
+    throw new AdminError(
+      "restore_failed",
+      `Restore failed, and ${schoolId} keeps the data it had before: ${errorText(error)}`,
+      "Check the backup file, then run the restore again.",
+    );
+  }
+  await db.execute(sql`drop schema ${aside("public")} cascade`);
+  if (hasDrizzle) await db.execute(sql`drop schema ${aside("drizzle")} cascade`);
+  // Put back stored files the backup lists but storage has lost, from the backup's files folder.
+  const storage = createStorage();
+  const copies = createStorage({ FILE_STORAGE_DIR: join(dirname(opts.file), "files") });
+  const stored = new Set(await storage.list(schoolId));
+  const missing: string[] = [];
+  for (const key of backupFile.files) {
+    if (stored.has(key)) continue;
+    const file = await copies.get(schoolId, key);
+    if (file) await storage.restore(schoolId, key, file);
+    else missing.push(key);
+  }
   await logHostAccess(db, schoolId, "restore");
-  return { message: `Restored ${schoolId} from ${content.takenAt}.`, school: { id: schoolId } };
+  return {
+    message: `Restored ${schoolId} from ${backupFile.takenAt}.${missing.length ? ` ${missing.length} stored file(s) were not in the backup.` : ""}`,
+    school: { id: schoolId },
+    missingFiles: missing,
+  };
+
+  // Rebuild the schema at the current version, then load rows by column name: columns added since
+  // the backup take their defaults, so an older backup restores into a newer server.
+  async function rebuild() {
+    await migrateSchool(databaseUrl, {
+      folder: opts.migrationsFolder,
+      upTo: opts.atBackupVersion ? backupFile.migrations : undefined,
+    });
+    await db.transaction(async (tx) => {
+      // shortcut: replica role skips foreign-key order and needs a superuser; sort tables instead if hosts run without one.
+      await tx.execute(sql`set local session_replication_role = replica`);
+      for (const [name, rows] of Object.entries(backupFile.tables)) {
+        if (!rows.length) continue;
+        const { rows: cols } = await tx.execute<{ name: string }>(
+          sql`select column_name as name from information_schema.columns where table_schema = 'public' and table_name = ${name}`,
+        );
+        const present = new Set(Object.keys(rows[0] ?? {}));
+        const list = sql.join(
+          cols.filter((c) => present.has(c.name)).map((c) => quote(c.name)),
+          sql`, `,
+        );
+        await tx.execute(
+          sql`insert into ${quote(name)} (${list}) select ${list} from json_populate_recordset(null::${quote(name)}, ${JSON.stringify(rows)}::json)`,
+        );
+      }
+    });
+  }
+}
+
+/** Loading rows with foreign-key checks paused needs a superuser; find out before touching data. */
+async function assertCanPauseForeignKeys(db: SchoolDb) {
+  try {
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+    });
+  } catch (error) {
+    throw new AdminError(
+      "needs_superuser",
+      `Restore pauses foreign-key checks while it loads rows, which needs a database superuser: ${errorText(error)}`,
+      "Run the restore with a superuser's database URL. Nothing was changed.",
+    );
+  }
 }
 
 /** Backs up every school, migrates, and restores every school if any migration fails. */
@@ -255,24 +391,51 @@ export async function upgrade(opts: {
   /** This release's school migrations; tests point it at a broken copy. */
   migrationsFolder?: string;
 }) {
-  const before = await backup({ dir: opts.dir });
   const folder = opts.migrationsFolder;
+  // Every container start runs upgrade: back up only when a school has migrations to apply, so a
+  // crash loop can't fill the disk with backups.
+  const latest = (await readJournal(folder ?? SCHOOL_MIGRATIONS)).entries.length;
+  let pending = false;
+  for (const id of await schoolIds())
+    if ((await journalLength((await connect(id)).db)) !== latest) pending = true;
+  if (!pending && !opts.migrateSchool) {
+    await migrateControl();
+    return { message: "Every school is up to date; nothing to back up or migrate.", schools: [] };
+  }
+  const before = await backup({ dir: opts.dir });
   const run =
     opts.migrateSchool ??
     (async (id: string) => migrateSchool((await connect(id)).databaseUrl, { folder }));
+  // Schools this upgrade reached, the failing one included. The rest never changed, so they keep
+  // anything written since the backup.
+  const reached: typeof before.schools = [];
   try {
     await migrateControl();
-    for (const { id } of before.schools) {
-      await run(id);
-      await logHostAccess((await connect(id)).db, id, "upgrade");
+    for (const school of before.schools) {
+      reached.push(school);
+      await run(school.id);
+      await logHostAccess((await connect(school.id)).db, school.id, "upgrade");
     }
   } catch (error) {
     // Restores to each backup's own migration, so a broken new migration never runs again here.
-    for (const s of before.schools)
-      await restore({ file: s.file, yes: true, atBackupVersion: true, migrationsFolder: folder });
+    const unrestored: string[] = [];
+    for (const s of reached) {
+      try {
+        await restore({ file: s.file, yes: true, atBackupVersion: true, migrationsFolder: folder });
+      } catch (restoreError) {
+        unrestored.push(`${s.id} (${s.file}): ${errorText(restoreError)}`);
+      }
+    }
+    if (unrestored.length) {
+      throw new AdminError(
+        "rollback_failed",
+        `Upgrade failed (${errorText(error)}), and these schools could not be restored: ${unrestored.join("; ")}`,
+        "Restore each one by hand: school-os restore --file <its backup> --yes",
+      );
+    }
     throw new AdminError(
       "upgrade_failed",
-      `Upgrade failed and every school was restored from its backup: ${errorText(error)}`,
+      `Upgrade failed and the ${reached.length} school(s) it reached were restored from backup: ${errorText(error)}`,
       "Fix the cause, then run school-os upgrade again.",
     );
   }
@@ -301,36 +464,136 @@ export async function revokeSessions(opts: { school?: string | undefined }) {
   };
 }
 
-export async function grantPrincipal(opts: { school: string; person: string; reason: string }) {
+/**
+ * The first person of a new school: a Principal who signs in with this email (Google or an email
+ * link) and imports everyone else. Running it again with the same email changes nothing.
+ */
+export async function addPrincipal(opts: {
+  school: string;
+  email: string;
+  givenName: string;
+  familyName: string;
+}) {
   const { db, schoolId } = await connect(opts.school);
-  const [row] = await db
-    .select()
-    .from(schoolSchema.person)
-    .where(eq(schoolSchema.person.id, PersonId.parse(opts.person)));
-  if (!row) {
+  const email = opts.email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+$/.test(email))
     throw new AdminError(
-      "unknown_person",
-      `No person ${opts.person} in ${schoolId}.`,
-      "Check the person's ID in the school's people list.",
+      "bad_email",
+      `${opts.email} is not an email address.`,
+      "Check the address.",
     );
-  }
-  const after = row.permissions.includes("principal")
-    ? row.permissions
-    : [...row.permissions, "principal" as const];
-  await db
-    .update(schoolSchema.person)
-    .set({ permissions: after })
-    .where(eq(schoolSchema.person.id, row.id));
-  await logHostAccess(db, schoolId, `grant-principal: ${opts.reason}`);
+  const [existing] = await db
+    .select({ id: schoolSchema.person.id })
+    .from(schoolSchema.person)
+    .where(eq(sql`lower(${schoolSchema.person.email})`, email));
+  if (existing)
+    return grantPrincipal({ school: opts.school, person: existing.id, reason: "add-principal" });
+  const id = PersonId.parse(`p-${randomUUID()}`);
+  await db.insert(schoolSchema.person).values({
+    id,
+    schoolId,
+    givenName: opts.givenName,
+    familyName: opts.familyName,
+    email,
+    roles: ["admin"],
+    permissions: ["principal"],
+  });
+  await logHostAccess(db, schoolId, "add-principal");
   await record(db, {
     schoolId,
     actorId: HOST,
-    subjectId: row.id,
+    subjectId: id,
     action: "permissions.changed",
-    before: row.permissions,
-    after,
+    before: [],
+    after: ["principal"],
   });
-  return { message: `${opts.person} is now a Principal of ${schoolId}.`, person: { id: row.id } };
+  return {
+    message: `${opts.givenName} ${opts.familyName} (${email}) is a Principal of ${schoolId} and can sign in.`,
+    person: { id },
+  };
+}
+
+/** Applies a setup file (setup.ts). A file with any problem writes nothing and lists every problem. */
+export async function setup(opts: { school: string; file: string }) {
+  const { db, schoolId } = await connect(opts.school);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(opts.file, "utf8"));
+  } catch (e) {
+    throw new AdminError(
+      "bad_file",
+      `Can't read ${opts.file} as JSON: ${String(e)}`,
+      "Check the file.",
+    );
+  }
+  try {
+    const report = await setupSchool(db, schoolId, raw);
+    await logHostAccess(db, schoolId, "setup");
+    return { message: `Set up ${schoolId} from ${opts.file}.`, report };
+  } catch (e) {
+    if (e instanceof SetupProblems)
+      throw new AdminError(
+        "bad_setup",
+        e.message,
+        "Fix the file and run setup again; nothing was saved.",
+      );
+    throw e;
+  }
+}
+
+/** The feedback-button notes for host triage (issue 132). Reading them is host access, so it is logged. */
+export async function listFeedback(opts: { school: string }) {
+  const { db, schoolId } = await connect(opts.school);
+  const notes = await feedbackList(db);
+  await logHostAccess(db, schoolId, "feedback");
+  return {
+    message: notes.length
+      ? notes.map((n) => `${n.at}  ${n.personName}  ${n.page}\n  ${n.note}`).join("\n")
+      : `No feedback for ${schoolId} yet.`,
+    notes,
+  };
+}
+
+export async function grantPrincipal(opts: { school: string; person: string; reason: string }) {
+  const { db, schoolId } = await connect(opts.school);
+  // One transaction, so the change never lands without its audit trail; the row lock stops a
+  // concurrent change from being overwritten.
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(schoolSchema.person)
+      .where(eq(schoolSchema.person.id, PersonId.parse(opts.person)))
+      .for("update");
+    if (!row) {
+      throw new AdminError(
+        "unknown_person",
+        `No person ${opts.person} in ${schoolId}.`,
+        "Check the person's ID in the school's people list.",
+      );
+    }
+    const after = row.permissions.includes("principal")
+      ? row.permissions
+      : [...row.permissions, "principal" as const];
+    // Admin permissions count only for people with the admin role (access.ts), so grant both.
+    const roles = isStaffAdmin(row) ? row.roles : [...row.roles, "admin" as const];
+    await tx
+      .update(schoolSchema.person)
+      .set({ permissions: after, roles })
+      .where(eq(schoolSchema.person.id, row.id));
+    await logHostAccess(tx, schoolId, `grant-principal: ${opts.reason}`);
+    await record(tx, {
+      schoolId,
+      actorId: HOST,
+      subjectId: row.id,
+      action: "permissions.changed",
+      before: row.permissions,
+      after,
+      rolesBefore: row.roles,
+      rolesAfter: roles,
+    });
+    return row.id;
+  });
+  return { message: `${opts.person} is now a Principal of ${schoolId}.`, person: { id } };
 }
 
 /** Is everything healthy, and what to do if not (ADR 0008). Read-only: it writes no audit entry. */
@@ -451,6 +714,32 @@ const COMMANDS: Record<
     example: "school-os revoke-sessions --json",
     run: (v) => revokeSessions({ school: str(v, "school") }),
   },
+  "add-principal": {
+    usage: "--school --email --given-name --family-name",
+    summary: "Add a school's first Principal, who signs in with this email.",
+    example:
+      "school-os add-principal --school oak --email head@oak.example.org --given-name Sara --family-name Haddad",
+    run: (v) =>
+      addPrincipal({
+        school: need(v, "school"),
+        email: need(v, "email"),
+        givenName: need(v, "given-name"),
+        familyName: need(v, "family-name"),
+      }),
+  },
+  setup: {
+    usage: "--school --file",
+    summary:
+      "Set a school's time zone, grading periods, staff, classes and enrolments from a JSON file.",
+    example: "school-os setup --school oak --file setup.json",
+    run: (v) => setup({ school: need(v, "school"), file: need(v, "file") }),
+  },
+  feedback: {
+    usage: "--school",
+    summary: "List a school's feedback-button notes, newest first (logged).",
+    example: "school-os feedback --school oak --json",
+    run: (v) => listFeedback({ school: need(v, "school") }),
+  },
   "admin grant-principal": {
     usage: "--school --person --reason",
     summary: "Give a locked-out person Principal access (logged).",
@@ -489,6 +778,26 @@ const StoredResult = z.looseObject({ message: z.string() });
 type Result = z.infer<typeof StoredResult>;
 
 /** Runs `run` once per key: a retry returns the stored result (ADR 0008). */
+const OUTPUT_FLAGS = new Set(["json", "wait", "help", "idempotency-key"]);
+const SECRET_OPTIONS = new Set(["database-url"]);
+
+/**
+ * What a retry must repeat to reuse its idempotency key: the command and its options, without the
+ * output flags, and with secrets (a database password) stored only as a hash.
+ */
+export function runIdentity(command: string, values: Record<string, unknown>) {
+  const options = Object.entries(values)
+    .filter(([name, value]) => value !== undefined && !OUTPUT_FLAGS.has(name))
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([name, value]) => {
+      const shown = SECRET_OPTIONS.has(name)
+        ? `sha256:${createHash("sha256").update(String(value)).digest("hex")}`
+        : String(value);
+      return `--${name}=${shown}`;
+    });
+  return [command, ...options].join(" ");
+}
+
 async function once(key: string | undefined, command: string, run: () => Promise<Result>) {
   if (!key) return run();
   const [done] = await controlDb
@@ -531,6 +840,9 @@ export async function main(argv: string[], print: (line: string) => void = conso
         name: { type: "string" },
         "database-url": { type: "string" },
         person: { type: "string" },
+        email: { type: "string" },
+        "given-name": { type: "string" },
+        "family-name": { type: "string" },
         reason: { type: "string" },
       },
     });
@@ -548,8 +860,10 @@ export async function main(argv: string[], print: (line: string) => void = conso
       print(commandHelp(command, cmd));
       return 0;
     }
-    const { message, ...data } = await once(values["idempotency-key"], argv.join(" "), () =>
-      cmd.run(values),
+    const { message, ...data } = await once(
+      values["idempotency-key"],
+      runIdentity(command, values),
+      () => cmd.run(values),
     );
     print(json ? JSON.stringify(data) : message);
     return 0;

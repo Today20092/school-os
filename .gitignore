@@ -4,6 +4,7 @@ coverage
 *.tsbuildinfo
 *.local
 .env*
+!.env.example
 *.log
 .DS_Store
 .vscode/*
@@ -11,6 +12,8 @@ coverage
 .idea
 packages/contract/openapi.json
 .astro
+.env.smoke
 apps/server/files/
 test-results
 files/
+.smoke-upload.txt

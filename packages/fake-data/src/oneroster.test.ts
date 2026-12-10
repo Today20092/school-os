@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { DEMO, generateDataset } from "./generate.ts";
-import { parseCsv } from "./import.ts";
-import { ONEROSTER_COLUMNS, buildOneRoster } from "./oneroster.ts";
+import { parseCsv } from "@school-os/contract";
+import { ONEROSTER_COLUMNS, buildOneRoster } from "@school-os/contract";
 
 const school = generateDataset();
 const inGrade = (g: number) => school.people.filter((p) => p.gradeLevel === g).map((p) => p.id);

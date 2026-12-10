@@ -10,41 +10,46 @@ import { magicLink } from "better-auth/plugins/magic-link";
 import { PersonId } from "@school-os/contract";
 import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
-import { smtpEmail } from "./notifications.ts";
-import { controlDb, controlSchema, schoolSchema as t, type SchoolConnection } from "./db/index.ts";
-
-const production = process.env["NODE_ENV"] === "production";
+import { config } from "./config.ts";
+import { devPrint } from "./log.ts";
+import { configuredEmail } from "./notifications.ts";
+import {
+  controlDb,
+  controlSchema,
+  schoolSchema as t,
+  type SchoolConnection,
+  type SchoolDb,
+} from "./db/index.ts";
+import { publicOrigin } from "./origin.ts";
 
 const secret =
-  process.env["BETTER_AUTH_SECRET"] ??
-  (production ? undefined : "development-only-secret-not-for-production-use-0123456789");
-if (!secret) throw new Error("Set BETTER_AUTH_SECRET.");
+  config.BETTER_AUTH_SECRET ??
+  (config.dev ? "development-only-secret-not-for-production-use-0123456789" : undefined);
 
-/** Development: email links go here (and to the console) instead of being sent. */
+/** Development: email links go here (and to the terminal) instead of being sent. */
 export const devOutbox: { email: string; url: string }[] = [];
-
-// Email goes over SMTP when SMTP_URL is set (issue 124); without it, production refuses.
-const mailer = process.env["SMTP_URL"]
-  ? smtpEmail(process.env["SMTP_URL"], process.env["MAIL_FROM"] ?? "no-reply@localhost")
-  : undefined;
 
 /** Links being made for a notice email, which carries the link itself instead of a second email. */
 const captured = new Map<string, (url: string) => void>();
 
-async function sendMagicLink({ email, url }: { email: string; url: string }) {
+/**
+ * Sends an email link, but only to an address that belongs to a person of this school, so the
+ * sign-in form can't be used to send the school's mail to anyone.
+ */
+async function sendMagicLink(db: SchoolDb, { email, url }: { email: string; url: string }) {
   const capture = captured.get(email);
   if (capture) return capture(url);
-  if (mailer)
-    return mailer({
+  if (!(await personWithEmail(db, email))) return;
+  if (configuredEmail)
+    return configuredEmail({
       to: email,
       subject: "Your sign-in link",
       text: `Open this link to sign in. It works once, for a few minutes.\n\n${url}\n`,
     });
-  if (production)
+  if (!config.dev)
     throw new APIError("NOT_IMPLEMENTED", { message: "Email sign-in is not set up." });
   devOutbox.push({ email, url });
-  // oxlint-disable-next-line no-console -- development only: the link goes to the terminal instead of email.
-  console.info(`Sign-in link for ${email}: ${url}`);
+  devPrint(`Sign-in link for ${email}: ${url}`);
 }
 
 /** Development only: sign in as any person of this school, the server side of View as. */
@@ -85,14 +90,27 @@ const devSignIn = ({ db }: SchoolConnection) =>
     },
   }) satisfies BetterAuthPlugin;
 
+const personWithEmail = async (db: SchoolDb, email: string) =>
+  (
+    await db
+      .select({ id: t.person.id })
+      .from(t.person)
+      .where(eq(sql`lower(${t.person.email})`, email.toLowerCase()))
+  )[0];
+
 function createAuth(school: SchoolConnection) {
+  // main.ts refuses to start without it (missingForProduction); this guards any other entry point.
+  if (!secret) throw new Error("Set BETTER_AUTH_SECRET.");
   const { db } = school;
-  const googleId = process.env["GOOGLE_CLIENT_ID"];
-  const googleSecret = process.env["GOOGLE_CLIENT_SECRET"];
+  const { GOOGLE_CLIENT_ID: googleId, GOOGLE_CLIENT_SECRET: googleSecret } = config;
+  // Links and cookies use the school's https address in production (origin.ts).
+  const baseURL = !config.dev && school.hostname ? publicOrigin(school.hostname) : undefined;
   return betterAuth({
     basePath: "/auth",
+    baseURL,
     secret,
-    trustedOrigins: process.env["TRUSTED_ORIGINS"]?.split(",") ?? ["http://localhost:5173"],
+    trustedOrigins:
+      config.TRUSTED_ORIGINS?.split(",") ?? (baseURL ? [baseURL] : ["http://localhost:5173"]),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {
@@ -113,16 +131,16 @@ function createAuth(school: SchoolConnection) {
           // Google or an email link: the address must belong to a person here, or sign-in fails.
           before: async (user) => {
             if (typeof user["personId"] === "string") return { data: user };
-            const [person] = await db
-              .select({ id: t.person.id })
-              .from(t.person)
-              .where(eq(sql`lower(${t.person.email})`, user.email.toLowerCase()));
+            const person = await personWithEmail(db, user.email);
             return person ? { data: { ...user, personId: person.id } } : false;
           },
         },
       },
     },
-    plugins: [magicLink({ sendMagicLink }), ...(production ? [] : [devSignIn(school)])],
+    plugins: [
+      magicLink({ sendMagicLink: (link) => sendMagicLink(db, link) }),
+      ...(config.dev ? [devSignIn(school)] : []),
+    ],
   });
 }
 

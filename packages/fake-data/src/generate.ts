@@ -7,6 +7,7 @@ import type {
   RichText,
   AttendanceRecord,
   AuditEntry,
+  Feedback,
   CalendarEvent,
   Category,
   CoverGrant,
@@ -743,6 +744,7 @@ export function generateDataset(seed = 20261209): Dataset {
     events,
     projects: staffProjects,
     auditLog: [],
+    feedback: [],
     alerts: [],
     webhookEndpoints: [],
     webhookDeliveries: [],
@@ -773,6 +775,7 @@ export type Dataset = {
   projects: Project[];
   /** Append-only (ADR 0007). */
   auditLog: AuditEntry[];
+  feedback: Feedback[];
   alerts: Alert[];
   webhookEndpoints: WebhookEndpoint[];
   webhookDeliveries: WebhookDelivery[];

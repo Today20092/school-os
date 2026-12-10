@@ -238,6 +238,9 @@ export type Reach = {
 };
 
 /** The students a person acts for: a parent their children, a student themself, staff none. */
+/** Has the admin role (any permission set); add-principal grants it to a person who lacks it. */
+export const isStaffAdmin = (person: Pick<Person, "roles">) => hasRole(person, "admin");
+
 export const studentsOf = async (db: SchoolDb, person: PersonRow) =>
   hasRole(person, "parent")
     ? await childrenOf(db, person.id)
@@ -378,8 +381,15 @@ export const can = {
   keepRegister: (viewing: PersonRow) => allow(isOffice(viewing)),
   /** Granting substitute cover: Principal and Office. */
   grantCover: (actor: PersonRow) => allow(isOffice(actor)),
+  /** Adding students and families from a file: Principal and Office (issue 22). */
+  importPeople: (actor: PersonRow) => allow(isOffice(actor)),
   /** Staff permissions and their audit log: Principal only. */
   readPermissions: (actor: PersonRow) => allow(isPrincipal(actor)),
+  /** Bulk exports that send records outside the school: Principal only (docs/privacy.md). */
+  exportRecords: (actor: PersonRow) => allow(isPrincipal(actor)),
+  readFeedback: (actor: PersonRow) => allow(isPrincipal(actor)),
+  /** Granting admin permission sets: Principal only (#26). */
+  setPermissions: (actor: PersonRow) => allow(isPrincipal(actor)),
   /** Substitute cover goes only to teachers, so only teachers have covered classes. */
   cover: (person: PersonRow) => hasRole(person, "teacher"),
   /** The audit log: the Principal reads all of it, other staff their own actions, families none. */

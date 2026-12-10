@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { isPushServiceEndpoint } from "./endpoints.ts";
 
 // The target domain model (the WIP port). Every record carries a school ID (docs/features.md, "Many schools on one install").
 const Id = z.string();
@@ -143,7 +144,10 @@ export type Notice = z.infer<typeof Notice>;
 
 /** A browser's Web Push subscription, as `PushManager.subscribe()` returns it (issue 124). */
 export const PushSubscription = z.object({
-  endpoint: z.url(),
+  // The server POSTs here, so it must be a known browser push service, never an arbitrary host.
+  endpoint: z
+    .url({ protocol: /^https$/ })
+    .refine(isPushServiceEndpoint, "A push endpoint must be on a browser push service."),
   keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
 });
 export type PushSubscription = z.infer<typeof PushSubscription>;
@@ -289,6 +293,9 @@ export const AuditEntry = z.discriminatedUnion("action", [
     action: z.literal("permissions.changed"),
     before: z.array(AdminPermission),
     after: z.array(AdminPermission),
+    /** Set when the change granted a role too, as a host's grant-principal does. */
+    rolesBefore: z.array(Role).optional(),
+    rolesAfter: z.array(Role).optional(),
   }),
   AuditBase.extend({
     action: z.literal("project.moved"),
@@ -327,12 +334,36 @@ export const AuditEntry = z.discriminatedUnion("action", [
   AuditBase.extend({ action: z.literal("host.accessed"), reason: z.string() }),
   /** Principal or Office opened a thread they are not in; the subject is the thread. */
   AuditBase.extend({ action: z.literal("thread.opened"), reason: z.string() }),
+  /** School records left the school in a bulk export; the subject is the school (disclosure log, docs/privacy.md). */
+  AuditBase.extend({
+    action: z.literal("records.exported"),
+    format: z.literal("oneroster"),
+    includes: z.array(z.enum(["email", "parents"])),
+  }),
+  /** A students-and-families import; the subject is the school. */
+  AuditBase.extend({
+    action: z.literal("people.imported"),
+    studentsAdded: z.number().int(),
+    guardiansAdded: z.number().int(),
+    guardiansReused: z.number().int(),
+    familiesAdded: z.number().int(),
+  }),
 ]);
 
 // shortcut: a fixed label set, so each has a tint that passes contrast; make labels per school if schools ask.
 export const ProjectLabel = z.enum(["urgent", "event", "admin", "facilities", "fundraising"]);
 
 /** Staff work such as an event, a trip or accreditation (#31). Never student details. */
+/** A note from the feedback button on every screen until beta ends (issue 132): who sent it and from which page. */
+export const Feedback = SchoolScoped.extend({
+  at: IsoDateTime,
+  personId: PersonId,
+  personName: z.string(),
+  page: z.string().max(500),
+  note: z.string().min(1).max(5000),
+});
+export type Feedback = z.infer<typeof Feedback>;
+
 export const Project = SchoolScoped.extend({
   title: z.string(),
   description: z.string().optional(),

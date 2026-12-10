@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+.git
+.claude
+.turbo
+**/.tanstack
+prototypes
+backups
+exports
+files
+.env
+*.log

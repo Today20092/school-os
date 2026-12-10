@@ -7,6 +7,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { createTransport } from "nodemailer";
 import { sendNotification } from "web-push";
 import * as z from "zod";
+import { config } from "./config.ts";
 import type { SchoolConnection, SchoolDb } from "./db/index.ts";
 import {
   notice,
@@ -24,6 +25,13 @@ export type SmsSender = (
 export type PushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 export type PushSender = (subscription: PushSubscription, payload: string) => Promise<void>;
 export type DeliveryJob = { schoolId: string; noticeId: string };
+
+/** Web Push answers 404 or 410 when the browser has dropped the subscription. */
+const isGone = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "statusCode" in error &&
+  (error.statusCode === 404 || error.statusCode === 410);
 
 export type NewNotice = {
   /** The text in English, for recipients with no language set or no translation below. */
@@ -154,25 +162,12 @@ export function createNotifications(deps: {
           .insert(noticeDelivery)
           .values({ id: crypto.randomUUID(), noticeId, channel, status, detail });
 
-      if (row.email && !done.has("email")) {
-        const link = await deps.signInLink(school, row.email);
-        await deps.email({
-          to: row.email,
-          subject: n.title,
-          text: `${n.body}\n\nOpen it in the school app: ${link}\n`,
-        });
-        await log("email", "sent");
-      }
-      if (deps.push && !done.has("push")) {
-        const subs = await db
-          .select()
-          .from(pushSubscription)
-          .where(eq(pushSubscription.personId, n.recipientId));
-        const payload = JSON.stringify({ title: n.title, body: n.body, noticeId });
-        for (const sub of subs) await deps.push(sub, payload);
-        if (subs.length) await log("push", "sent");
-      }
-      // An SMS is logged whatever the provider says, and never retried, so nobody gets it twice.
+      // Each channel fails alone: a down mail server must not stop an emergency text. Failed email
+      // and push are logged and the job is thrown back to the queue, which retries only those.
+      const failures: unknown[] = [];
+
+      // An SMS goes first in an emergency, is logged whatever the provider says, and is never
+      // retried, so nobody gets it twice.
       if (n.emergency && row.phone && deps.sms && !done.has("sms")) {
         try {
           const result = await deps.sms(row.phone, `${n.title}: ${n.body}`);
@@ -181,6 +176,52 @@ export function createNotifications(deps: {
           await log("sms", "failed", String(error));
         }
       }
+      if (row.email && !done.has("email")) {
+        const to = row.email;
+        try {
+          const link = await deps.signInLink(school, to);
+          await deps.email({
+            to,
+            subject: n.title,
+            text: `${n.body}\n\nOpen it in the school app: ${link}\n`,
+          });
+          await log("email", "sent");
+        } catch (error) {
+          await log("email", "failed", String(error));
+          failures.push(error);
+        }
+      }
+      if (deps.push && !done.has("push")) {
+        const push = deps.push;
+        const subs = await db
+          .select()
+          .from(pushSubscription)
+          .where(eq(pushSubscription.personId, n.recipientId));
+        const payload = JSON.stringify({ title: n.title, body: n.body, noticeId });
+        const results = await Promise.allSettled(subs.map((sub) => push(sub, payload)));
+        const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+        // The push service says a device unsubscribed: forget it rather than retry it forever.
+        const gone = subs.filter((_, i) => {
+          const r = results[i];
+          return r?.status === "rejected" && isGone(r.reason);
+        });
+        if (gone.length)
+          await db.delete(pushSubscription).where(
+            inArray(
+              pushSubscription.endpoint,
+              gone.map((g) => g.endpoint),
+            ),
+          );
+        const live = errors.filter((e) => !isGone(e));
+        // One device that got it counts as sent, so a retry never repeats it on the others.
+        if (results.some((r) => r.status === "fulfilled")) await log("push", "sent");
+        else if (live.length) {
+          await log("push", "failed", String(live[0]));
+          failures.push(...live);
+        }
+      }
+      if (failures.length)
+        throw new AggregateError(failures, `Notice ${noticeId} not fully delivered.`);
     },
   };
 }
@@ -192,6 +233,11 @@ export function smtpEmail(url: string, from: string): EmailSender {
     await transport.sendMail({ from, ...mail });
   };
 }
+
+/** The school's email when SMTP_URL is set (issue 124). Production refuses to start without it. */
+export const configuredEmail: EmailSender | undefined = config.SMTP_URL
+  ? smtpEmail(config.SMTP_URL, config.MAIL_FROM ?? "no-reply@localhost")
+  : undefined;
 
 /** Web Push with the school's VAPID keys. */
 export function webPush(vapid: {

@@ -1,14 +1,15 @@
 // Needs PostgreSQL: set CONTROL_DATABASE_URL (CI does). Issue 127 (ADR 0003): a change resent from the
 // offline queue with the same Idempotency-Key is saved once.
 import { DEMO } from "@school-os/fake-data";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { describePostgres } from "./testing.ts";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
 import * as z from "zod";
 
 const Body = z.object({ json: z.unknown() });
 const obj = (v: unknown) => z.record(z.string(), z.unknown()).parse(v);
 
-describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("idempotency keys on PostgreSQL", () => {
+describePostgres("idempotency keys on PostgreSQL", () => {
   let app: typeof import("./app.ts").app;
   let index: typeof import("./db/index.ts");
   const dbs = suiteDatabases("idem");

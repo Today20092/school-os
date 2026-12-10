@@ -3,10 +3,11 @@
 import { ORPCError } from "@orpc/client";
 import { DEMO } from "@school-os/fake-data";
 import { and, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { describePostgres } from "./testing.ts";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
 
-describe.skipIf(!process.env["CONTROL_DATABASE_URL"])("attendance on PostgreSQL", () => {
+describePostgres("attendance on PostgreSQL", () => {
   let app: typeof import("./app.ts").app;
   let index: typeof import("./db/index.ts");
   let audit: typeof import("./audit.ts");

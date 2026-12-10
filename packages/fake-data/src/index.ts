@@ -4,6 +4,7 @@ import {
   hasRole,
   isOffice,
   isPrincipal,
+  isPrivateEndpoint,
   letterFor,
   limitsCustody,
   periodOn,
@@ -34,9 +35,15 @@ import {
   type SectionId,
   type FeedSettings,
 } from "@school-os/contract";
-import { applyDecisions, proposeFamilies, readRows } from "./import.ts";
-import { buildOneRoster } from "./oneroster.ts";
-import { isPrivateEndpoint, webhookHeaders } from "./webhooks.ts";
+import {
+  importPlanFor,
+  planPermissionChange,
+  proposeFamilies,
+  readRows,
+  type Person,
+} from "@school-os/contract";
+import { buildOneRoster } from "@school-os/contract";
+import { webhookHeaders } from "./webhooks.ts";
 import { DEMO, addDays, generateDataset, type Dataset } from "./generate.ts";
 
 import { type FeedEvent, toICalendar } from "@school-os/contract";
@@ -474,14 +481,10 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
       }),
       setPermissions: os.core.setPermissions.handler(({ context, input }) => {
         const actor = admin.principalOnly(viewer(context));
-        const person = db.people.find((p) => p.id === input.personId);
-        if (!person || !hasRole(person, "admin")) throw new ORPCError("NOT_FOUND");
-        const after = [...new Set(input.permissions)].sort();
-        const principals = db.people.filter(isPrincipal);
-        if (isPrincipal(person) && !after.includes("principal") && principals.length === 1)
-          throw new ORPCError("BAD_REQUEST", {
-            message: "The school needs at least one principal.",
-          });
+        const plan = planPermissionChange(db.people, actor.id, input.personId, input.permissions);
+        if (!plan.ok) throw new ORPCError(plan.code, plan.message ? { message: plan.message } : {});
+        const person = db.people.find((p) => p.id === input.personId)!;
+        if (!plan.changed) return person;
         db.auditLog.push({
           id: `audit-${db.auditLog.length + 1}`,
           schoolId: db.school.id,
@@ -489,11 +492,11 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
           actorId: actor.id,
           action: "permissions.changed",
           subjectId: person.id,
-          before: [...person.permissions],
-          after,
+          before: plan.before,
+          after: plan.after,
         });
-        // shortcut: the real server also tells the person by email (#26).
-        person.permissions = after;
+        // shortcut: nobody is told by email yet, here or on the server (#26).
+        person.permissions = plan.after;
         return person;
       }),
       sections: os.core.sections.handler(({ context, input }) => {
@@ -1375,6 +1378,25 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
         return buildOneRoster(db, input);
       }),
     },
+    feedback: {
+      send: os.feedback.send.handler(({ context, input }) => {
+        const person = viewer(context);
+        const id = `feedback-${db.feedback.length + 1}`;
+        db.feedback.push({
+          id,
+          schoolId: db.school.id,
+          at: admin.stamp(),
+          personId: person.id,
+          personName: `${person.givenName} ${person.familyName}`,
+          ...input,
+        });
+        return { id };
+      }),
+      list: os.feedback.list.handler(({ context }) => {
+        admin.principalOnly(viewer(context));
+        return db.feedback.toReversed();
+      }),
+    },
     imports: {
       preview: os.imports.preview.handler(({ context, input }) => {
         admin.officeOrPrincipal(viewer(context));
@@ -1383,58 +1405,37 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
       }),
       commit: os.imports.commit.handler(async ({ context, input }) => {
         admin.officeOrPrincipal(viewer(context));
-        const { rows } = readRows(input.csv);
-        const proposal = proposeFamilies(rows, db.people);
-        const undecided = proposal.uncertain.filter((u) => !input.decisions[u.id]);
-        if (undecided.length)
+        const plan = importPlanFor(input.csv, db.people, input.decisions);
+        if (plan.undecided)
           throw new ORPCError("BAD_REQUEST", {
-            message: `${undecided.length} families still need a decision.`,
+            message: `${plan.undecided} families still need a decision.`,
           });
-        const { families, skipLines } = applyDecisions(
-          proposal.families,
-          proposal.uncertain,
-          input.decisions,
-        );
         const report = {
           studentsAdded: 0,
           guardiansAdded: 0,
           familiesAdded: 0,
-          rowsSkipped: [...skipLines].sort((a, b) => a - b),
+          rowsSkipped: plan.rowsSkipped,
         };
         const batch = Date.now().toString(36);
-        for (const fam of families) {
-          const famRows = rows.filter(
-            (r) => fam.rowLines.includes(r.line) && !skipLines.has(r.line),
+        let n = 0;
+        for (const fam of plan.families) {
+          const add = (p: Omit<Person, "id" | "schoolId">) => {
+            const id = PersonId.parse(`import-${batch}-${++n}`);
+            db.people.push({ id, schoolId: db.school.id, ...p });
+            return id;
+          };
+          const studentIds = fam.students.map((st) =>
+            add({ ...st, roles: ["student"], permissions: [] }),
           );
-          if (!famRows.length) continue;
-          const guardianIds: PersonId[] = [];
-          const studentIds: PersonId[] = [];
-          for (const r of famRows) {
-            const id = `import-${batch}-${r.line}`;
-            db.people.push({
-              id: PersonId.parse(`${id}-s`),
-              schoolId: db.school.id,
-              givenName: r.student.givenName,
-              familyName: r.student.familyName,
-              gradeLevel: r.student.gradeLevel,
-              roles: ["student"],
-              permissions: [],
-            });
-            studentIds.push(PersonId.parse(`${id}-s`));
-            report.studentsAdded++;
-            // One guardian record per person: the same email or phone is the same guardian.
-            const g = r.guardian;
-            const same = famRows.find(
-              (o) =>
-                o.line < r.line &&
-                ((g.email && o.guardian.email === g.email) ||
-                  (g.phone && o.guardian.phone === g.phone)) &&
-                o.guardian.givenName === g.givenName,
-            );
-            if (!g.givenName || same) continue;
-            db.people.push({
-              id: PersonId.parse(`${id}-g`),
-              schoolId: db.school.id,
+          const guardianIds = fam.guardians.map((g) => {
+            const known = g.existingId && db.people.find((p) => p.id === g.existingId);
+            if (known) {
+              // A teacher who is also a parent gains the parent role, so they see their child.
+              if (!known.roles.includes("parent")) known.roles = [...known.roles, "parent"];
+              return known.id;
+            }
+            report.guardiansAdded++;
+            return add({
               givenName: g.givenName,
               familyName: g.familyName,
               ...(g.email ? { email: g.email } : {}),
@@ -1442,13 +1443,12 @@ export function createFakeRouter(db: Dataset = generateDataset()) {
               roles: ["parent"],
               permissions: [],
             });
-            guardianIds.push(PersonId.parse(`${id}-g`));
-            report.guardiansAdded++;
-          }
+          });
+          report.studentsAdded += studentIds.length;
           db.families.push({
-            id: `family-${batch}-${fam.key}`,
+            id: `family-${batch}-${report.familiesAdded}`,
             schoolId: db.school.id,
-            name: `${famRows[0]!.guardian.familyName || famRows[0]!.student.familyName} family`,
+            name: fam.name,
             guardianIds,
             studentIds,
           });

@@ -8,7 +8,12 @@
   "ignorePatterns": ["**/dist/**", "prototypes/**", "packages/ui/src/components/**"],
   "rules": {
     "typescript/no-explicit-any": "error",
-    "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }],
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description"
+      }
+    ],
     "typescript/no-floating-promises": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/switch-exhaustiveness-check": "error",
@@ -17,7 +22,10 @@
     "typescript/prefer-nullish-coalescing": [
       "error",
       {
-        "ignorePrimitives": { "string": true, "boolean": true },
+        "ignorePrimitives": {
+          "string": true,
+          "boolean": true
+        },
         "ignoreMixedLogicalExpressions": true
       }
     ],
@@ -25,8 +33,18 @@
     "react/exhaustive-deps": "error",
     "react/react-in-jsx-scope": "off",
     "import/no-cycle": "error",
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
-    "no-underscore-dangle": ["error", { "allow": ["__theme"] }],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["**/*.css"]
+      }
+    ],
+    "no-underscore-dangle": [
+      "error",
+      {
+        "allow": ["__theme"]
+      }
+    ],
     "no-console": "error",
     "no-restricted-imports": [
       "error",
@@ -46,20 +64,58 @@
   },
   "overrides": [
     {
-      "files": ["**/*.test.ts", "**/*.test.tsx", "packages/fake-data/**"],
-      "rules": { "typescript/no-non-null-assertion": "off" }
+      "files": ["apps/server/src/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "process",
+            "property": "env",
+            "message": "Read settings from apps/server/src/config.ts, which parses and checks them once. Add new variables there."
+          }
+        ],
+        "no-console": "off",
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "console",
+            "message": "Log with log.info/warn/error from apps/server/src/log.ts: one JSON line, never personal data or sign-in links (docs/privacy.md)."
+          }
+        ]
+      }
     },
     {
       "files": [
-        "**/scripts/**",
-        "**/*.test.ts",
-        "**/*.test.tsx",
+        "apps/server/src/config.ts",
+        "apps/server/src/testing.ts",
+        "apps/server/src/test-databases.ts"
+      ],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/server/src/**/*.test.ts",
         "apps/server/src/admin.ts",
-        "apps/server/src/main.ts",
         "apps/server/src/db/migrate.ts",
         "apps/server/src/db/seed.ts"
       ],
-      "rules": { "no-console": "off" }
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx", "packages/fake-data/**"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["**/scripts/**", "**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-console": "off"
+      }
     },
     {
       "files": [
@@ -68,7 +124,9 @@
         "apps/server/**",
         "apps/web/src/lib/api-client.ts"
       ],
-      "rules": { "no-restricted-imports": "off" }
+      "rules": {
+        "no-restricted-imports": "off"
+      }
     },
     {
       "files": ["apps/server/src/**"],
@@ -78,9 +136,34 @@
           {
             "paths": [
               {
+                "name": "@school-os/fake-data",
+                "message": "Production server code never loads the fake school. Only db/seed.ts and tests may."
+              },
+              {
                 "name": "@school-os/contract",
                 "importNames": ["hasRole", "isPrincipal", "isOffice"],
                 "message": "Role and permission rules live in access.ts (can.*); add a named rule there."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@school-os/web",
+                  "@school-os/ui",
+                  "@school-os/ui/*",
+                  "@school-os/module-*",
+                  "**/apps/web/**",
+                  "**/modules/*/src/**"
+                ],
+                "message": "The server meets screens only through the contract (ADR 0002)."
+              },
+              {
+                "group": ["pg", "drizzle-orm/node-postgres", "drizzle-orm/node-postgres/*"],
+                "message": "Get a connection from db/index.ts (controlDb, schoolDb): its pools log dropped connections instead of crashing the server."
+              },
+              {
+                "group": ["@school-os/*/src/*", "@school-os/*/src"],
+                "message": "Import a package through its exports, never its files (ADR 0005)."
               }
             ]
           }
@@ -88,8 +171,134 @@
       }
     },
     {
-      "files": ["apps/server/src/access.ts", "apps/server/src/**/*.test.ts"],
-      "rules": { "no-restricted-imports": "off" }
+      "files": ["apps/server/src/access.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@school-os/fake-data",
+                "message": "Production server code never loads the fake school. Only db/seed.ts and tests may."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@school-os/web",
+                  "@school-os/ui",
+                  "@school-os/ui/*",
+                  "@school-os/module-*",
+                  "**/apps/web/**",
+                  "**/modules/*/src/**"
+                ],
+                "message": "The server meets screens only through the contract (ADR 0002)."
+              },
+              {
+                "group": ["pg", "drizzle-orm/node-postgres", "drizzle-orm/node-postgres/*"],
+                "message": "Get a connection from db/index.ts (controlDb, schoolDb): its pools log dropped connections instead of crashing the server."
+              },
+              {
+                "group": ["@school-os/*/src/*", "@school-os/*/src"],
+                "message": "Import a package through its exports, never its files (ADR 0005)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/server/src/db/index.ts",
+        "apps/server/src/db/migrate.ts",
+        "apps/server/src/testing.ts",
+        "apps/server/src/test-databases.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@school-os/fake-data",
+                "message": "Production server code never loads the fake school. Only db/seed.ts and tests may."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@school-os/*/src/*", "@school-os/*/src"],
+                "message": "Import a package through its exports, never its files (ADR 0005)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/db/seed.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["apps/server/src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@school-os/web",
+                  "@school-os/ui",
+                  "@school-os/ui/*",
+                  "@school-os/module-*",
+                  "**/apps/web/**",
+                  "**/modules/*/src/**"
+                ],
+                "message": "The server meets screens only through the contract (ADR 0002)."
+              },
+              {
+                "group": ["@school-os/*/src/*", "@school-os/*/src"],
+                "message": "Import a package through its exports, never its files (ADR 0005)."
+              }
+            ]
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "describe",
+            "property": "skip",
+            "message": "Use describePostgres from ./testing.ts: it fails in CI instead of skipping when the database is missing."
+          },
+          {
+            "object": "describe",
+            "property": "skipIf",
+            "message": "Use describePostgres from ./testing.ts: it fails in CI instead of skipping when the database is missing."
+          },
+          {
+            "object": "describe",
+            "property": "runIf",
+            "message": "Use describePostgres from ./testing.ts: it fails in CI instead of skipping when the database is missing."
+          },
+          {
+            "object": "it",
+            "property": "skip",
+            "message": "Use describePostgres from ./testing.ts: it fails in CI instead of skipping when the database is missing."
+          },
+          {
+            "object": "it",
+            "property": "skipIf",
+            "message": "Use describePostgres from ./testing.ts: it fails in CI instead of skipping when the database is missing."
+          },
+          {
+            "object": "it",
+            "property": "runIf",
+            "message": "Use describePostgres from ./testing.ts: it fails in CI instead of skipping when the database is missing."
+          }
+        ]
+      }
     },
     {
       "files": ["modules/*/src/pages/**", "modules/*/src/components/**"],

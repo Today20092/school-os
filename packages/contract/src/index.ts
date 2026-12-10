@@ -22,6 +22,7 @@ import {
   Notice,
   Person,
   PushSubscription,
+  Feedback,
   Project,
   ProjectLabel,
   ProjectStage,
@@ -1040,6 +1041,25 @@ export const contract = {
       )
       .output(ImportReport),
   },
+  feedback: {
+    send: oc
+      .route({
+        method: "POST",
+        path: "/feedback",
+        summary:
+          "Save a note from the feedback button with the page it came from. Anyone signed in",
+      })
+      .input(Feedback.pick({ page: true, note: true }))
+      .output(z.object({ id: z.string() })),
+    list: oc
+      .route({
+        method: "POST",
+        path: "/feedback/list",
+        summary: "Every feedback note, newest first. Principal only, for triage",
+      })
+      .errors({ FORBIDDEN: {} })
+      .output(z.array(Feedback)),
+  },
 };
 
 export type Contract = typeof contract;
@@ -1047,6 +1067,10 @@ export type ApiClient = ContractRouterClient<Contract>;
 export type { ModuleManifest, ModuleNavItem } from "./module.ts";
 export { navFor } from "./module.ts";
 export * from "./schemas.ts";
+export { isPrivateEndpoint } from "./endpoints.ts";
+export * from "./import.ts";
+export * from "./oneroster.ts";
+export * from "./permissions.ts";
 export * from "./projects.ts";
 export * from "./assignments.ts";
 export { counts, letterFor, periodOn, weightedPercent } from "./grading.ts";

@@ -26,12 +26,20 @@ import {
 } from "@school-os/module-roster";
 import type { ReactNode } from "react";
 import { z } from "zod";
+import { AppError } from "./components/app-error.tsx";
+import { SignIn } from "./components/sign-in.tsx";
+import { isSignedOut } from "./lib/api-client.ts";
 import { Shell } from "./shell.tsx";
 
 // A search param that is missing or not a string reads as undefined, never an error.
 const id = z.string().optional().catch(undefined);
 
-const rootRoute = createRootRoute({ component: Shell });
+const rootRoute = createRootRoute({
+  component: Shell,
+  // Signed out (or the session ended): the sign-in screen instead of the app.
+  errorComponent: ({ error, reset }) =>
+    isSignedOut(error) ? <SignIn /> : <AppError error={error} onRetry={reset} />,
+});
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
