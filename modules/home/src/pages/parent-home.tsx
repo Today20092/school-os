@@ -1,4 +1,4 @@
-import type { Person } from "@school-os/contract";
+import { periodOn, type Person } from "@school-os/contract";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
@@ -141,7 +141,10 @@ function ChildOverview({ child }: { child: Person }) {
               <ListSkeleton />
             )}
           </PageSection>
-          <PageSection title={t("home.grades")} description={me.school.gradingPeriods.at(-1)?.name}>
+          <PageSection
+            title={t("home.grades")}
+            description={periodOn(me.school.gradingPeriods, me.today)?.name}
+          >
             {grades.data ? (
               <GradeList grades={grades.data} studentId={child.id} />
             ) : (

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { hasRole } from "@school-os/contract";
+import { hasRole, periodOn } from "@school-os/contract";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkKindIcon } from "@school-os/ui/components/work-kind";
@@ -37,7 +37,7 @@ export function GradesPage({
             ? t("classes.grades.titleSelf")
             : t("classes.grades.titleChild", { name: firstName(student) })
         }
-        description={me.school.gradingPeriods.at(-1)?.name}
+        description={periodOn(me.school.gradingPeriods, me.today)?.name}
       />
       <ChildSwitcher
         students={me.students}
