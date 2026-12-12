@@ -5,6 +5,7 @@
 import { ORPCError } from "@orpc/server";
 import {
   beyondPrivacyTable,
+  withNeeded,
   mayChangeAccessOf,
   mayManageRole,
   type PersonId,
@@ -59,7 +60,7 @@ export const staffRoles = {
     return audit.change(db, async (tx) => {
       const { roles, actor, roleOf } = await locked(tx, context);
       const before = input.id === undefined ? undefined : roleOf(input.id);
-      const abilities = before?.full ? [] : [...new Set(input.abilities)].sort();
+      const abilities = before?.full ? [] : withNeeded(input.abilities).sort();
       const role = {
         id: before?.id ?? `role-${crypto.randomUUID()}`,
         name: input.name,

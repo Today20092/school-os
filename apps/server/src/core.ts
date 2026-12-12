@@ -242,7 +242,23 @@ export const core = {
       .from(t.staffRole)
       .orderBy(desc(t.staffRole.full), asc(t.staffRole.name));
     const grants = await db.select().from(t.roleGrant);
-    return { roles, grants, admins: admins.map(toPerson), staff: staff.map(toPerson), log };
+    const sections = await db
+      .select({
+        id: t.section.id,
+        courseName: t.section.courseName,
+        gradeLevel: t.section.gradeLevel,
+        room: t.section.room,
+      })
+      .from(t.section)
+      .orderBy(asc(t.section.gradeLevel), asc(t.section.courseName));
+    return {
+      roles,
+      grants,
+      sections,
+      admins: admins.map(toPerson),
+      staff: staff.map(toPerson),
+      log,
+    };
   }),
 
   ...staffRoles,

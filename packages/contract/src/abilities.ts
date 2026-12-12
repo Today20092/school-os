@@ -74,6 +74,43 @@ export const STARTER_ROLES = {
   { id: string; name: string; full: boolean; abilities: Ability[] }
 >;
 
+/** What an ability can't work without: changing grades in a class means seeing its work and students. */
+const NEEDS: Partial<Record<Ability, Ability>> = {
+  takeAttendance: "viewStudents",
+  viewWork: "viewStudents",
+  changeGrades: "viewWork",
+  startConversations: "viewStudents",
+  keepRegister: "viewStudents",
+  grantCover: "viewStudents",
+};
+
+/** These abilities and everything they need. */
+export function withNeeded(abilities: readonly Ability[]): Ability[] {
+  const all = new Set(abilities);
+  // A set visits what is added while it is walked, so needs of needs are followed too.
+  for (const a of all) {
+    const needed = NEEDS[a];
+    if (needed) all.add(needed);
+  }
+  return Ability.options.filter((a) => all.has(a));
+}
+
+/** These abilities without one of them, and without whatever can't work once it is gone. */
+export const withoutAbility = (abilities: readonly Ability[], gone: Ability) =>
+  abilities.filter((a) => !withNeeded([a]).includes(gone));
+
+/** Does this ability count only for the whole school? */
+export const isSchoolAbility = (ability: Ability) => SCHOOL_ABILITIES.some((a) => a === ability);
+
+/** What a role really allows its holder: limited to some classes, its whole-school abilities do nothing. */
+export const roleAllows = (
+  role: { full: boolean; abilities: readonly Ability[] },
+  scope: { kind: "school" | "grades" | "classes" },
+): Ability[] =>
+  (role.full ? Ability.options : role.abilities).filter(
+    (a) => scope.kind === "school" || !isSchoolAbility(a),
+  );
+
 /** A starter role held for the whole school. */
 export const starterAccess = (key: AdminPermission): Access => {
   const { id, name, full, abilities } = STARTER_ROLES[key];
