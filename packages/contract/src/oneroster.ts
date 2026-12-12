@@ -1,3 +1,4 @@
+import { hasFullAccess } from "./abilities.ts";
 import { hasRole, type Family, type Person, type PersonId, type School } from "./schemas.ts";
 
 /** The class fields an export needs. */
@@ -199,11 +200,7 @@ export function buildOneRoster(
 
   const sectionPeople = new Set(db.sections.flatMap((s) => [...s.studentIds, ...s.teacherIds]));
   const role = (p: Person) =>
-    hasRole(p, "admin")
-      ? p.permissions.includes("principal")
-        ? "principal"
-        : null
-      : (p.roles[0] ?? null); // shortcut: exports only the primary role; add "secondary" role rows if an importer needs them
+    hasFullAccess(p) ? "principal" : (p.roles.find((r) => r !== "admin") ?? null); // shortcut: exports only the primary role; add "secondary" role rows if an importer needs them
   const people = db.people.filter((p) => {
     const r = role(p);
     if (!r) return false;

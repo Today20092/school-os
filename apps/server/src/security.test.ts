@@ -10,10 +10,10 @@ import {
   type ApiClient,
 } from "@school-os/contract";
 import { DEMO } from "@school-os/fake-data";
-import { and, eq, getTableName, is } from "drizzle-orm";
+import { and, eq, getTableName, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import * as z from "zod";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -64,8 +64,10 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       givenName: "Bea",
       familyName: "Test",
       roles: ["admin"],
-      permissions: ["principal"],
     });
+    await b
+      .insert(t.roleGrant)
+      .values({ roleId: "role-principal", personId: B_PRINCIPAL, scope: { kind: "school" } });
     const { teacherIds: _t, studentIds: _s, ...section } = data.sections[0]!;
     await b.insert(t.section).values({ ...section, id: B_SECTION, schoolId: B });
     const a = index.schoolDb(dbUrl("a"));
@@ -136,8 +138,11 @@ describePostgres("forbidden calls on PostgreSQL", () => {
         endsOn: "2026-12-01",
       }),
     "core.permissions": (c) => c.core.permissions(),
-    "core.setPermissions": (c) =>
-      c.core.setPermissions({ personId: DEMO.office, permissions: ["office"] }),
+    "core.saveRole": (c) => c.core.saveRole({ name: "Anyone", abilities: ["viewStudents"] }),
+    "core.deleteRole": (c) => c.core.deleteRole({ roleId: "role-billing" }),
+    "core.giveRole": (c) =>
+      c.core.giveRole({ roleId: "role-office", personId: DEMO.office, scope: { kind: "school" } }),
+    "core.takeRole": (c) => c.core.takeRole({ roleId: "role-office", personId: DEMO.office }),
     "core.setTeacher": (c) => c.core.setTeacher({ personId: DEMO.newStaff, teacher: true }),
     "core.teachers": (c) => c.core.teachers(),
     "core.inbox": (c) => c.core.inbox(),
@@ -364,32 +369,188 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     expect(await code(office.core.permissions())).toBe("FORBIDDEN");
   });
 
-  it("only a Principal changes permissions; it's logged and the last Principal stays", async () => {
+  it("only a Principal gives and takes roles; it's logged and the last Principal stays", async () => {
     const principal = as(DEMO.principal);
-    const set = (c: ApiClient, permissions: ("principal" | "office" | "billing")[]) =>
-      c.core.setPermissions({ personId: DEMO.office, permissions });
-    expect(await code(set(as(DEMO.office), ["office", "principal"]))).toBe("FORBIDDEN");
-    expect(await code(set(as(DEMO.teacher), ["office"]))).toBe("FORBIDDEN");
-    const updated = await set(principal, ["office", "billing", "office"]);
-    expect(updated.permissions).toEqual(["billing", "office"]);
-    const { log } = await principal.core.permissions();
+    const billing = { roleId: "role-billing", personId: DEMO.office };
+    const school = { kind: "school" as const };
+    expect(await code(as(DEMO.office).core.giveRole({ ...billing, scope: school }))).toBe(
+      "FORBIDDEN",
+    );
+    expect(await code(as(DEMO.teacher).core.giveRole({ ...billing, scope: school }))).toBe(
+      "FORBIDDEN",
+    );
+    await principal.core.giveRole({ ...billing, scope: school });
+    const { log, grants } = await principal.core.permissions();
     expect(
-      log.some(
-        (e) =>
-          e.action === "permissions.changed" &&
-          e.subjectId === DEMO.office &&
-          e.actorId === DEMO.principal,
-      ),
-    ).toBe(true);
-    await set(principal, ["office"]);
+      grants
+        .filter((g) => g.personId === DEMO.office)
+        .map((g) => g.roleId)
+        .sort(),
+    ).toEqual(["role-billing", "role-office"]);
+    expect(log[0]).toMatchObject({
+      action: "staffRole.given",
+      subjectId: DEMO.office,
+      actorId: DEMO.principal,
+      roleName: "Billing",
+      before: null,
+    });
+    await principal.core.takeRole(billing);
     expect(
-      await code(
-        principal.core.setPermissions({ personId: DEMO.principal, permissions: ["office"] }),
-      ),
+      await code(principal.core.takeRole({ roleId: "role-principal", personId: DEMO.principal })),
     ).toBe("BAD_REQUEST");
+    const [student] = (await sectionsOf())[0]!.studentIds;
     expect(
-      await code(principal.core.setPermissions({ personId: DEMO.parent, permissions: ["office"] })),
+      await code(principal.core.giveRole({ ...billing, personId: student!, scope: school })),
     ).toBe("NOT_FOUND");
+  });
+
+  it("a role counts only in its classes or grades, and taking it ends access at once (issue 380)", async () => {
+    const principal = as(DEMO.principal);
+    const helper = as(DEMO.newStaff);
+    const sections = await sectionsOf();
+    const mine = sections[0]!;
+    const other = sections.find((s) => s.gradeLevel !== mine.gradeLevel)!;
+    const { today } = await principal.core.me();
+    const role = await principal.core.saveRole({
+      name: "Teaching assistant",
+      abilities: ["viewStudents", "takeAttendance"],
+    });
+    const held = { roleId: role.id, personId: DEMO.newStaff };
+    await principal.core.giveRole({
+      ...held,
+      scope: { kind: "classes", sectionIds: [mine.id] },
+    });
+    expect((await helper.core.sections({})).map((s) => s.id)).toEqual([mine.id]);
+    const roster = await helper.core.roster({ sectionId: mine.id });
+    const marks = (sectionId: SectionId, studentId: PersonId) => ({
+      sectionId,
+      date: today,
+      entries: [{ studentId, status: "present" as const }],
+    });
+    expect(await code(helper.attendance.take(marks(mine.id, roster[0]!.id)))).toBe("ok");
+    expect(await code(helper.core.roster({ sectionId: other.id }))).toBe("FORBIDDEN");
+    expect(await code(helper.attendance.take(marks(other.id, other.studentIds[0]!)))).toBe(
+      "FORBIDDEN",
+    );
+    // What the role leaves out stays out, in their own class too.
+    expect(await code(helper.gradebook.section({ sectionId: mine.id }))).toBe("FORBIDDEN");
+    expect(await code(helper.gradebook.studentGrades({ studentId: roster[0]!.id }))).toBe(
+      "FORBIDDEN",
+    );
+    expect(await helper.messaging.recipients()).toEqual([]);
+    expect(await code(helper.attendance.absencesToday())).toBe("FORBIDDEN");
+
+    await principal.core.giveRole({
+      ...held,
+      scope: { kind: "grades", gradeLevels: [other.gradeLevel] },
+    });
+    expect(new Set((await helper.core.sections({})).map((s) => s.gradeLevel))).toEqual(
+      new Set([other.gradeLevel]),
+    );
+    expect(await code(helper.core.roster({ sectionId: other.id }))).toBe("ok");
+    expect(await code(helper.core.roster({ sectionId: mine.id }))).toBe("FORBIDDEN");
+
+    expect(await code(principal.core.deleteRole({ roleId: role.id }))).toBe("BAD_REQUEST");
+    await principal.core.takeRole(held);
+    expect((await helper.core.me()).person.roles).toEqual([]);
+    expect(await code(helper.core.roster({ sectionId: other.id }))).toBe("FORBIDDEN");
+    await principal.core.deleteRole({ roleId: role.id });
+  });
+
+  it("someone who only manages roles can't raise their own access or make a principal (issue 285)", async () => {
+    const principal = as(DEMO.principal);
+    const helper = as(DEMO.newStaff);
+    const school = { kind: "school" as const };
+    const itRole = { name: "IT", abilities: ["manageRoles" as const] };
+    // Past the privacy table: asks first, then records what was confirmed.
+    expect(await code(principal.core.saveRole(itRole))).toBe("BAD_REQUEST");
+    const role = await principal.core.saveRole({ ...itRole, confirmed: true });
+    expect((await principal.core.permissions()).log[0]).toMatchObject({
+      action: "staffRole.saved",
+      beyondPrivacy: ["manageRoles"],
+    });
+    await principal.core.giveRole({ roleId: role.id, personId: DEMO.newStaff, scope: school });
+    const give = (roleId: string, personId: PersonId) =>
+      code(helper.core.giveRole({ roleId, personId, scope: school }));
+    expect(await give("role-billing", DEMO.teacher)).toBe("ok");
+    expect(
+      await code(helper.core.takeRole({ roleId: "role-billing", personId: DEMO.teacher })),
+    ).toBe("ok");
+    expect(await give("role-billing", DEMO.newStaff)).toBe("FORBIDDEN");
+    expect(await give("role-principal", DEMO.teacher)).toBe("FORBIDDEN");
+    expect(await give(role.id, DEMO.teacher)).toBe("FORBIDDEN");
+    expect(
+      await code(helper.core.takeRole({ roleId: "role-principal", personId: DEMO.principal })),
+    ).toBe("FORBIDDEN");
+    const save = (input: Parameters<ApiClient["core"]["saveRole"]>[0]) =>
+      code(helper.core.saveRole({ ...input, confirmed: true }));
+    expect(await save({ id: role.id, name: "IT", abilities: ["viewWork"] })).toBe("FORBIDDEN");
+    expect(await save({ name: "IT 2", abilities: ["manageRoles"] })).toBe("FORBIDDEN");
+    expect(await save({ id: "role-principal", name: "Nobody", abilities: [] })).toBe("FORBIDDEN");
+    expect(await code(helper.core.setTeacher({ personId: DEMO.newStaff, teacher: true }))).toBe(
+      "FORBIDDEN",
+    );
+    await principal.core.takeRole({ roleId: role.id, personId: DEMO.newStaff });
+    await principal.core.deleteRole({ roleId: role.id });
+  });
+
+  it("the staff roles migration gives everyone the access they had (issue 380)", async () => {
+    const db = index.schoolDb(dbUrl("a"));
+    const t = index.schoolSchema;
+    const sqlFile = await readFile(
+      new URL("../drizzle/school/0035_staff_roles.sql", import.meta.url),
+      "utf8",
+    );
+    const inserts = sqlFile.split("--> statement-breakpoint").filter((s) => /^INSERT/m.test(s));
+    expect(inserts).toHaveLength(2);
+    const state = async (tx: Pick<typeof db, "select">) => ({
+      roles: (await tx.select().from(t.staffRole)).toSorted((a, b) => a.id.localeCompare(b.id)),
+      grants: (await tx.select().from(t.roleGrant)).toSorted((a, b) =>
+        a.personId.localeCompare(b.personId),
+      ),
+    });
+    const undo = new Error("undo");
+    await expect(
+      db.transaction(async (tx) => {
+        const seeded = await state(tx);
+        await tx.delete(t.roleGrant);
+        await tx.delete(t.staffRole);
+        // The school as it was: permission sets on people, and one that never counted on a teacher.
+        for (const [id, set] of [
+          [DEMO.principal, "principal"],
+          [DEMO.office, "office"],
+          [DEMO.billing, "billing"],
+          [DEMO.teacher, "principal"],
+        ] as const)
+          await tx
+            .update(t.person)
+            .set({ legacyPermissions: [set] })
+            .where(eq(t.person.id, id));
+        for (const statement of inserts) await tx.execute(sql.raw(statement));
+        expect(await state(tx)).toEqual(seeded);
+        throw undo;
+      }),
+    ).rejects.toBe(undo);
+  });
+
+  it("the full-access role can be renamed, never limited, reduced or deleted (issue 285)", async () => {
+    const principal = as(DEMO.principal);
+    const id = "role-principal";
+    expect(
+      await principal.core.saveRole({ id, name: "Head of School", abilities: [] }),
+    ).toMatchObject({ name: "Head of School", full: true });
+    expect(
+      await code(principal.core.saveRole({ id, name: "Head of School", abilities: ["viewWork"] })),
+    ).toBe("BAD_REQUEST");
+    expect(await code(principal.core.deleteRole({ roleId: id }))).toBe("BAD_REQUEST");
+    const scope = { kind: "grades" as const, gradeLevels: [1] };
+    expect(await code(principal.core.giveRole({ roleId: id, personId: DEMO.office, scope }))).toBe(
+      "BAD_REQUEST",
+    );
+    expect(await code(principal.core.saveRole({ name: "office", abilities: [] }))).toBe(
+      "BAD_REQUEST",
+    );
+    await principal.core.saveRole({ id, name: "Principal", abilities: [] });
   });
 
   it("staff with no role see who they are and nothing else (issue 284)", async () => {
@@ -654,8 +815,17 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "core.roster": (f) => as(DEMO.parent).core.roster({ sectionId: f.notTaught.id }),
     "core.grantCover": (f) => as(DEMO.teacher).core.grantCover(cover(f.notTaught.id)),
     "core.permissions": () => as(DEMO.teacher).core.permissions(),
-    "core.setPermissions": () =>
-      as(DEMO.office).core.setPermissions({ personId: DEMO.office, permissions: ["principal"] }),
+    "core.saveRole": () =>
+      as(DEMO.office).core.saveRole({ name: "Mine", abilities: ["changeGrades"], confirmed: true }),
+    "core.deleteRole": () => as(DEMO.office).core.deleteRole({ roleId: "role-billing" }),
+    "core.giveRole": () =>
+      as(DEMO.office).core.giveRole({
+        roleId: "role-principal",
+        personId: DEMO.office,
+        scope: { kind: "school" },
+      }),
+    "core.takeRole": () =>
+      as(DEMO.office).core.takeRole({ roleId: "role-billing", personId: DEMO.billing }),
     "core.setTeacher": () =>
       as(DEMO.office).core.setTeacher({ personId: DEMO.newStaff, teacher: true }),
     "core.teachers": () => as(DEMO.teacher).core.teachers(),
@@ -953,7 +1123,10 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "core.roster": "read",
     "core.grantCover": "cover.granted",
     "core.permissions": "read",
-    "core.setPermissions": "permissions.changed",
+    "core.saveRole": "staffRole.saved",
+    "core.deleteRole": "staffRole.deleted",
+    "core.giveRole": "staffRole.given",
+    "core.takeRole": "staffRole.taken",
     "core.setTeacher": "role.granted",
     "core.teachers": "read",
     "core.inbox": "read",
@@ -1060,7 +1233,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     expect(servedProcedures().toSorted()).toEqual(Object.keys(audited).toSorted());
     // Every kind of entry has a writer: a served procedure above, or one outside the router.
     const elsewhere = [
-      "host.accessed", // The admin command line, with permissions.changed for grant-principal.
+      "host.accessed", // The admin command line, with staffRole.given for grant-principal.
+      "permissions.changed", // Written before staff roles replaced permission sets (issue 380).
       "role.removed", // core.setTeacher too, when it takes the role.
     ];
     const declared = new Set([...Object.values(audited), ...elsewhere]);
@@ -1601,16 +1775,37 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     const { publicFeed } = await fresh(DEMO.principal).calendar.feedSettings();
     const csv = (...rows: string[]) => rows.join("\n");
 
+    const spare = await fresh(DEMO.principal).core.saveRole({ name: "Spare", abilities: [] });
     const writers: Record<string, Writer> = {
       "core.grantCover": {
         actor: DEMO.office,
         call: (c) => c.core.grantCover(cover(covered.id, "2026-12-03")),
         subject: DEMO.homeroomTeacher,
       },
-      "core.setPermissions": {
+      "core.saveRole": {
         actor: DEMO.principal,
         call: (c) =>
-          c.core.setPermissions({ personId: DEMO.office, permissions: ["office", "billing"] }),
+          c.core.saveRole({ id: "role-billing", name: "Finance", abilities: ["readNotices"] }),
+        subject: "role-billing",
+      },
+      "core.deleteRole": {
+        actor: DEMO.principal,
+        call: (c) => c.core.deleteRole({ roleId: spare.id }),
+        subject: spare.id,
+      },
+      "core.giveRole": {
+        actor: DEMO.principal,
+        call: (c) =>
+          c.core.giveRole({
+            roleId: "role-billing",
+            personId: DEMO.office,
+            scope: { kind: "school" },
+          }),
+        subject: DEMO.office,
+      },
+      "core.takeRole": {
+        actor: DEMO.principal,
+        call: (c) => c.core.takeRole({ roleId: "role-billing", personId: DEMO.office }),
         subject: DEMO.office,
       },
       "core.setTeacher": {

@@ -13678,11 +13678,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.ibrahimovic@example.com",
             "familyName": "Ibrahimovic",
             "givenName": "Nadia",
             "id": "guardian-27",
-            "permissions": [],
             "phone": "(813) 555-0127",
             "roles": [
               "parent",
@@ -13690,11 +13690,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "mohammed.ibrahimovic@example.com",
             "familyName": "Ibrahimovic",
             "givenName": "Mohammed",
             "id": "guardian-28",
-            "permissions": [],
             "phone": "(813) 555-0128",
             "roles": [
               "parent",
@@ -13703,6 +13703,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "دانيال",
           "arabicName": "دانيال إبراهيموفيتش",
           "email": "daniel.ibrahimovic@students.cedarhill.example",
@@ -13710,7 +13711,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Daniel",
           "gradeLevel": 6,
           "id": "student-27",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13720,11 +13720,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "hiba.farouk@example.com",
             "familyName": "Farouk",
             "givenName": "Hiba",
             "id": "guardian-29",
-            "permissions": [],
             "phone": "(813) 555-0129",
             "roles": [
               "parent",
@@ -13732,11 +13732,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "faisal.farouk@example.com",
             "familyName": "Farouk",
             "givenName": "Faisal",
             "id": "guardian-30",
-            "permissions": [],
             "phone": "(813) 555-0130",
             "roles": [
               "parent",
@@ -13745,6 +13745,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "زينب",
           "arabicName": "زينب فاروق",
           "email": "zainab.farouk@students.cedarhill.example",
@@ -13752,7 +13753,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Zainab",
           "gradeLevel": 6,
           "id": "student-28",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13762,11 +13762,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.hassan@example.com",
             "familyName": "Hassan",
             "givenName": "Nadia",
             "id": "guardian-47",
-            "permissions": [],
             "phone": "(813) 555-0147",
             "roles": [
               "parent",
@@ -13774,11 +13774,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "tunde.hassan@example.com",
             "familyName": "Hassan",
             "givenName": "Tunde",
             "id": "guardian-48",
-            "permissions": [],
             "phone": "(813) 555-0148",
             "roles": [
               "parent",
@@ -13787,6 +13787,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "إبراهيم",
           "arabicName": "إبراهيم حسن",
           "email": "ibrahim.hassan@students.cedarhill.example",
@@ -13794,7 +13795,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ibrahim",
           "gradeLevel": 6,
           "id": "student-41",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13804,11 +13804,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "leila.barakat@example.com",
             "familyName": "Barakat",
             "givenName": "Leila",
             "id": "guardian-61",
-            "permissions": [],
             "phone": "(813) 555-0161",
             "roles": [
               "parent",
@@ -13817,6 +13817,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "مريام",
           "arabicName": "مريام بركات",
           "email": "mariam.barakat@students.cedarhill.example",
@@ -13824,7 +13825,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Mariam",
           "gradeLevel": 6,
           "id": "student-54",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13834,11 +13834,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "samira.salem@example.com",
             "familyName": "Salem",
             "givenName": "Samira",
             "id": "guardian-4",
-            "permissions": [],
             "phone": "(813) 555-0104",
             "roles": [
               "parent",
@@ -13846,11 +13846,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "james.salem@example.com",
             "familyName": "Salem",
             "givenName": "James",
             "id": "guardian-5",
-            "permissions": [],
             "phone": "(813) 555-0105",
             "roles": [
               "parent",
@@ -13859,6 +13859,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "عمر",
           "arabicName": "عمر سالم",
           "email": "omar.salem@students.cedarhill.example",
@@ -13866,7 +13867,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Omar",
           "gradeLevel": 6,
           "id": "student-7",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13884,11 +13884,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "elif.diallo@example.com",
             "familyName": "Diallo",
             "givenName": "Elif",
             "id": "guardian-32",
-            "permissions": [],
             "phone": "(813) 555-0132",
             "roles": [
               "parent",
@@ -13896,11 +13896,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "james.diallo@example.com",
             "familyName": "Diallo",
             "givenName": "James",
             "id": "guardian-33",
-            "permissions": [],
             "phone": "(813) 555-0133",
             "roles": [
               "parent",
@@ -13909,6 +13909,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "إسماعيل",
           "arabicName": "إسماعيل ديالو",
           "email": "ismail.diallo@students.cedarhill.example",
@@ -13916,7 +13917,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ismail",
           "gradeLevel": 7,
           "id": "student-31",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13926,11 +13926,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "elif.diallo@example.com",
             "familyName": "Diallo",
             "givenName": "Elif",
             "id": "guardian-32",
-            "permissions": [],
             "phone": "(813) 555-0132",
             "roles": [
               "parent",
@@ -13938,11 +13938,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "james.diallo@example.com",
             "familyName": "Diallo",
             "givenName": "James",
             "id": "guardian-33",
-            "permissions": [],
             "phone": "(813) 555-0133",
             "roles": [
               "parent",
@@ -13951,6 +13951,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "إدريس",
           "arabicName": "إدريس ديالو",
           "email": "idris.diallo@students.cedarhill.example",
@@ -13958,7 +13959,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Idris",
           "gradeLevel": 7,
           "id": "student-32",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -13968,11 +13968,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "grace.jaber@example.com",
             "familyName": "Jaber",
             "givenName": "Grace",
             "id": "guardian-37",
-            "permissions": [],
             "phone": "(813) 555-0137",
             "roles": [
               "parent",
@@ -13980,11 +13980,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "imran.jaber@example.com",
             "familyName": "Jaber",
             "givenName": "Imran",
             "id": "guardian-38",
-            "permissions": [],
             "phone": "(813) 555-0138",
             "roles": [
               "parent",
@@ -13993,6 +13993,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "صوفيا",
           "arabicName": "صوفيا جابر",
           "email": "sofia.jaber@students.cedarhill.example",
@@ -14000,7 +14001,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Sofia",
           "gradeLevel": 7,
           "id": "student-35",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14010,11 +14010,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "elif.fadel@example.com",
             "familyName": "Fadel",
             "givenName": "Elif",
             "id": "guardian-57",
-            "permissions": [],
             "phone": "(813) 555-0157",
             "roles": [
               "parent",
@@ -14022,11 +14022,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "tunde.fadel@example.com",
             "familyName": "Fadel",
             "givenName": "Tunde",
             "id": "guardian-58",
-            "permissions": [],
             "phone": "(813) 555-0158",
             "roles": [
               "parent",
@@ -14035,6 +14035,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "حمزة",
           "arabicName": "حمزة فاضل",
           "email": "hamza.fadel@students.cedarhill.example",
@@ -14042,7 +14043,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Hamza",
           "gradeLevel": 7,
           "id": "student-50",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14052,11 +14052,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "samir.haddad-al-rashidi@example.com",
             "familyName": "Haddad-Al-Rashidi",
             "givenName": "Samir",
             "id": "guardian-1",
-            "permissions": [],
             "phone": "(813) 555-0101",
             "roles": [
               "parent",
@@ -14064,11 +14064,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "nadia.haddad-al-rashidi@example.com",
             "familyName": "Haddad-Al-Rashidi",
             "givenName": "Nadia",
             "id": "guardian-demo-1",
-            "permissions": [],
             "phone": "(813) 555-0100",
             "roles": [
               "parent",
@@ -14077,6 +14077,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "عبد الرحمن",
           "arabicName": "عبد الرحمن حداد الراشدي",
           "email": "abdur-rahman.haddad-al-rashidi@students.cedarhill.example",
@@ -14084,7 +14085,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Abdur-Rahman",
           "gradeLevel": 7,
           "id": "student-demo-7",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14102,11 +14102,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "salma.yilmaz@example.com",
             "familyName": "Yilmaz",
             "givenName": "Salma",
             "id": "guardian-20",
-            "permissions": [],
             "phone": "(813) 555-0120",
             "roles": [
               "parent",
@@ -14114,11 +14114,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "nabil.yilmaz@example.com",
             "familyName": "Yilmaz",
             "givenName": "Nabil",
             "id": "guardian-21",
-            "permissions": [],
             "phone": "(813) 555-0121",
             "roles": [
               "parent",
@@ -14127,6 +14127,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "نور",
           "arabicName": "نور يلماز",
           "email": "noor.yilmaz@students.cedarhill.example",
@@ -14134,7 +14135,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Noor",
           "gradeLevel": 8,
           "id": "student-20",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14144,11 +14144,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.zaman@example.com",
             "familyName": "Zaman",
             "givenName": "Nadia",
             "id": "guardian-2",
-            "permissions": [],
             "phone": "(813) 555-0102",
             "roles": [
               "parent",
@@ -14156,11 +14156,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "tunde.zaman@example.com",
             "familyName": "Zaman",
             "givenName": "Tunde",
             "id": "guardian-3",
-            "permissions": [],
             "phone": "(813) 555-0103",
             "roles": [
               "parent",
@@ -14168,11 +14168,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "daniel.toure@cedarhill.example",
             "familyName": "Toure",
             "givenName": "Daniel",
             "id": "staff-homeroom-4",
-            "permissions": [],
             "roles": [
               "teacher",
               "parent",
@@ -14182,6 +14182,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "هدى",
           "arabicName": "هدى زمان",
           "email": "huda.zaman@students.cedarhill.example",
@@ -14189,7 +14190,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Huda",
           "gradeLevel": 8,
           "id": "student-3",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14199,11 +14199,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "khadija.amin@example.com",
             "familyName": "Amin",
             "givenName": "Khadija",
             "id": "guardian-35",
-            "permissions": [],
             "phone": "(813) 555-0135",
             "roles": [
               "parent",
@@ -14211,11 +14211,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "hassan.amin@example.com",
             "familyName": "Amin",
             "givenName": "Hassan",
             "id": "guardian-36",
-            "permissions": [],
             "phone": "(813) 555-0136",
             "roles": [
               "parent",
@@ -14224,6 +14224,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "إبراهيم",
           "arabicName": "إبراهيم أمين",
           "email": "ibrahim.amin@students.cedarhill.example",
@@ -14231,7 +14232,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ibrahim",
           "gradeLevel": 8,
           "id": "student-34",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14241,11 +14241,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.siddiqui@example.com",
             "familyName": "Siddiqui",
             "givenName": "Nadia",
             "id": "guardian-39",
-            "permissions": [],
             "phone": "(813) 555-0139",
             "roles": [
               "parent",
@@ -14253,11 +14253,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "tunde.siddiqui@example.com",
             "familyName": "Siddiqui",
             "givenName": "Tunde",
             "id": "guardian-40",
-            "permissions": [],
             "phone": "(813) 555-0140",
             "roles": [
               "parent",
@@ -14266,6 +14266,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "رقية",
           "arabicName": "رقية صديقي",
           "email": "ruqayya.siddiqui@students.cedarhill.example",
@@ -14273,7 +14274,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ruqayya",
           "gradeLevel": 8,
           "id": "student-36",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14291,11 +14291,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "asma.johnson@example.com",
             "familyName": "Johnson",
             "givenName": "Asma",
             "id": "guardian-10",
-            "permissions": [],
             "phone": "(813) 555-0110",
             "roles": [
               "parent",
@@ -14303,11 +14303,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "james.johnson@example.com",
             "familyName": "Johnson",
             "givenName": "James",
             "id": "guardian-11",
-            "permissions": [],
             "phone": "(813) 555-0111",
             "roles": [
               "parent",
@@ -14315,11 +14315,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "waleed.nasser@example.com",
             "familyName": "Nasser",
             "givenName": "Waleed",
             "id": "guardian-62",
-            "permissions": [],
             "phone": "(813) 555-0199",
             "roles": [
               "parent",
@@ -14328,6 +14328,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "صفية",
           "arabicName": "صفية جونسون",
           "email": "safiya.johnson@students.cedarhill.example",
@@ -14335,7 +14336,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Safiya",
           "gradeLevel": 9,
           "id": "student-13",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14345,11 +14345,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.mansour@example.com",
             "familyName": "Mansour",
             "givenName": "Nadia",
             "id": "guardian-59",
-            "permissions": [],
             "phone": "(813) 555-0159",
             "roles": [
               "parent",
@@ -14357,11 +14357,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "james.mansour@example.com",
             "familyName": "Mansour",
             "givenName": "James",
             "id": "guardian-60",
-            "permissions": [],
             "phone": "(813) 555-0160",
             "roles": [
               "parent",
@@ -14370,6 +14370,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "صوفيا",
           "arabicName": "صوفيا منصور",
           "email": "sofia.mansour@students.cedarhill.example",
@@ -14377,7 +14378,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Sofia",
           "gradeLevel": 9,
           "id": "student-51",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14387,11 +14387,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.mansour@example.com",
             "familyName": "Mansour",
             "givenName": "Nadia",
             "id": "guardian-59",
-            "permissions": [],
             "phone": "(813) 555-0159",
             "roles": [
               "parent",
@@ -14399,11 +14399,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "james.mansour@example.com",
             "familyName": "Mansour",
             "givenName": "James",
             "id": "guardian-60",
-            "permissions": [],
             "phone": "(813) 555-0160",
             "roles": [
               "parent",
@@ -14412,6 +14412,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "عمر",
           "arabicName": "عمر منصور",
           "email": "omar.mansour@students.cedarhill.example",
@@ -14419,7 +14420,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Omar",
           "gradeLevel": 9,
           "id": "student-52",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14429,11 +14429,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "elif.aziz@example.com",
             "familyName": "Aziz",
             "givenName": "Elif",
             "id": "guardian-6",
-            "permissions": [],
             "phone": "(813) 555-0106",
             "roles": [
               "parent",
@@ -14441,11 +14441,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "mehmet.aziz@example.com",
             "familyName": "Aziz",
             "givenName": "Mehmet",
             "id": "guardian-7",
-            "permissions": [],
             "phone": "(813) 555-0107",
             "roles": [
               "parent",
@@ -14454,6 +14454,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "مريام",
           "arabicName": "مريام عزيز",
           "email": "mariam.aziz@students.cedarhill.example",
@@ -14461,7 +14462,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Mariam",
           "gradeLevel": 9,
           "id": "student-9",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14479,11 +14479,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "hiba.khan@example.com",
             "familyName": "Khan",
             "givenName": "Hiba",
             "id": "guardian-25",
-            "permissions": [],
             "phone": "(813) 555-0125",
             "roles": [
               "parent",
@@ -14491,11 +14491,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "faisal.khan@example.com",
             "familyName": "Khan",
             "givenName": "Faisal",
             "id": "guardian-26",
-            "permissions": [],
             "phone": "(813) 555-0126",
             "roles": [
               "parent",
@@ -14504,6 +14504,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "حمزة",
           "arabicName": "حمزة خان",
           "email": "hamza.khan@students.cedarhill.example",
@@ -14511,7 +14512,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Hamza",
           "gradeLevel": 10,
           "id": "student-24",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14521,11 +14521,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "samira.hamdan@example.com",
             "familyName": "Hamdan",
             "givenName": "Samira",
             "id": "guardian-41",
-            "permissions": [],
             "phone": "(813) 555-0141",
             "roles": [
               "parent",
@@ -14533,11 +14533,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "karim.hamdan@example.com",
             "familyName": "Hamdan",
             "givenName": "Karim",
             "id": "guardian-42",
-            "permissions": [],
             "phone": "(813) 555-0142",
             "roles": [
               "parent",
@@ -14546,6 +14546,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "هدى",
           "arabicName": "هدى حمدان",
           "email": "huda.hamdan@students.cedarhill.example",
@@ -14553,7 +14554,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Huda",
           "gradeLevel": 10,
           "id": "student-37",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14563,11 +14563,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "grace.latif@example.com",
             "familyName": "Latif",
             "givenName": "Grace",
             "id": "guardian-54",
-            "permissions": [],
             "phone": "(813) 555-0154",
             "roles": [
               "parent",
@@ -14575,11 +14575,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "imran.latif@example.com",
             "familyName": "Latif",
             "givenName": "Imran",
             "id": "guardian-55",
-            "permissions": [],
             "phone": "(813) 555-0155",
             "roles": [
               "parent",
@@ -14588,6 +14588,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "علي",
           "arabicName": "علي لطيف",
           "email": "ali.latif@students.cedarhill.example",
@@ -14595,7 +14596,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ali",
           "gradeLevel": 10,
           "id": "student-47",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14605,11 +14605,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "samir.haddad-al-rashidi@example.com",
             "familyName": "Haddad-Al-Rashidi",
             "givenName": "Samir",
             "id": "guardian-1",
-            "permissions": [],
             "phone": "(813) 555-0101",
             "roles": [
               "parent",
@@ -14617,11 +14617,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "nadia.haddad-al-rashidi@example.com",
             "familyName": "Haddad-Al-Rashidi",
             "givenName": "Nadia",
             "id": "guardian-demo-1",
-            "permissions": [],
             "phone": "(813) 555-0100",
             "roles": [
               "parent",
@@ -14630,6 +14630,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "ليلى",
           "arabicName": "ليلى حداد الراشدي",
           "email": "layla.haddad-al-rashidi@students.cedarhill.example",
@@ -14637,7 +14638,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Layla",
           "gradeLevel": 10,
           "id": "student-demo-10",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14655,11 +14655,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "elif.aziz@example.com",
             "familyName": "Aziz",
             "givenName": "Elif",
             "id": "guardian-6",
-            "permissions": [],
             "phone": "(813) 555-0106",
             "roles": [
               "parent",
@@ -14667,11 +14667,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "mehmet.aziz@example.com",
             "familyName": "Aziz",
             "givenName": "Mehmet",
             "id": "guardian-7",
-            "permissions": [],
             "phone": "(813) 555-0107",
             "roles": [
               "parent",
@@ -14680,6 +14680,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "يوسف",
           "arabicName": "يوسف عزيز",
           "email": "yusuf.aziz@students.cedarhill.example",
@@ -14687,7 +14688,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Yusuf",
           "gradeLevel": 12,
           "id": "student-10",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14697,11 +14697,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "dina.wahid@example.com",
             "familyName": "Wahid",
             "givenName": "Dina",
             "id": "guardian-45",
-            "permissions": [],
             "phone": "(813) 555-0145",
             "roles": [
               "parent",
@@ -14709,11 +14709,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "mehmet.wahid@example.com",
             "familyName": "Wahid",
             "givenName": "Mehmet",
             "id": "guardian-46",
-            "permissions": [],
             "phone": "(813) 555-0146",
             "roles": [
               "parent",
@@ -14722,6 +14722,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "عائشة",
           "arabicName": "عائشة وحيد",
           "email": "aisha.wahid@students.cedarhill.example",
@@ -14729,7 +14730,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Aisha",
           "gradeLevel": 11,
           "id": "student-39",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14739,11 +14739,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.zaman@example.com",
             "familyName": "Zaman",
             "givenName": "Nadia",
             "id": "guardian-2",
-            "permissions": [],
             "phone": "(813) 555-0102",
             "roles": [
               "parent",
@@ -14751,11 +14751,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "tunde.zaman@example.com",
             "familyName": "Zaman",
             "givenName": "Tunde",
             "id": "guardian-3",
-            "permissions": [],
             "phone": "(813) 555-0103",
             "roles": [
               "parent",
@@ -14763,11 +14763,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "daniel.toure@cedarhill.example",
             "familyName": "Toure",
             "givenName": "Daniel",
             "id": "staff-homeroom-4",
-            "permissions": [],
             "roles": [
               "teacher",
               "parent",
@@ -14777,6 +14777,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "آمنة",
           "arabicName": "آمنة زمان",
           "email": "amina.zaman@students.cedarhill.example",
@@ -14784,7 +14785,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Amina",
           "gradeLevel": 11,
           "id": "student-4",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14794,11 +14794,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "nadia.sharif@example.com",
             "familyName": "Sharif",
             "givenName": "Nadia",
             "id": "guardian-49",
-            "permissions": [],
             "phone": "(813) 555-0149",
             "roles": [
               "parent",
@@ -14806,11 +14806,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "nabil.sharif@example.com",
             "familyName": "Sharif",
             "givenName": "Nabil",
             "id": "guardian-50",
-            "permissions": [],
             "phone": "(813) 555-0150",
             "roles": [
               "parent",
@@ -14819,6 +14819,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "علي",
           "arabicName": "علي شريف",
           "email": "ali.sharif@students.cedarhill.example",
@@ -14826,7 +14827,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ali",
           "gradeLevel": 11,
           "id": "student-43",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14836,11 +14836,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "dina.nasser@example.com",
             "familyName": "Nasser",
             "givenName": "Dina",
             "id": "guardian-51",
-            "permissions": [],
             "phone": "(813) 555-0151",
             "roles": [
               "parent",
@@ -14849,6 +14849,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "علي",
           "arabicName": "علي ناصر",
           "email": "ali.nasser@students.cedarhill.example",
@@ -14856,7 +14857,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Ali",
           "gradeLevel": 12,
           "id": "student-44",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14866,11 +14866,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "hiba.hussein@example.com",
             "familyName": "Hussein",
             "givenName": "Hiba",
             "id": "guardian-52",
-            "permissions": [],
             "phone": "(813) 555-0152",
             "roles": [
               "parent",
@@ -14878,11 +14878,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
             "schoolId": "school-cedar-hill",
           },
           {
+            "access": [],
             "email": "karim.hussein@example.com",
             "familyName": "Hussein",
             "givenName": "Karim",
             "id": "guardian-53",
-            "permissions": [],
             "phone": "(813) 555-0153",
             "roles": [
               "parent",
@@ -14891,6 +14891,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "إدريس",
           "arabicName": "إدريس حسين",
           "email": "idris.hussein@students.cedarhill.example",
@@ -14898,7 +14899,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Idris",
           "gradeLevel": 11,
           "id": "student-45",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -14908,11 +14908,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
       {
         "guardians": [
           {
+            "access": [],
             "email": "khadija.malik@example.com",
             "familyName": "Malik",
             "givenName": "Khadija",
             "id": "guardian-56",
-            "permissions": [],
             "phone": "(813) 555-0156",
             "roles": [
               "parent",
@@ -14921,6 +14921,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           },
         ],
         "student": {
+          "access": [],
           "arabicGivenName": "موسى",
           "arabicName": "موسى مالك",
           "email": "musa.malik@students.cedarhill.example",
@@ -14928,7 +14929,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
           "givenName": "Musa",
           "gradeLevel": 12,
           "id": "student-49",
-          "permissions": [],
           "roles": [
             "student",
           ],
@@ -20481,11 +20481,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.haddad-al-rashidi@example.com",
         "familyName": "Haddad-Al-Rashidi",
         "givenName": "Nadia",
         "id": "guardian-demo-1",
-        "permissions": [],
         "phone": "(813) 555-0100",
         "roles": [
           "parent",
@@ -20493,13 +20493,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "dina.kamal@cedarhill.example",
         "familyName": "Kamal",
         "givenName": "Dina",
         "id": "staff-office",
-        "permissions": [
-          "office",
-        ],
         "roles": [
           "admin",
         ],
@@ -20533,11 +20531,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.haddad-al-rashidi@example.com",
         "familyName": "Haddad-Al-Rashidi",
         "givenName": "Nadia",
         "id": "guardian-demo-1",
-        "permissions": [],
         "phone": "(813) 555-0100",
         "roles": [
           "parent",
@@ -20545,11 +20543,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -20591,11 +20589,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.haddad-al-rashidi@example.com",
         "familyName": "Haddad-Al-Rashidi",
         "givenName": "Nadia",
         "id": "guardian-demo-1",
-        "permissions": [],
         "phone": "(813) 555-0100",
         "roles": [
           "parent",
@@ -20603,11 +20601,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -20661,11 +20659,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.zaman@example.com",
         "familyName": "Zaman",
         "givenName": "Nadia",
         "id": "guardian-2",
-        "permissions": [],
         "phone": "(813) 555-0102",
         "roles": [
           "parent",
@@ -20673,11 +20671,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "tunde.zaman@example.com",
         "familyName": "Zaman",
         "givenName": "Tunde",
         "id": "guardian-3",
-        "permissions": [],
         "phone": "(813) 555-0103",
         "roles": [
           "parent",
@@ -20685,11 +20683,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "daniel.toure@cedarhill.example",
         "familyName": "Toure",
         "givenName": "Daniel",
         "id": "staff-homeroom-4",
-        "permissions": [],
         "roles": [
           "teacher",
           "parent",
@@ -20698,11 +20696,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "title": "4th grade teacher",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -20744,11 +20742,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "mehmet.aziz@example.com",
         "familyName": "Aziz",
         "givenName": "Mehmet",
         "id": "guardian-7",
-        "permissions": [],
         "phone": "(813) 555-0107",
         "roles": [
           "parent",
@@ -20756,11 +20754,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -20793,11 +20791,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.haddad-al-rashidi@example.com",
         "familyName": "Haddad-Al-Rashidi",
         "givenName": "Nadia",
         "id": "guardian-demo-1",
-        "permissions": [],
         "phone": "(813) 555-0100",
         "roles": [
           "parent",
@@ -20805,11 +20803,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -20858,11 +20856,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "samira.salem@example.com",
         "familyName": "Salem",
         "givenName": "Samira",
         "id": "guardian-4",
-        "permissions": [],
         "phone": "(813) 555-0104",
         "roles": [
           "parent",
@@ -20870,11 +20868,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "james.salem@example.com",
         "familyName": "Salem",
         "givenName": "James",
         "id": "guardian-5",
-        "permissions": [],
         "phone": "(813) 555-0105",
         "roles": [
           "parent",
@@ -20882,11 +20880,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -20930,11 +20928,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.zaman@example.com",
         "familyName": "Zaman",
         "givenName": "Nadia",
         "id": "guardian-2",
-        "permissions": [],
         "phone": "(813) 555-0102",
         "roles": [
           "parent",
@@ -20942,11 +20940,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "tunde.zaman@example.com",
         "familyName": "Zaman",
         "givenName": "Tunde",
         "id": "guardian-3",
-        "permissions": [],
         "phone": "(813) 555-0103",
         "roles": [
           "parent",
@@ -20954,11 +20952,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "daniel.toure@cedarhill.example",
         "familyName": "Toure",
         "givenName": "Daniel",
         "id": "staff-homeroom-4",
-        "permissions": [],
         "roles": [
           "teacher",
           "parent",
@@ -20967,11 +20965,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "title": "4th grade teacher",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -21009,11 +21007,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "elif.aziz@example.com",
         "familyName": "Aziz",
         "givenName": "Elif",
         "id": "guardian-6",
-        "permissions": [],
         "phone": "(813) 555-0106",
         "roles": [
           "parent",
@@ -21021,11 +21019,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "mehmet.aziz@example.com",
         "familyName": "Aziz",
         "givenName": "Mehmet",
         "id": "guardian-7",
-        "permissions": [],
         "phone": "(813) 555-0107",
         "roles": [
           "parent",
@@ -21033,11 +21031,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -21079,11 +21077,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.haddad-al-rashidi@example.com",
         "familyName": "Haddad-Al-Rashidi",
         "givenName": "Nadia",
         "id": "guardian-demo-1",
-        "permissions": [],
         "phone": "(813) 555-0100",
         "roles": [
           "parent",
@@ -21091,11 +21089,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -21138,11 +21136,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "salma.mahmoud@example.com",
         "familyName": "Mahmoud",
         "givenName": "Salma",
         "id": "guardian-12",
-        "permissions": [],
         "phone": "(813) 555-0112",
         "roles": [
           "parent",
@@ -21150,11 +21148,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "sara.mansour@cedarhill.example",
         "familyName": "Mansour",
         "givenName": "Sara",
         "id": "staff-math",
-        "permissions": [],
         "roles": [
           "teacher",
         ],
@@ -21195,11 +21193,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "nadia.haddad-al-rashidi@example.com",
         "familyName": "Haddad-Al-Rashidi",
         "givenName": "Nadia",
         "id": "guardian-demo-1",
-        "permissions": [],
         "phone": "(813) 555-0100",
         "roles": [
           "parent",
@@ -21207,13 +21205,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "dina.kamal@cedarhill.example",
         "familyName": "Kamal",
         "givenName": "Dina",
         "id": "staff-office",
-        "permissions": [
-          "office",
-        ],
         "roles": [
           "admin",
         ],
@@ -21252,11 +21248,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
     ],
     "participants": [
       {
+        "access": [],
         "email": "tunde.zaman@example.com",
         "familyName": "Zaman",
         "givenName": "Tunde",
         "id": "guardian-3",
-        "permissions": [],
         "phone": "(813) 555-0103",
         "roles": [
           "parent",
@@ -21264,13 +21260,11 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
       {
+        "access": [],
         "email": "khadija.abdullah-rahman@cedarhill.example",
         "familyName": "Abdullah-Rahman",
         "givenName": "Khadija",
         "id": "staff-principal",
-        "permissions": [
-          "principal",
-        ],
         "roles": [
           "admin",
         ],

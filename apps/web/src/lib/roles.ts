@@ -1,4 +1,4 @@
-import { hasRole, type Person } from "@school-os/contract";
+import { hasRole, type Person, starterKey } from "@school-os/contract";
 import { gradeName } from "@school-os/ui/lib/format";
 import i18n from "./i18n.ts";
 
@@ -7,8 +7,13 @@ export function roleLabel(person: Person) {
   if (!person.roles.length) return i18n.t("roles.none");
   if (hasRole(person, "student"))
     return `${i18n.t("roles.student")} · ${gradeName(person.gradeLevel ?? 0)}`;
+  // Full access comes first in the list, then by name.
+  const [first] = person.access;
+  const starter = first && starterKey({ id: first.roleId, name: first.roleName });
   const staff = hasRole(person, "admin")
-    ? i18n.t(`roles.${person.permissions[0] ?? "office"}`)
+    ? starter
+      ? i18n.t(`roles.${starter}`)
+      : (first?.roleName ?? i18n.t("roles.office"))
     : hasRole(person, "teacher")
       ? (person.title ?? i18n.t("roles.teacher"))
       : undefined;

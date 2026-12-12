@@ -11,5 +11,8 @@ Domain terms used in school-os. Gradebook terms follow OneRoster 1.2 ([ADR 0005]
 | School agent policy | The school's settings for AI agents: whether they may connect, which roles, which agent apps, which modules and data, and whether they may change anything. Off by default. |
 | Role | What a person is to the school: student, parent, teacher or admin. It sets which modules they see. |
 | Permission | One thing a person may do, such as "edit attendance" or "view balances". The server checks it on every request. |
-| Permission set | A named bundle of permissions given to admins: Principal, Office or Billing. One person can hold any mix ([#26](https://github.com/Today20092/school-os/issues/26)). |
+| Ability | The name a permission has in the code and in a staff role, such as `takeAttendance` or `managePeople` (`packages/contract/src/abilities.ts`). |
+| Staff role | A named list of abilities a school gives to admins. Principal, Office and Billing are the starting ones; schools add, rename and copy their own. One person can hold several, and they add up ([#285](https://github.com/Today20092/school-os/issues/285)). |
+| Role scope | How far a staff role reaches for one person: the whole school, some grades or some classes. |
+| Full access | The one staff role that can do everything, including what is added later. It can be renamed, never reduced or deleted, and someone always holds it. |
 | Emergency alert | An urgent message to families by text, push and email that ignores quiet hours and personal settings ([#23](https://github.com/Today20092/school-os/issues/23)). |

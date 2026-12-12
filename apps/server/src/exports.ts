@@ -2,7 +2,7 @@
 // @school-os/contract; this file reads the school's records and logs the disclosure (docs/privacy.md).
 import { buildOneRoster, type Family, type PersonId } from "@school-os/contract";
 import { getTableName, ne } from "drizzle-orm";
-import { authed, can } from "./access.ts";
+import { authed, can, withAccess } from "./access.ts";
 import * as audit from "./audit.ts";
 import { schoolRecord, sectionsWhere, toPerson } from "./core.ts";
 import { schoolSchema as t } from "./db/index.ts";
@@ -19,6 +19,8 @@ const exported = [
   t.school,
   t.gradingPeriod,
   t.person,
+  t.staffRole,
+  t.roleGrant,
   t.family,
   t.familyMember,
   t.guardianship,
@@ -102,7 +104,10 @@ export const exports = {
     can.exportRecords(actor);
     const [school, people, sections, familyRows, members] = await Promise.all([
       schoolRecord(db, schoolId),
-      db.select().from(t.person),
+      db
+        .select()
+        .from(t.person)
+        .then((rows) => withAccess(db, rows)),
       sectionsWhere(db),
       db.select().from(t.family),
       db.select().from(t.familyMember),

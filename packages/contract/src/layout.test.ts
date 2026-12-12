@@ -26,6 +26,7 @@ describe("contract layout", () => {
     );
     expect(new Set(exported)).toEqual(
       new Set([
+        "Access",
         "AdminPermission",
         "Audience",
         "CoverGrant",
@@ -33,8 +34,6 @@ describe("contract layout", () => {
         "Family",
         "Guardianship",
         "hasRole",
-        "isOffice",
-        "isPrincipal",
         "Language",
         "limitsCustody",
         "Notice",

@@ -3,7 +3,7 @@
 import { ORPCError } from "@orpc/server";
 import { type PersonId, type ThreadWithPeople } from "@school-os/contract";
 import { and, asc, desc, eq, getTableColumns, inArray, lte, sql } from "drizzle-orm";
-import { can, mustExist, authed } from "./access.ts";
+import { can, mustExist, authed, type Viewer } from "./access.ts";
 import * as audit from "./audit.ts";
 import { schoolNow as stamp } from "./clock.ts";
 import { peopleById, sectionsWhere, toPerson } from "./core.ts";
@@ -175,15 +175,12 @@ export async function familiesOf(db: Pick<SchoolDb, "select">, studentIds: Perso
 }
 
 /**
- * Classes a person may write about: a teacher their own, the principal and office every class.
+ * Classes a person may write about: a teacher their own, and staff those their roles cover.
  * Parents and students reply only. Families are reached through their child.
  */
-async function recipients(db: SchoolDb, person: PersonRow) {
-  const scope = can.messageClasses(person);
-  if (scope === "none") return [];
-  const sections = (await sectionsWhere(db)).filter(
-    (s) => scope === "all" || s.teacherIds.includes(person.id),
-  );
+async function recipients(db: SchoolDb, person: Viewer) {
+  if (!can.writeFirst(person)) return [];
+  const sections = (await sectionsWhere(db)).filter((s) => can.messageClass(person, s));
   const studentIds = [...new Set(sections.flatMap((s) => s.studentIds))];
   const families = await familiesOf(db, studentIds);
   const people = await peopleById(db, [...studentIds, ...families.flatMap((f) => f.guardianIds)]);

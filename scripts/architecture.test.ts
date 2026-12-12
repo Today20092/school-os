@@ -121,6 +121,9 @@ const HARD_DELETE_ALLOWED = new Set([
   "dueDate",
   "finalGrade",
   "conferenceSlot",
+  // Who may do what, not school records; the audit log keeps every role given, taken or deleted.
+  "staffRole",
+  "roleGrant",
   // Temporary: remove each one when it gets a soft delete (issue 370, wave 2).
   "announcement",
   "unit",

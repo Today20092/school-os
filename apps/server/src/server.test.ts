@@ -3,7 +3,7 @@
 // recorded when the server still matched the old in-browser fake school (issue 305); after an
 // intended change, check the diff and re-record them with `vitest -u`.
 import { ORPCError } from "@orpc/client";
-import { hasRole, PersonId } from "@school-os/contract";
+import { hasRole, PersonId, starterAccess } from "@school-os/contract";
 import type { ApiClient, Section } from "@school-os/contract";
 import { DEMO } from "@school-os/fake-data";
 import { and, eq } from "drizzle-orm";
@@ -147,7 +147,9 @@ describePostgres("server on PostgreSQL", () => {
       await db.delete(t.lineItem).where(eq(t.lineItem.id, lineItemId));
     }
     const [principal] = await db.select().from(t.person).where(eq(t.person.id, DEMO.principal));
-    const changes = (await audit.read(db, principal!)).flatMap((e) =>
+    const changes = (
+      await audit.read(db, { ...principal!, access: [starterAccess("principal")] })
+    ).flatMap((e) =>
       e.action === "grade.changed" &&
       e.assignmentId === cell.lineItemId &&
       e.subjectId === cell.studentId
@@ -194,7 +196,11 @@ describePostgres("server on PostgreSQL", () => {
     const after = await student.gradebook.studentGrades({ studentId: DEMO.student612 });
     expect(after.find((g) => g.section.id === sectionId)?.percent).toBe(grade!.percent);
     const [principal] = await db.select().from(t.person).where(eq(t.person.id, DEMO.principal));
-    const entries = (await audit.read(db, principal!, ["grade.overridden"])).flatMap((e) =>
+    const entries = (
+      await audit.read(db, { ...principal!, access: [starterAccess("principal")] }, [
+        "grade.overridden",
+      ])
+    ).flatMap((e) =>
       e.action === "grade.overridden" && e.sectionId === sectionId
         ? [{ before: e.before, after: e.after }]
         : [],
@@ -244,9 +250,11 @@ describePostgres("server on PostgreSQL", () => {
       await teacher.gradebook.setGradingRules({ ...none, dropLowest: zeros });
     }
     const [principal] = await db.select().from(t.person).where(eq(t.person.id, DEMO.principal));
-    const entries = (await audit.read(db, principal!, ["gradingRules.changed"])).filter(
-      (e) => e.subjectId === sectionId,
-    );
+    const entries = (
+      await audit.read(db, { ...principal!, access: [starterAccess("principal")] }, [
+        "gradingRules.changed",
+      ])
+    ).filter((e) => e.subjectId === sectionId);
     expect(entries.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -775,9 +783,11 @@ describePostgres("server on PostgreSQL", () => {
       const audit = await import("./audit.ts");
       const db = schoolDb(seedUrl);
       const [principal] = await db.select().from(t.person).where(eq(t.person.id, DEMO.principal));
-      const logged = (await audit.read(db, principal!, ["dueDate.changed"])).filter(
-        (e) => e.action === "dueDate.changed" && e.assignmentId === assignmentId,
-      );
+      const logged = (
+        await audit.read(db, { ...principal!, access: [starterAccess("principal")] }, [
+          "dueDate.changed",
+        ])
+      ).filter((e) => e.action === "dueDate.changed" && e.assignmentId === assignmentId);
       expect(logged).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ subjectId: student, before: null, after: own }),

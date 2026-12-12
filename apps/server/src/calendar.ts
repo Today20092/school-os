@@ -21,6 +21,7 @@ import {
   reachOf,
   seesEvent,
   authed,
+  withAccess,
 } from "./access.ts";
 import * as audit from "./audit.ts";
 import { addDays, school, schoolNow as stamp, schoolToday } from "./clock.ts";
@@ -256,7 +257,8 @@ export async function feedForToken(db: SchoolDb, token: string) {
     .where(eq(t.calendarFeed.token, token))
     .returning();
   if (!row) return undefined;
-  const person = (await peopleById(db, [row.personId])).get(row.personId);
+  const found = (await peopleById(db, [row.personId])).get(row.personId);
+  const [person] = found ? await withAccess(db, [found]) : [];
   if (!person || hasNoRole(person) || !(await feedsOnFor(db, person))) return undefined;
   // No session here: the feed's token stands in for the signed-in person.
   const viewing = { db, viewer: person, today: await schoolToday(db) };

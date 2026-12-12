@@ -1,26 +1,71 @@
 import { describe, expect, it } from "vitest";
-import { ABILITIES, holds, SET_ABILITIES } from "./abilities.ts";
+import {
+  Ability,
+  beyondPrivacyTable,
+  hasFullAccess,
+  holds,
+  holdsForGrade,
+  sectionsHeld,
+  starterAccess,
+} from "./abilities.ts";
+import { type Access, SectionId } from "./schemas.ts";
 
-describe("abilities", () => {
-  it("gives each admin permission set exactly these (#26, docs/privacy.md)", () => {
-    expect([...SET_ABILITIES.principal]).toEqual(Object.keys(ABILITIES));
-    expect([...SET_ABILITIES.office]).toEqual([
+const [math, art] = [SectionId.parse("math"), SectionId.parse("art")];
+const admin = (...access: Access[]) => ({ roles: ["admin" as const], access });
+const coordinator: Access = {
+  roleId: "role-x",
+  roleName: "Grade 6 coordinator",
+  full: false,
+  abilities: ["viewWork", "sendAnnouncements", "exportRecords"],
+  sectionIds: [math],
+  gradeLevels: [6],
+};
+
+describe("starter roles", () => {
+  it("allow exactly these (#26, docs/privacy.md)", () => {
+    expect(starterAccess("principal").abilities).toEqual(Ability.options);
+    expect(starterAccess("office").abilities).toEqual([
       "viewStudents",
+      "takeAttendance",
       "viewWork",
-      "keepRegister",
       "sendAnnouncements",
       "startConversations",
+      "readNotices",
+      "keepRegister",
       "overseeMessages",
       "grantCover",
       "managePeople",
     ]);
-    expect([...SET_ABILITIES.billing]).toEqual([]);
+    expect(starterAccess("billing").abilities).toEqual(["readNotices"]);
   });
 
-  it("adds sets up, and counts them only with the admin role", () => {
-    expect(holds({ roles: ["admin"], permissions: ["billing", "office"] }, "viewWork")).toBe(true);
-    expect(holds({ roles: ["admin"], permissions: ["office"] }, "changeGrades")).toBe(false);
-    expect(holds({ roles: ["teacher"], permissions: ["principal"] }, "viewWork")).toBe(false);
-    expect(holds({ roles: ["admin"], permissions: [] }, "viewWork")).toBe(false);
+  it("warn about what only a Principal has in the privacy table", () => {
+    expect(beyondPrivacyTable(["viewWork", "changeGrades", "exportRecords"])).toEqual([
+      "changeGrades",
+      "exportRecords",
+    ]);
+  });
+});
+
+describe("holds", () => {
+  it("adds roles up, and counts them only with the admin role", () => {
+    expect(holds(admin(starterAccess("billing"), starterAccess("office")), "viewWork")).toBe(true);
+    expect(holds(admin(starterAccess("office")), "changeGrades")).toBe(false);
+    expect(holds(admin(), "viewWork")).toBe(false);
+    const teacher = { roles: ["teacher" as const], access: [starterAccess("principal")] };
+    expect(holds(teacher, "viewWork")).toBe(false);
+    expect(hasFullAccess(teacher)).toBe(false);
+  });
+
+  it("keeps a limited role to its classes and grades", () => {
+    const person = admin(coordinator);
+    expect(holds(person, "viewWork", math)).toBe(true);
+    expect(holds(person, "viewWork", art)).toBe(false);
+    expect(holds(person, "viewWork")).toBe(false);
+    expect(sectionsHeld(person, "viewWork")).toEqual([math]);
+    expect(holdsForGrade(person, "sendAnnouncements", 6)).toBe(true);
+    expect(holdsForGrade(person, "sendAnnouncements", 7)).toBe(false);
+    // An always school-wide ability gives nothing through a limited role.
+    expect(holds(person, "exportRecords")).toBe(false);
   });
 });

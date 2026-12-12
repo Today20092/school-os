@@ -6,7 +6,7 @@ Status: draft. "Enforced now" means the server (`apps/server`, rules in `src/acc
 
 ## Who sees what
 
-"Own" means the person's own record, or their own child's. "Class" means students in sections the teacher teaches this term, including co-teachers. Every cell is a permission. A school can narrow any cell. Widening a cell past this table shows a warning in settings and writes an audit log entry.
+"Own" means the person's own record, or their own child's. "Class" means students in sections the teacher teaches this term, including co-teachers. Every cell is a permission. A school can narrow any cell. Widening a cell past this table shows a warning in settings and writes an audit log entry. The Principal, Office and Billing columns are the starting staff roles; a school can add its own ([#285](https://github.com/Today20092/school-os/issues/285)). A teacher's own classes and a parent's own children never depend on a staff role.
 
 | Data | Principal | Office | Billing | Teacher | Parent | Student |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -44,6 +44,8 @@ Also:
 | --- | --- |
 | A parent sees only their own children; a student only themself | `apps/server/src/contract-suite.test.ts`: "gives a parent their children and a student themself" |
 | An unknown viewer gets nothing | `apps/server/src/contract-suite.test.ts`: "refuses no session and an unknown viewer" |
+| A staff role limited to grades or classes reaches only those; an ability for the whole school (`SCHOOL_ABILITIES`) does nothing through a limited role | `apps/server/src/security.test.ts`, `packages/contract/src/abilities.test.ts` |
+| A role past the table above needs a confirmation and is logged; someone who only manages roles can't change their own access or give full access; someone always keeps full access | `apps/server/src/security.test.ts` |
 | Each role and admin set sees only its own menu entries | `apps/web/src/menu.test.ts` |
 | Messages: a conversation holds at most one family | `apps/server/src/communication.test.ts`: "starts one thread per household, so a separate-household guardian is alone with the teacher" |
 | Full export: private messages and the reasons for opening threads go in only with a written reason, which the audit entry records | `apps/server/src/exports.test.ts` |

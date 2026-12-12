@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { canSeeStudent, inForce, reachOf, type ViewerFacts, workView } from "./access.ts";
+import { starterAccess } from "./abilities.ts";
 import { type AdminPermission, PersonId, type Role, SectionId } from "./schemas.ts";
 
 const kid = PersonId.parse("kid");
@@ -9,7 +10,7 @@ const facts = (
   roles: Role[],
   more: Partial<Omit<ViewerFacts, "person">> & { permissions?: AdminPermission[] } = {},
 ): ViewerFacts => ({
-  person: { id: PersonId.parse("me"), roles, permissions: more.permissions ?? [] },
+  person: { id: PersonId.parse("me"), roles, access: (more.permissions ?? []).map(starterAccess) },
   today: "2026-12-10",
   teaches: new Set(),
   covers: new Set(),

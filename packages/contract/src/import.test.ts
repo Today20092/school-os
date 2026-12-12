@@ -115,7 +115,7 @@ describe("proposeFamilies", () => {
         familyName: "Khan",
         gradeLevel: 0,
         schoolId: "school",
-        permissions: [],
+        access: [],
       },
     ] satisfies Person[];
     const { families, uncertain } = proposeFamilies(rows, existing);
@@ -141,7 +141,7 @@ describe("importPlanFor", () => {
     familyName: "Najjar",
     email: "family@example.org",
     roles: ["parent"],
-    permissions: [],
+    access: [],
   };
 
   it("adds a couple sharing one address with the address on the first guardian only", () => {
@@ -187,7 +187,7 @@ describe("re-running an import", () => {
     familyName: "Najjar",
     gradeLevel: 3,
     roles: ["student"],
-    permissions: [],
+    access: [],
   };
   const huda: Person = {
     id: PersonId.parse("p-huda"),
@@ -196,7 +196,7 @@ describe("re-running an import", () => {
     familyName: "Najjar",
     email: "huda@example.org",
     roles: ["parent"],
-    permissions: [],
+    access: [],
   };
   const known = {
     refs: [{ kind: "person" as const, source: "csv", sourceId: "S-1", recordId: yusuf.id }],

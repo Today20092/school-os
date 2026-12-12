@@ -11,7 +11,7 @@ import { bodyLimit } from "hono/body-limit";
 import { authFor, connectClassroom, googleToken, signedInPerson } from "./auth.ts";
 import { logServerErrors } from "./server-errors.ts";
 import { config } from "./config.ts";
-import { can } from "./access.ts";
+import { can, withAccess } from "./access.ts";
 import { schoolToday } from "./clock.ts";
 import { assignments } from "./assignments.ts";
 import { attendance } from "./attendance.ts";
@@ -283,10 +283,10 @@ app.get("/files/:key", async (c) => {
   const personId = await signedInPerson(school, c.req.raw.headers);
   if (!personId) return c.json({ message: "Sign in first." }, 401);
   // Unlinked or not yours: the same answer as a missing file, so keys can't be probed.
-  const [person] = await school.db
-    .select()
-    .from(schoolSchema.person)
-    .where(eq(schoolSchema.person.id, personId));
+  const [person] = await withAccess(
+    school.db,
+    await school.db.select().from(schoolSchema.person).where(eq(schoolSchema.person.id, personId)),
+  );
   if (
     !person ||
     !(await can.readFile(

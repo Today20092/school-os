@@ -340,22 +340,21 @@ describePostgres("admin command line on PostgreSQL", () => {
     await admin.grantPrincipal({ school: a, person: `${a}-p4`, reason: "ticket 42" });
     const people = await conn.db.select().from(index.schoolSchema.person);
     const granted = people.find((p) => p.id === `${a}-p4`)!;
-    const { isPrincipal } = await import("@school-os/contract");
-    expect(isPrincipal(granted)).toBe(true);
+    const { hasFullAccess } = await import("@school-os/contract");
+    const { withAccess } = await import("./access.ts");
+    expect((await withAccess(conn.db, [granted])).map(hasFullAccess)).toEqual([true]);
     expect(granted.roles).toEqual(["teacher", "admin"]);
+    await conn.db.delete(index.schoolSchema.roleGrant).where(sql`person_id = ${`${a}-p4`}`);
     await conn.db.delete(index.schoolSchema.person).where(sql`id = ${`${a}-p4`}`);
     const rows = await conn.db.select().from(index.schoolSchema.auditEntry);
     expect(rows.map((r) => r.action)).toEqual(
-      expect.arrayContaining(["permissions.changed", "host.accessed"]),
+      expect.arrayContaining(["staffRole.given", "host.accessed"]),
     );
-    const change = rows.find(
-      (r) => r.action === "permissions.changed" && r.subjectId === `${a}-p4`,
-    );
+    const change = rows.find((r) => r.action === "staffRole.given" && r.subjectId === `${a}-p4`);
     expect(change?.details).toMatchObject({
-      before: [],
-      after: ["principal"],
-      rolesBefore: ["teacher"],
-      rolesAfter: ["teacher", "admin"],
+      roleName: "Principal",
+      before: null,
+      after: { kind: "school" },
     });
   });
 
@@ -372,7 +371,9 @@ describePostgres("admin command line on PostgreSQL", () => {
       (p) => p.email === "head@example.org",
     );
     expect(heads).toHaveLength(1);
-    expect(heads[0]!.permissions).toEqual(["principal"]);
+    const { withAccess } = await import("./access.ts");
+    const [head] = await withAccess(conn.db, heads);
+    expect(head!.access.map((r) => r.roleName)).toEqual(["Principal"]);
   });
 
   it("revokes sessions and prints JSON through the command line", async () => {
@@ -584,7 +585,9 @@ describePostgres("admin command line on PostgreSQL", () => {
     const office = (await conn.db.select().from(t.person)).find(
       (p) => p.email === "office@example.org",
     );
-    expect(office!.permissions).toEqual(["office"]);
+    const { withAccess } = await import("./access.ts");
+    const [withRoles] = await withAccess(conn.db, [office!]);
+    expect(withRoles!.access.map((r) => r.roleName)).toEqual(["Office"]);
     // Percentages in the file, fractions in the gradebook (Category.weight is 0–1).
     const weights = (await conn.db.select().from(t.category)).map((k) => k.weight);
     expect(weights.toSorted((x, y) => x - y)).toEqual([0.4, 0.6]);

@@ -15,7 +15,7 @@ const teacher: Person = {
   familyName: "Saleh",
   email: "amira@example.org",
   roles: ["teacher"],
-  permissions: [],
+  access: [],
 };
 const student: Person = {
   id: PersonId.parse("p-s"),
@@ -24,7 +24,7 @@ const student: Person = {
   familyName: "النجار",
   gradeLevel: 4,
   roles: ["student"],
-  permissions: [],
+  access: [],
 };
 const section: Section = {
   id: SectionId.parse("sec-1"),

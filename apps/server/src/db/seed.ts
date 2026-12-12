@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { config } from "../config.ts";
 import { closeAll, CONTROL_DATABASE_URL, controlDb, controlSchema, schoolDb } from "./index.ts";
 import { ensureDatabase, migrateControl, migrateSchool } from "./migrate.ts";
+import { addStarterRoles } from "../staff-roles.ts";
 import * as t from "./school-schema.ts";
 
 const fakeSchoolUrl = () => {
@@ -31,13 +32,23 @@ export async function seed({
   const { gradingPeriods, ...school } = data.school;
   await schoolDb(databaseUrl).transaction(async (tx) => {
     await tx.execute(
-      sql`truncate webhook_delivery, webhook_endpoint, alert, project, conference_slot, quiz_score, quiz_attempt, quiz, discussion_reply, discussion, rubric_picks, rubric, unit, syllabus, submission, result, line_item, category, calendar_feed, message, thread_participant, message_thread, announcement, calendar_event, dev_viewer,cover_grant, section_member, section, guardianship, family_member, family, person, grading_period, school cascade`,
+      sql`truncate webhook_delivery, webhook_endpoint, alert, project, conference_slot, quiz_score, quiz_attempt, quiz, discussion_reply, discussion, rubric_picks, rubric, unit, syllabus, submission, result, line_item, category, calendar_feed, message, thread_participant, message_thread, announcement, calendar_event, dev_viewer,cover_grant, section_member, section, guardianship, family_member, family, role_grant, staff_role, person, grading_period, school cascade`,
     );
     await tx.insert(t.school).values(school);
     await tx
       .insert(t.gradingPeriod)
       .values(gradingPeriods.map((p) => ({ ...p, schoolId: school.id })));
     await tx.insert(t.person).values(data.people);
+    await addStarterRoles(tx, school.id);
+    await tx.insert(t.roleGrant).values(
+      data.people.flatMap((p) =>
+        p.access.map((a) => ({
+          roleId: a.roleId,
+          personId: p.id,
+          scope: { kind: "school" as const },
+        })),
+      ),
+    );
     await tx
       .insert(t.family)
       .values(data.families.map(({ id, schoolId, name }) => ({ id, schoolId, name })));

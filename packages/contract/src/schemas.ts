@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { Ability } from "./abilities.ts";
 import { Id, IsoDate, SchoolScoped } from "./record.ts";
 import { isPushServiceEndpoint } from "./endpoints.ts";
 
@@ -36,8 +37,21 @@ export const School = z
   });
 
 export const Role = z.enum(["parent", "student", "teacher", "admin"]);
-/** Admin permissions (#26). Principal sees everything; Office people and attendance; Billing money only. */
+/** The admin permission sets of #26, now the roles a school starts with (STARTER_ROLES, issue 380). */
 export const AdminPermission = z.enum(["principal", "office", "billing"]);
+
+/**
+ * One staff role a person holds (issue 380), with its limits worked out: `sectionIds` null is the
+ * whole school, otherwise only those classes. `gradeLevels` are the grades it covers whole.
+ */
+export const Access = z.object({
+  roleId: z.string(),
+  roleName: z.string(),
+  full: z.boolean(),
+  abilities: z.array(Ability),
+  sectionIds: z.array(SectionId).nullable(),
+  gradeLevels: z.array(z.number().int()),
+});
 
 export const Person = SchoolScoped.extend({
   id: PersonId,
@@ -56,7 +70,8 @@ export const Person = SchoolScoped.extend({
   roles: z.array(Role),
   /** Students only. 0 is kindergarten. */
   gradeLevel: z.number().int().min(0).max(12).optional(),
-  permissions: z.array(AdminPermission).default([]),
+  /** Their staff roles. Filled in only where a check or a label needs them; empty allows nothing. */
+  access: z.array(Access).default([]),
   /** Staff only, for example "Science teacher". */
   title: z.string().optional(),
   /** The language this person chose; it follows them to every device (#25). */
@@ -68,19 +83,6 @@ export const hasRole = (
   person: { roles: readonly z.infer<typeof Role>[] } | undefined,
   role: z.infer<typeof Role>,
 ) => person?.roles.includes(role) ?? false;
-
-type Staff = {
-  roles: readonly z.infer<typeof Role>[];
-  permissions: readonly z.infer<typeof AdminPermission>[];
-};
-
-/** The principal. Admin permissions count only together with the admin role (issue 150). */
-export const isPrincipal = (person: Staff) =>
-  hasRole(person, "admin") && person.permissions.includes("principal");
-
-/** Principal or Office: the admin role with either permission. Billing alone is not the office. */
-export const isOffice = (person: Staff) =>
-  hasRole(person, "admin") && person.permissions.some((p) => p === "principal" || p === "office");
 
 export const Family = SchoolScoped.extend({
   name: z.string(),
@@ -202,6 +204,7 @@ export type ProjectStage = z.infer<typeof ProjectStage>;
 export type Role = z.infer<typeof Role>;
 export type AdminPermission = z.infer<typeof AdminPermission>;
 export type Language = z.infer<typeof Language>;
+export type Access = z.infer<typeof Access>;
 export type Person = z.infer<typeof Person>;
 export type Family = z.infer<typeof Family>;
 export type Guardianship = z.infer<typeof Guardianship>;

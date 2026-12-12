@@ -1,5 +1,6 @@
 // Needs PostgreSQL: set CONTROL_DATABASE_URL (CI does). The legal daily register (issue 130): teachers
 // and covering substitutes mark today's class, guardians hear of absences, the office corrects past days.
+import { starterAccess } from "@school-os/contract";
 import { ORPCError } from "@orpc/client";
 import { DEMO } from "@school-os/fake-data";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -257,7 +258,7 @@ describePostgres("attendance on PostgreSQL", () => {
       .select()
       .from(t.person)
       .where(eq(t.person.id, DEMO.principal));
-    const log = await audit.read(schoolDb, principal!);
+    const log = await audit.read(schoolDb, { ...principal!, access: [starterAccess("principal")] });
     expect(log.find((e) => e.action === "attendance.changed")).toMatchObject({
       actorId: DEMO.office,
       subjectId: DEMO.student612,
@@ -352,7 +353,9 @@ describePostgres("attendance on PostgreSQL", () => {
       .select()
       .from(index.schoolSchema.person)
       .where(eq(index.schoolSchema.person.id, DEMO.principal));
-    const changes = (await audit.read(schoolDb, principal!)).flatMap((e) =>
+    const changes = (
+      await audit.read(schoolDb, { ...principal!, access: [starterAccess("principal")] })
+    ).flatMap((e) =>
       e.action === "attendance.changed" && e.subjectId === studentId && e.date === date ? [e] : [],
     );
     expect(changes).toHaveLength(statuses.length);

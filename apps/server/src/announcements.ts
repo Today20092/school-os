@@ -10,7 +10,15 @@ import {
   postedAs,
 } from "@school-os/contract";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { type SignedIn, gradeStudents, mustExist, reachOf, authed } from "./access.ts";
+import {
+  type SignedIn,
+  type Viewer,
+  withAccess,
+  gradeStudents,
+  mustExist,
+  reachOf,
+  authed,
+} from "./access.ts";
 import { schoolNow as stamp } from "./clock.ts";
 import { peopleById, sectionsWhere } from "./core.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
@@ -18,7 +26,6 @@ import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 const os = authed;
 /** The newest announcements a list returns. */
 export const ANNOUNCEMENT_LIMIT = 200;
-type PersonRow = typeof t.person.$inferSelect;
 
 /** IDs of the students an audience reaches. */
 async function audienceStudents(db: SchoolDb, a: Audience) {
@@ -29,7 +36,7 @@ async function audienceStudents(db: SchoolDb, a: Audience) {
   return gradeStudents(db, a.scope === "grade" ? a.gradeLevel : undefined);
 }
 
-async function postable(db: SchoolDb, person: PersonRow, audience: Audience) {
+async function postable(db: SchoolDb, person: Viewer, audience: Audience) {
   const section =
     audience.scope === "section" ? (await sectionsWhere(db, [audience.sectionId]))[0] : undefined;
   if (audience.scope === "section" && !section) throw new ORPCError("FORBIDDEN");
@@ -45,7 +52,8 @@ async function changeable(context: SignedIn, id: string) {
 }
 
 async function cards(db: SchoolDb, rows: (typeof t.announcement.$inferSelect)[]) {
-  const authors = await peopleById(db, [...new Set(rows.map((r) => r.authorId))]);
+  const found = await peopleById(db, [...new Set(rows.map((r) => r.authorId))]);
+  const authors = new Map((await withAccess(db, [...found.values()])).map((p) => [p.id, p]));
   const sectionIds = rows.flatMap((r) =>
     r.audience.scope === "section" ? [r.audience.sectionId] : [],
   );

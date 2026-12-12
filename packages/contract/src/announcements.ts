@@ -1,9 +1,8 @@
 import type { Announcement } from "./modules/announcements.ts";
 import type { Audience, Person, Section } from "./schemas.ts";
-import { holds } from "./abilities.ts";
-import { isOffice, isPrincipal } from "./schemas.ts";
+import { hasFullAccess, holds, holdsForGrade } from "./abilities.ts";
 
-type Poster = Pick<Person, "id" | "roles" | "permissions">;
+type Poster = Pick<Person, "id" | "roles" | "access">;
 
 /**
  * Who may post to an audience: a class's teacher to that class, and anyone who sends announcements to
@@ -15,10 +14,12 @@ export function canAnnounce(
   section?: Pick<Section, "id" | "teacherIds">,
 ) {
   if (holds(person, "sendAnnouncements")) return true;
+  if (audience.scope === "grade")
+    return holdsForGrade(person, "sendAnnouncements", audience.gradeLevel);
   return (
     audience.scope === "section" &&
     section?.id === audience.sectionId &&
-    section.teacherIds.includes(person.id)
+    (section.teacherIds.includes(person.id) || holds(person, "sendAnnouncements", section.id))
   );
 }
 
@@ -35,8 +36,8 @@ export function canChangeAnnouncement(
 
 /** Who sent a notice, as readers see it: the principal or the office by role on school and grade notices. */
 export const postedAs = (author: Poster, audience: Audience) =>
-  audience.scope === "section" || !isOffice(author)
+  audience.scope === "section" || !holds(author, "sendAnnouncements")
     ? undefined
-    : isPrincipal(author)
+    : hasFullAccess(author)
       ? ("principal" as const)
       : ("office" as const);

@@ -2,6 +2,7 @@
 // end every session, prune unlinked files and read its feedback notes.
 import { readFile } from "node:fs/promises";
 import { eq, inArray, sql } from "drizzle-orm";
+import { addStarterRoles } from "../staff-roles.ts";
 import { linkedFileKeys } from "../access.ts";
 import {
   closeSchoolDb,
@@ -76,6 +77,7 @@ export async function addSchool(opts: {
           { label: "F", min: 0 },
         ],
       });
+    await addStarterRoles(schoolDb(opts.databaseUrl), opts.id);
     await controlDb
       .insert(controlSchema.school)
       .values({ id: opts.id, hostname, databaseUrl: opts.databaseUrl });
