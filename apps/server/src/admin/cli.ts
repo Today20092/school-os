@@ -12,6 +12,7 @@ import {
   doctor,
   install,
   listFeedback,
+  listIncidents,
   migrate,
   pruneFiles,
   revokeSessions,
@@ -128,6 +129,13 @@ const COMMANDS: Record<
     summary: "List a school's feedback-button notes, newest first (logged).",
     example: "school-os feedback --school oak --json",
     run: (v) => listFeedback({ school: need(v, "school") }),
+  },
+  incidents: {
+    usage: "--school [--ref] [--limit 50]",
+    summary: "List a school's unexpected errors, newest first, or the one with a code (logged).",
+    example: "school-os incidents --school oak --ref ERR-7K2M9X --json",
+    run: (v) =>
+      listIncidents({ school: need(v, "school"), ref: str(v, "ref"), limit: str(v, "limit") }),
   },
   "admin grant-principal": {
     usage: "--school --person --reason",
@@ -279,6 +287,8 @@ export async function main(argv: string[], print: (line: string) => void = conso
         "given-name": { type: "string" },
         "family-name": { type: "string" },
         reason: { type: "string" },
+        ref: { type: "string" },
+        limit: { type: "string" },
         "grace-hours": { type: "string" },
       },
     });

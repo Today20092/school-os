@@ -22,7 +22,7 @@ const call = (name: string) =>
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ json: {} }),
     }),
-    { prefix: "/rpc" },
+    { prefix: "/rpc", context: {} },
   );
 
 afterEach(() => vi.restoreAllMocks());

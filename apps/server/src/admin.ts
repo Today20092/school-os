@@ -16,6 +16,7 @@ export {
   doctor,
   install,
   listFeedback,
+  listIncidents,
   migrate,
   pruneFiles,
   revokeSessions,

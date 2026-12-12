@@ -247,6 +247,13 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "exports.full": (c) => c.exports.full(),
     "feedback.send": (c) => c.feedback.send({ page: "/", note: "x" }),
     "feedback.list": (c) => c.feedback.list(),
+    "incidents.reportClient": (c) =>
+      c.incidents.reportClient({
+        ref: "ERR-000000",
+        route: "/",
+        errorName: "Error",
+        appVersion: "1",
+      }),
     "units.list": (c) => c.units.list({ sectionId: "any" }),
     "units.save": (c) => c.units.save({ sectionId: "any", title: "x", hidden: false, items: [] }),
     "units.move": (c) => c.units.move({ id: "any", direction: "up" }),
@@ -991,6 +998,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "exports.full": () => as(DEMO.office).exports.full(),
     "feedback.send": "self-scoped",
     "feedback.list": () => as(DEMO.teacher).feedback.list(),
+    "incidents.reportClient": "self-scoped",
     "units.list": (f) => as(DEMO.parent).units.list({ sectionId: f.notTaught.id }),
     "units.save": (f) =>
       as(DEMO.teacher).units.save({
@@ -1186,6 +1194,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "exports.full": "records.exported",
     "feedback.send": "self",
     "feedback.list": "read",
+    "incidents.reportClient": "not-logged", // Holds nothing about a person.
     "units.list": "read",
     "units.save": "not-logged", // Like creating an assignment.
     "units.move": "not-logged",
