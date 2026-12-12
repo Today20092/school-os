@@ -17,11 +17,48 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/why-school-os.svg" width="1200" height="600" alt="Today, parents, students, teachers and the office each check up to four tools: School Pro, Google Classroom, Word and Excel files, email and WhatsApp. With school-os, everyone signs in to one platform with a gradebook, attendance, messages, calendar, Hifdh tracking, report cards, billing and admissions.">
+  <img src="docs/images/screenshots/teacher-home.png" width="1440" height="900" alt="A teacher's home screen: today's six classes, each with a Take attendance button, quizzes waiting to be graded, new messages from parents, and upcoming school events.">
 </p>
 
 > [!NOTE]
-> school-os is in alpha. The server, sign-in and the pilot's daily work (grades, attendance, messages, calendar) are built and tested on fake data. The pilot at one school starts when the school approves it. Watch the repo, or reply to the [pilot post](https://github.com/Today20092/school-os/discussions/58) to try it early.
+> school-os is in alpha. The server, sign-in and the pilot's daily work (grades, attendance, messages, calendar) are built and tested on fake data. The owner is now testing it in each role, and the pilot at one school starts when the school approves it. Watch the repo, or reply to the [pilot post](https://github.com/Today20092/school-os/discussions/58) to try it early.
+
+## The goal
+
+We want school-os to be the easiest school software to use, for teachers, parents, students and administrators.
+
+Nobody should have to work out how to enter a grade, leave a comment or get the report they need. You open school-os, do what you came to do, and go back to teaching and talking with students.
+
+## What it looks like so far
+
+These are screens from the alpha. The school, the people and the grades are all made up. Select a picture to see it full size.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Teachers</b><br>
+      Type a score and press Enter. It saves and moves to the next student.<br><br>
+      <a href="docs/images/screenshots/teacher-gradebook.png"><img src="docs/images/screenshots/teacher-gradebook.png" width="1440" height="900" alt="A Math 7 gradebook: one row per student with their average, final grade and scores, and missing work marked in red."></a>
+    </td>
+    <td width="50%" valign="top">
+      <b>Parents</b><br>
+      See how each child is doing, and what would raise a grade.<br><br>
+      <a href="docs/images/screenshots/parent-grades.png"><img src="docs/images/screenshots/parent-grades.png" width="1440" height="900" alt="A parent's grades page with a button for each of three children, a grade for every class, a chart of one grade over time, and the work due next."></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Students</b><br>
+      See what is missing, what is due next and recent grades.<br><br>
+      <a href="docs/images/screenshots/student-home.png"><img src="docs/images/screenshots/student-home.png" width="1440" height="900" alt="A grade 7 student's home screen: a to-do list with missing work first, then work by due date, beside recent grades and announcements."></a>
+    </td>
+    <td width="50%" valign="top">
+      <b>Administrators</b><br>
+      See today's absences, post announcements and export the register.<br><br>
+      <a href="docs/images/screenshots/principal-home.png"><img src="docs/images/screenshots/principal-home.png" width="1440" height="900" alt="A principal's home screen: today's absences with an Export register button, announcements, upcoming events and a Send emergency alert button."></a>
+    </td>
+  </tr>
+</table>
 
 ## Why we are building it
 
@@ -33,6 +70,10 @@ We started school-os because our local school uses outdated software, and the on
 - **Schedules are copied by hand.** About 45 Word copies of one Excel schedule exist, and the copies disagree.
 - **The current system is closed.** School Pro has no public API, and its price and data export are unclear.
 
+<p align="center">
+  <img src="docs/images/why-school-os.svg" width="1200" height="600" alt="Today, parents, students, teachers and the office each check up to four tools: School Pro, Google Classroom, Word and Excel files, email and WhatsApp. With school-os, everyone signs in to one platform with a gradebook, attendance, messages, calendar, Hifdh tracking, report cards, billing and admissions.">
+</p>
+
 The paid platforms that do the whole job charge every year, per student or per staff member. school-os will be free.
 
 ## What school-os will be
@@ -40,7 +81,7 @@ The paid platforms that do the whole job charge every year, per student or per s
 - **One place.** Classes, assignments and grades sit next to attendance, report cards, admissions and billing.
 - **A login for everyone.** Parents, students, teachers and the office each get their own home screen.
 - **Modules.** A school turns on only the parts it needs, from a [list of planned modules](docs/features.md).
-- **Built for Islamic schools too.** Hifdh progress, the Islamic calendar and Arabic are planned modules.
+- **Built for Islamic schools too.** The app runs in English and Arabic. Hifdh progress, the Islamic calendar and more Arabic writing tools are planned modules.
 - **Free and open source.** AGPL-3.0, and a school can run it on its own server.
 - **Works with what schools use.** It connects through open standards (OIDC sign-in, OneRoster, LTI 1.3, iCal) and to Google Workspace. See the [integrations](https://github.com/Today20092/school-os/issues/57) we plan.
 
@@ -72,10 +113,10 @@ No option gives learning and student records together, free, open source and sel
 ## Roadmap
 
 <p align="center">
-  <img src="docs/images/roadmap.svg" width="1200" height="236" alt="Six stages: Planning (now), Alpha with fake data only, Pilot with a few teachers and families at one school, Beta with that whole school and then a few others, 1.0 for any school, and Later for features schools ask for.">
+  <img src="docs/images/roadmap.svg" width="1200" height="236" alt="Six stages: Planning (done), Alpha with fake data only (now, in its self-test), Pilot with a few teachers and families at one school, Beta with that whole school and then a few others, 1.0 for any school, and Later for features schools ask for.">
 </p>
 
-Planning and alpha are done, and the pilot is ready to start. The [roadmap](docs/roadmap.md) lists what each stage contains. [Versioning and releases](docs/releasing.md) explains what each stage promises.
+Planning is done and the alpha is built. Its last step is a [self-test](docs/roadmap.md#self-test): the owner works through a full school day as a teacher, a student, a parent and the principal before the pilot starts. The [roadmap](docs/roadmap.md) lists what each stage contains. [Versioning and releases](docs/releasing.md) explains what each stage promises.
 
 ## Get involved
 

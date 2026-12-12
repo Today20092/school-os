@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 236" width="1200" height="236" role="img" aria-labelledby="t d">
   <title id="t">school-os roadmap stages</title>
-  <desc id="d">Six stages from left to right. Planning, done: decisions made in GitHub issues. Alpha, done: the server, sign-in and admin command line are built and run on fake data. Pilot, where the project is now: ready for a few teachers and families at one school, and starts when the school approves it. Beta: that whole school, then other schools. 1.0: any school. Later: features schools ask for.</desc>
+  <desc id="d">Six stages from left to right. Planning, done: decisions made in GitHub issues. Alpha, where the project is now: the server, sign-in and admin command line are built, and the owner is testing them on fake data. Pilot: a few teachers and families at one school, and starts when the school approves it. Beta: that whole school, then other schools. 1.0: any school. Later: features schools ask for.</desc>
   <style>
     .line{stroke:#d0d7de;stroke-width:4}
     .past{stroke:#0969da;stroke-width:4}
@@ -32,18 +32,17 @@
   </style>
   <!-- 6 columns, 184 px apart, centred at x = 116 + 184n, shifted 24 to centre the row -->
   <g transform="translate(24 0)">
-  <line class="line" x1="484" y1="96" x2="1036" y2="96"/>
-  <line class="past" x1="116" y1="96" x2="484" y2="96"/>
+  <line class="line" x1="300" y1="96" x2="1036" y2="96"/>
+  <line class="past" x1="116" y1="96" x2="300" y2="96"/>
 
   <circle class="done" cx="116" cy="96" r="12"/>
   <path class="tick" d="M110 96 l4 4 l7 -8"/>
-  <circle class="done" cx="300" cy="96" r="12"/>
-  <path class="tick" d="M294 96 l4 4 l7 -8"/>
 
-  <rect class="tagbg" x="448" y="32" width="72" height="24" rx="12"/>
-  <text class="tag" x="484" y="49" text-anchor="middle">NOW</text>
-  <circle class="ring" cx="484" cy="96" r="20"/>
-  <circle class="now" cx="484" cy="96" r="12"/>
+  <rect class="tagbg" x="264" y="32" width="72" height="24" rx="12"/>
+  <text class="tag" x="300" y="49" text-anchor="middle">NOW</text>
+  <circle class="ring" cx="300" cy="96" r="20"/>
+  <circle class="now" cx="300" cy="96" r="12"/>
+  <circle class="dot" cx="484" cy="96" r="12"/>
   <circle class="dot" cx="668" cy="96" r="12"/>
   <circle class="dot" cx="852" cy="96" r="12"/>
   <circle class="dot" cx="1036" cy="96" r="12"/>
@@ -53,12 +52,12 @@
     <text class="m" x="116" y="184">Decisions in</text>
     <text class="m" x="116" y="208">GitHub issues</text>
 
-    <text class="h" x="300" y="154">Alpha</text>
-    <text class="m" x="300" y="184">Server, sign-in,</text>
-    <text class="m" x="300" y="208">admin CLI built</text>
+    <text class="hn" x="300" y="154">Alpha</text>
+    <text class="m" x="300" y="184">Built; the owner</text>
+    <text class="m" x="300" y="208">is testing it</text>
 
-    <text class="hn" x="484" y="154">Pilot</text>
-    <text class="m" x="484" y="184">Ready; starts when</text>
+    <text class="h" x="484" y="154">Pilot</text>
+    <text class="m" x="484" y="184">Starts when</text>
     <text class="m" x="484" y="208">the school says yes</text>
 
     <text class="h" x="668" y="154">Beta</text>
