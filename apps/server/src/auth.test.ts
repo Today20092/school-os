@@ -25,9 +25,11 @@ describePostgres("sign-in hardening on PostgreSQL", () => {
   let school: SchoolConnection;
   let closeAll: () => Promise<void>;
   const dbs = suiteDatabases("auth");
+  // Now, not in beforeAll: the listSetting test above loads the settings first, which would leave
+  // this suite on the shared control database.
+  process.env["CONTROL_DATABASE_URL"] = dbs.url("control");
 
   beforeAll(async () => {
-    process.env["CONTROL_DATABASE_URL"] = dbs.url("control");
     (await import("./clock.ts")).setNow(FAKE_SCHOOL_NOW);
     ({ app } = await import("./app.ts"));
     auth = await import("./auth.ts");

@@ -23,6 +23,7 @@ import { and, asc, desc, eq, inArray, isNull, lte, or, gte, sql, type Column } f
 import { schoolToday } from "./clock.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import type { NewNotice } from "./notifications.ts";
+import type { ServerFault } from "./server-errors.ts";
 
 export type Context = {
   db: SchoolDb;
@@ -34,6 +35,8 @@ export type Context = {
   notify?: ((notice: NewNotice) => Promise<unknown>) | undefined;
   /** Queues the host's email about new feedback, once the request commits; unset where none is configured. */
   tellHost?: (() => Promise<unknown>) | undefined;
+  /** Keeps an unexpected error for the incident list, saved once the request is over; unset in some tests. */
+  recordFault?: ((fault: ServerFault) => unknown) | undefined;
   /** The signed-in person's Google token for the Classroom import (auth.ts: googleToken); unset in tests. */
   googleToken?:
     | (() => Promise<{ token: string; scopes: string[] } | "notConnected" | "expired">)

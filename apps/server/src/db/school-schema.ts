@@ -351,6 +351,28 @@ export const feedback = pgTable(
   (t) => [index().on(t.at)],
 );
 
+/**
+ * Unexpected errors, for the host to find by the code a person was shown (issue 375). Never a
+ * person, an error message or a query value: names, codes and stack frames only (docs/privacy.md).
+ */
+export const incident = pgTable(
+  "incident",
+  {
+    id: text().primaryKey(),
+    schoolId: schoolId(),
+    ref: text().notNull(),
+    at: timestamp({ withTimezone: true, mode: "string" }).notNull().defaultNow(),
+    source: text({ enum: ["server", "client"] }).notNull(),
+    procedure: text(),
+    route: text().notNull(),
+    errorName: text("error_name").notNull(),
+    errorCode: text("error_code"),
+    frames: jsonb().$type<string[]>().notNull().default([]),
+    appVersion: text("app_version").notNull(),
+  },
+  (t) => [index().on(t.at), index().on(t.ref)],
+);
+
 /** One notice to one person: their in-app inbox (issue 124). */
 export const notice = pgTable(
   "notice",
