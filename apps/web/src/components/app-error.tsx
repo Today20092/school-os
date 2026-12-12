@@ -13,6 +13,8 @@ import {
   EmptyTitle,
 } from "@school-os/ui/components/empty";
 import { isSignedOut } from "../lib/api-client.ts";
+import { crashRef, openFeedback } from "../lib/error-report.ts";
+import { CopyErrorDetails } from "./copy-error-details.tsx";
 
 /**
  * A code file that didn't load: a deploy replaced the files this tab was built against, or the
@@ -45,6 +47,7 @@ export function AppError({ error, onRetry }: { error: unknown; onRetry: () => vo
           <Button variant="outline" onClick={chunk ? reload : onRetry}>
             {t(chunk ? "newVersion.reload" : "appError.retry")}
           </Button>
+          {!chunk && <CopyErrorDetails errorRef={crashRef(error)} />}
         </AlertDescription>
       </Alert>
     </main>
@@ -82,7 +85,7 @@ export function ScreenError({ error, reset }: { error: unknown; reset: () => voi
           {t(chunk ? "newVersion.description" : "screenError.description")}
         </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent className="flex-row justify-center">
+      <EmptyContent className="flex-row flex-wrap justify-center">
         {chunk ? (
           <Button onClick={reload}>{t("newVersion.reload")}</Button>
         ) : (
@@ -96,6 +99,7 @@ export function ScreenError({ error, reset }: { error: unknown; reset: () => voi
             >
               {t("screenError.retry")}
             </Button>
+            <ReportButton errorRef={crashRef(error)} />
             <Link to="/" className={buttonVariants({ variant: "outline" })}>
               {t("screenError.home")}
             </Link>
@@ -103,6 +107,16 @@ export function ScreenError({ error, reset }: { error: unknown; reset: () => voi
         )}
       </EmptyContent>
     </Empty>
+  );
+}
+
+/** Opens the feedback sheet on "Something broke", with the error's code when there is one. */
+function ReportButton({ errorRef }: { errorRef?: string | undefined }) {
+  const { t } = useTranslation();
+  return (
+    <Button variant="outline" onClick={() => openFeedback({ category: "broken", errorRef })}>
+      {t("feedback.error.report")}
+    </Button>
   );
 }
 
@@ -119,6 +133,7 @@ export function NotFound() {
       </EmptyHeader>
       <EmptyContent>
         <Link to="/">{t("notFound.home")}</Link>
+        <ReportButton />
       </EmptyContent>
     </Empty>
   );

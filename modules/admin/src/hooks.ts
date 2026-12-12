@@ -215,3 +215,18 @@ export function useOneRosterExport() {
   const api = useApi();
   return useMutation(api.exports.oneRoster.mutationOptions());
 }
+
+export function useFeedback(enabled: boolean) {
+  const api = useApi();
+  return useQuery({ ...api.feedback.list.queryOptions(), enabled });
+}
+
+export function useSetFeedbackStatus() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.feedback.setStatus.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.feedback.key() }),
+    }),
+  );
+}

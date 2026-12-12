@@ -201,6 +201,7 @@ const screens: Record<string, Screen> = {
   permissions: { route: "/permissions", viewer: principal, path: "/permissions" },
   cover: { route: "/cover", viewer: principal, path: "/cover" },
   webhooks: { route: "/webhooks", viewer: principal, path: "/webhooks" },
+  feedback: { route: "/feedback", viewer: principal, path: "/feedback" },
   alerts: { route: "/alerts", viewer: principal, path: "/alerts" },
 };
 

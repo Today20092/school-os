@@ -45,6 +45,7 @@ export default defineConfig({
             "projects",
             "staff-permissions",
             "webhooks",
+            "read-feedback",
           ],
         },
       ],

@@ -21,7 +21,7 @@ import {
   readJournal,
   SCHOOL_MIGRATIONS,
 } from "../db/migrate.ts";
-import { feedbackList } from "../feedback.ts";
+import { anonymizedFeedback, feedbackList } from "../feedback.ts";
 import { incidentList } from "../incidents.ts";
 import { jobCounts } from "../jobs.ts";
 import { setupSchool, SetupProblems } from "../setup.ts";
@@ -264,13 +264,26 @@ export async function setup(opts: { school: string; file: string }) {
 }
 
 /** The feedback-button notes for host triage (issue 132). Reading them is host access, so it is logged. */
-export async function listFeedback(opts: { school: string }) {
+export async function listFeedback(opts: { school: string; anonymized: boolean }) {
   const { db, schoolId } = await connect(opts.school);
-  const notes = await feedbackList(db);
+  const notes = opts.anonymized ? await anonymizedFeedback(db) : await feedbackList(db);
   await logHostAccess(db, schoolId, "feedback");
   return {
     message: notes.length
-      ? notes.map((n) => `${n.at}  ${n.personName}  ${n.page}\n  ${n.note}`).join("\n")
+      ? notes
+          .map((n) =>
+            [
+              n.at,
+              ...("personName" in n ? [n.personName] : []),
+              n.page,
+              n.category,
+              n.status,
+              ...(n.errorRef ? [n.errorRef] : []),
+            ]
+              .join("  ")
+              .concat(`\n  ${n.note}`),
+          )
+          .join("\n")
       : `No feedback for ${schoolId} yet.`,
     notes,
   };

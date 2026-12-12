@@ -1,6 +1,7 @@
 import {
   FileDownIcon,
   FileUpIcon,
+  MessagesSquareIcon,
   ShieldCheckIcon,
   UserRoundCheckIcon,
   WebhookIcon,
@@ -18,6 +19,7 @@ export const manifest = {
     { path: "/permissions", title: "Staff permissions" },
     { path: "/cover", title: "Cover", helpSlug: "arrange-cover" },
     { path: "/webhooks", title: "Webhooks" },
+    { path: "/feedback", title: "Feedback received" },
     { path: "/alerts", title: "Emergency alert", helpSlug: "send-emergency-alert" },
   ],
   nav: [
@@ -55,6 +57,13 @@ export const manifest = {
       icon: WebhookIcon,
       helpSlug: "webhooks",
       visible: (p) => holds(p, "manageWebhooks"),
+    },
+    {
+      to: "/feedback",
+      labelKey: "nav.feedback",
+      icon: MessagesSquareIcon,
+      helpSlug: "read-feedback",
+      visible: (p) => holds(p, "readFeedback"),
     },
   ],
   permissions: ["people.write", "people.read", "admin.permissions", "alerts.send"],

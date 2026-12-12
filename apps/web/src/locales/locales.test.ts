@@ -27,7 +27,8 @@ describe("translations", () => {
 
   it("gives Arabic plurals all six forms", () => {
     const flat = keys(ar).length;
-    const plurals = JSON.stringify(ar).match(/_other"/g)?.length ?? 0;
+    // "expected_other" is a feedback category, not a plural.
+    const plurals = JSON.stringify(ar).match(/(?<!"expected)_other"/g)?.length ?? 0;
     for (const form of ["zero", "one", "two", "few", "many"]) {
       expect(JSON.stringify(ar).match(new RegExp(`_${form}"`, "g"))?.length ?? 0).toBe(plurals);
     }

@@ -16,6 +16,7 @@ import { importStrings } from "./ar/import.ts";
 import { exports } from "./ar/exports.ts";
 import { cover } from "./ar/cover.ts";
 import { permissions } from "./ar/permissions.ts";
+import { feedbackList } from "./ar/feedbackList.ts";
 import { webhooks } from "./ar/webhooks.ts";
 import { alerts } from "./ar/alerts.ts";
 import { conferences } from "./ar/conferences.ts";
@@ -42,6 +43,7 @@ export const ar = {
   cover,
   permissions,
   webhooks,
+  feedbackList,
   alerts,
   conferences,
   editor,

@@ -354,6 +354,7 @@ test.describe("role isolation", () => {
       ["/permissions", "Only the principal can change staff permissions."],
       ["/exports", "Only the principal can export data, because it leaves the school."],
       ["/webhooks", "Only the principal can manage webhooks."],
+      ["/feedback", "Only the principal can read feedback."],
     ] as const) {
       await go(page, path);
       await expect(page.getByText(refusal)).toBeVisible();

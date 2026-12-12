@@ -1,13 +1,14 @@
 import "@school-os/ui/globals.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { ApiProvider } from "@school-os/contract/react";
 import { Toaster, toast } from "@school-os/ui/components/toast";
-import { RootErrorBoundary } from "./components/app-error.tsx";
+import { isChunkLoadError, RootErrorBoundary } from "./components/app-error.tsx";
 import { forgetViewerId, storedViewerId, storeViewerId, viewerFromUrl } from "./core/hooks.ts";
+import { offerReport, reportCrash } from "./lib/error-report.ts";
 import { retryQuery } from "@school-os/contract";
 import { createServerClient, isSignedOut } from "./lib/api-client.ts";
 import { pendingChanges, sessionEnded, startOfflineQueue } from "./lib/device.ts";
@@ -24,6 +25,9 @@ if (viewAs) storeViewerId(viewAs);
 // The Vite dev server opens as the fake school's demo teacher (DEMO.teacher) until View as picks another.
 const viewer = () => storedViewerId() ?? (import.meta.env.DEV ? "staff-math" : undefined);
 const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onError: (error, _input, _context, mutation) => offerReport(error, mutation.meta),
+  }),
   defaultOptions: {
     // Only a network or server failure is worth retrying; signed out, forbidden or not found is final.
     queries: { staleTime: 30_000, retry: retryQuery },
@@ -80,7 +84,10 @@ if (!root) throw new Error("index.html is missing #root");
 createRoot(root, {
   // React logs every error a boundary catches. Signed out is how the sign-in screen opens, not a fault.
   onCaughtError: (error) => {
-    if (!isSignedOut(error)) reportError(error);
+    if (isSignedOut(error)) return;
+    reportError(error);
+    // A deploy replaced this tab's files; a reload fixes it, so it isn't a fault to look into.
+    if (!isChunkLoadError(error)) reportCrash(client, error);
   },
 }).render(
   <StrictMode>
