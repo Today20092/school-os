@@ -193,3 +193,28 @@ describe("hard deletes", () => {
     ).toEqual([]);
   });
 });
+
+/** Every path in the web app's router, with the class pages under their parent. */
+const routesIn = (source: string) => [
+  ...[...source.matchAll(/getParentRoute: \(\) => (\w+),\s*path: "([^"]+)"/g)].map(
+    ([, parent, path = ""]) => (parent === "classRoute" ? `/classes/$sectionId${path}` : path),
+  ),
+  ...[...source.matchAll(/\bclassTab\("([^"]+)"/g)].map(([, path]) =>
+    path === "/" ? "/classes/$sectionId" : `/classes/$sectionId${path}`,
+  ),
+];
+/** The route in the first column of each row of the feature map. */
+const mappedRoutes = (markdown: string) =>
+  [...markdown.matchAll(/^\| `(\/[^`]*)`/gm)].map(([, route]) => route);
+
+describe("screen feature map", () => {
+  it("lists every route in the router, and no others", () => {
+    const routes = routesIn(readFileSync(resolve(root, "apps/web/src/router.tsx"), "utf8"));
+    const map = mappedRoutes(readFileSync(resolve(root, "docs/agents/feature-map.md"), "utf8"));
+    expect(routes).toContain("/classes/$sectionId/assignments/$assignmentId/rubric");
+    expect(
+      new Set(map),
+      "docs/agents/feature-map.md must have one row for each route in apps/web/src/router.tsx",
+    ).toEqual(new Set(routes));
+  });
+});
