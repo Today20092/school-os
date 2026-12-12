@@ -27,5 +27,5 @@ Run it with `pnpm --filter @school-os/help dev` (port 4321, on all interfaces). 
 | [How do I send an emergency alert?](src/content/docs/send-emergency-alert.md) | Principal |
 | [How do I send class lists to our learning tools?](src/content/docs/export-rosters.md) | Principal |
 | [How do I track a school project?](src/content/docs/projects.md) | Staff |
-| [How do I change what an office staff member can do?](src/content/docs/staff-permissions.md) | Principal |
+| [How do I change what a staff member can do?](src/content/docs/staff-permissions.md) | Principal |
 | [How do I send school events to another system?](src/content/docs/webhooks.md) | Principal |

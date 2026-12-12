@@ -74,6 +74,10 @@ export const coreProcedures = {
       z.object({
         roles: z.array(StaffRole),
         grants: z.array(RoleGrant),
+        /** Every class, to limit a role to some of them. */
+        sections: z.array(
+          Section.pick({ id: true, courseName: true, gradeLevel: true, room: true }),
+        ),
         /** Everyone with the admin role: the people who hold staff roles. */
         admins: z.array(Person),
         /** Teachers, and staff an import added with no role yet: who can be given or lose the teacher role (issue 284). */

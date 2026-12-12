@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { errorKind, hasRole, holds, PERMISSION_LOG_ACTIONS, starterKey } from "@school-os/contract";
+import { errorKind, hasRole, holds, PERMISSION_LOG_ACTIONS } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
-import type { AdminPermission, AuditEntry, Person, StaffRole } from "@school-os/contract";
+import type { AdminPermission, AuditEntry, Person } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
 import {
   Dialog,
@@ -16,7 +16,10 @@ import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
 import { QueryError } from "@school-os/ui/components/query-error";
 
 import { useFormat } from "../format.ts";
-import { useGiveRole, useMe, usePermissions, useSetTeacher, useTakeRole } from "../hooks.ts";
+import { useMe, usePermissions, useSetTeacher } from "../hooks.ts";
+import { useRoleText } from "../role-text.ts";
+import { RolesSection } from "./role-editor.tsx";
+import { GiveRoleButton, StaffCard, type School } from "./staff-access.tsx";
 
 type PermissionEntry = Exclude<
   Extract<AuditEntry, { action: (typeof PERMISSION_LOG_ACTIONS)[number] }>,
@@ -44,10 +47,7 @@ export function PermissionsPage() {
   const admins = data.data?.admins ?? [];
   // Staff waiting for a role first: they are why the principal opens this section.
   const staff = (data.data?.staff ?? []).toSorted((a, b) => a.roles.length - b.roles.length);
-  const roles = data.data?.roles ?? [];
-  const grants = data.data?.grants ?? [];
-  const fullRole = roles.find((r) => r.full)?.id;
-  const fullHolders = grants.filter((g) => g.roleId === fullRole);
+  const school = data.data ?? { roles: [], grants: [], sections: [] };
   const names = new Map([...admins, ...staff].map((p) => [p.id, personName(p)]));
 
   return (
@@ -59,22 +59,18 @@ export function PermissionsPage() {
         <ul className="flex flex-col gap-3">
           {[...admins, ...staff.filter((p) => p.roles.length === 0)].map((person) => (
             <li key={person.id}>
-              <StaffRow
-                person={person}
-                roles={roles}
-                held={grants.filter((g) => g.personId === person.id).map((g) => g.roleId)}
-                onlyFull={fullHolders.length === 1 && fullHolders[0]?.personId === person.id}
-              />
+              <StaffCard person={person} school={school} />
             </li>
           ))}
         </ul>
       </PageSection>
+      {data.data && <RolesSection roles={school.roles} grants={school.grants} />}
       {staff.length > 0 && (
         <PageSection title={t("permissions.teachers")} description={t("permissions.teachersHelp")}>
           <ul className="flex flex-col divide-y rounded-xl border bg-card">
             {staff.map((person) => (
               <li key={person.id}>
-                <TeacherRow person={person} />
+                <TeacherRow person={person} school={school} />
               </li>
             ))}
           </ul>
@@ -87,7 +83,7 @@ export function PermissionsPage() {
           ) : (
             <ol className="flex flex-col divide-y rounded-xl border bg-card text-sm">
               {data.data.log.filter(isPermissionEntry).map((entry) => (
-                <LogRow key={entry.id} entry={entry} names={names} />
+                <LogRow key={entry.id} entry={entry} names={names} school={school} />
               ))}
             </ol>
           )}
@@ -97,87 +93,11 @@ export function PermissionsPage() {
   );
 }
 
-function StaffRow({
-  person,
-  roles,
-  held,
-  onlyFull,
-}: {
-  person: Person;
-  roles: StaffRole[];
-  held: string[];
-  onlyFull: boolean;
-}) {
-  const { t } = useTranslation();
-  const { personName } = useFormat();
-  const give = useGiveRole();
-  const take = useTakeRole();
-  const name = personName(person);
-  const busy = give.isPending || take.isPending;
-  const toggle = (roleId: string, on: boolean) => {
-    give.reset();
-    take.reset();
-    if (on) give.mutate({ roleId, personId: person.id, scope: { kind: "school" } });
-    else take.mutate({ roleId, personId: person.id });
-  };
-  return (
-    <fieldset className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-      <legend className="sr-only">{t("permissions.sets", { name })}</legend>
-      <div>
-        <p className="font-medium">
-          <bdi>{name}</bdi>
-        </p>
-        {person.title && <p className="text-sm text-muted-foreground">{person.title}</p>}
-      </div>
-      {roles.map((role) => {
-        const locked = role.full && onlyFull;
-        const starter = starterKey(role);
-        return (
-          <label key={role.id} className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 accent-primary"
-              checked={held.includes(role.id)}
-              disabled={locked || busy}
-              aria-describedby={locked ? `${person.id}-locked` : undefined}
-              onChange={(e) => toggle(role.id, e.target.checked)}
-            />
-            <span>
-              <span className="font-medium">
-                <bdi>{starter ? t(`roles.${starter}`) : role.name}</bdi>
-              </span>
-              {starter && (
-                <span className="block text-sm text-muted-foreground">
-                  {t(`permissions.${starter}Help`)}
-                </span>
-              )}
-              {locked && (
-                <span id={`${person.id}-locked`} className="block text-sm text-muted-foreground">
-                  {t("permissions.lastPrincipal")}
-                </span>
-              )}
-            </span>
-          </label>
-        );
-      })}
-      {held.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("permissions.none", { name })}</p>
-      )}
-      <div aria-live="polite" className="text-sm empty:hidden">
-        {(give.isSuccess || take.isSuccess) && <p>{t("permissions.saved", { name })}</p>}
-        {(give.isError || take.isError) && (
-          <p className="text-destructive">{t("permissions.saveFailed")}</p>
-        )}
-      </div>
-    </fieldset>
-  );
-}
-
 /**
  * A teacher, or staff with no role yet: the principal gives or takes the teacher role. Taking it
  * hides every class at once, so it asks first.
  */
-function TeacherRow({ person }: { person: Person }) {
+function TeacherRow({ person, school }: { person: Person; school: School }) {
   const { t } = useTranslation();
   const { personName } = useFormat();
   const save = useSetTeacher();
@@ -219,14 +139,19 @@ function TeacherRow({ person }: { person: Person }) {
           )}
         </div>
       </div>
-      <Button
-        variant="outline"
-        className="h-auto max-w-full py-1.5 whitespace-normal"
-        disabled={save.isPending}
-        onClick={() => (teacher ? setConfirming(true) : change(true))}
-      >
-        {t(teacher ? "permissions.removeTeacher" : "permissions.giveTeacher", { name })}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {/* Admin staff and people with no role have a card above with the same button. */}
+        {teacher && !hasRole(person, "admin") && <GiveRoleButton person={person} school={school} />}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-auto max-w-full py-1.5 whitespace-normal"
+          disabled={save.isPending}
+          onClick={() => (teacher ? setConfirming(true) : change(true))}
+        >
+          {t(teacher ? "permissions.removeTeacher" : "permissions.giveTeacher", { name })}
+        </Button>
+      </div>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
           <DialogHeader>
@@ -248,9 +173,18 @@ function TeacherRow({ person }: { person: Person }) {
   );
 }
 
-function LogRow({ entry, names }: { entry: PermissionEntry; names: Map<string, string> }) {
+function LogRow({
+  entry,
+  names,
+  school,
+}: {
+  entry: PermissionEntry;
+  names: Map<string, string>;
+  school: School;
+}) {
   const { t } = useTranslation();
   const { shortDate, time } = useFormat();
+  const { abilities, scope } = useRoleText();
   const list = (sets: AdminPermission[]) =>
     sets.length ? sets.map((s) => t(`roles.${s}`)).join(", ") : t("permissions.noSets");
   const actor = names.get(entry.actorId) ?? entry.actorId;
@@ -270,11 +204,22 @@ function LogRow({ entry, names }: { entry: PermissionEntry; names: Map<string, s
       case "role.removed":
         return t("permissions.logTookTeacher", { actor, subject });
       case "staffRole.given":
-        return t("permissions.logGaveRole", { actor, subject, role: entry.roleName });
+        return t("permissions.logGaveRole", {
+          actor,
+          subject,
+          role: entry.roleName,
+          scope: scope(entry.after, school.sections),
+        });
       case "staffRole.taken":
         return t("permissions.logTookRole", { actor, subject, role: entry.roleName });
       case "staffRole.saved":
-        return t("permissions.logSavedRole", { actor, role: entry.after.name });
+        return entry.beyondPrivacy.length > 0
+          ? t("permissions.logSavedBeyond", {
+              actor,
+              role: entry.after.name,
+              abilities: abilities(entry.beyondPrivacy),
+            })
+          : t("permissions.logSavedRole", { actor, role: entry.after.name });
       case "staffRole.deleted":
         return t("permissions.logDeletedRole", { actor, role: entry.roleName });
       default:

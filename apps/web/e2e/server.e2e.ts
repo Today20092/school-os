@@ -209,3 +209,58 @@ test("signing out clears the session and refuses later API calls", async ({ page
   expect(me.status()).toBe(401);
   expect((await page.request.get(`/files/anything`)).status()).toBe(401);
 });
+
+test("the principal makes a role, gives it for one class, and that person sees only that class (issue 381)", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, "staff-principal");
+  await page.goto("/permissions");
+
+  await page.getByRole("button", { name: "New role" }).click();
+  const editor = page.getByRole("dialog", { name: "New role" });
+  await editor.getByLabel("Role name").fill("Class helper");
+  // Changing grades needs the work and the class list, so those tick themselves.
+  await editor.getByLabel("Set work and change grades").check();
+  await expect(editor.getByLabel("See assignments and grades")).toBeChecked();
+  await expect(editor.getByLabel("See class lists and student records")).toBeChecked();
+  await expect(editor.getByText("This goes past the usual privacy limits")).toBeVisible();
+  await editor.getByLabel("See assignments and grades").uncheck();
+  await expect(editor.getByLabel("Set work and change grades")).not.toBeChecked();
+  await expect(editor.getByText("This goes past the usual privacy limits")).toHaveCount(0);
+  await editor.getByLabel("Take attendance").check();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Give a role to Yusuf Nasser" }).click();
+  const giving = page.getByRole("dialog", { name: "Give a role to Yusuf Nasser" });
+  await giving.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: "Class helper" }).click();
+  await giving.getByLabel("Some classes").check();
+  await giving.getByRole("button", { name: "Give a role" }).click();
+  await expect(giving.getByText("Choose at least one class.")).toBeVisible();
+  await giving.getByLabel("Math 7").check();
+  await giving.getByRole("button", { name: "Give a role" }).click();
+  await expect(giving).toHaveCount(0);
+
+  await page.reload();
+  const card = page.getByRole("region", { name: "Yusuf Nasser" });
+  await expect(card.getByText("Math 7", { exact: true })).toBeVisible();
+  await card.getByText("What Yusuf Nasser can do").click();
+  await expect(card.getByText("Class helper: Math 7").first()).toBeVisible();
+
+  const helper = await personPage(browser, "staff-new");
+  await helper.page.goto("/classes");
+  await expect(helper.page.getByRole("main").getByText("Math 7")).toBeVisible();
+  await expect(helper.page.getByRole("main").getByText("Science 7")).toHaveCount(0);
+  expect(helper.problems).toEqual([]);
+  await helper.page.close();
+
+  // Leaves the school as it was, so this can run again.
+  await card.getByRole("button", { name: "Change Class helper for Yusuf Nasser" }).click();
+  await page.getByRole("button", { name: "Take this role away" }).click();
+  await expect(card.getByText("No role yet: sees nothing")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Class helper" }).click();
+  await page.getByRole("button", { name: "Delete role" }).click();
+  await expect(page.getByRole("button", { name: "Edit Class helper" })).toHaveCount(0);
+});

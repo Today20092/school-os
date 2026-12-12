@@ -6,7 +6,10 @@ import {
   holds,
   holdsForGrade,
   sectionsHeld,
+  roleAllows,
   starterAccess,
+  withNeeded,
+  withoutAbility,
 } from "./abilities.ts";
 import { type Access, SectionId } from "./schemas.ts";
 
@@ -67,5 +70,21 @@ describe("holds", () => {
     expect(holdsForGrade(person, "sendAnnouncements", 7)).toBe(false);
     // An always school-wide ability gives nothing through a limited role.
     expect(holds(person, "exportRecords")).toBe(false);
+  });
+});
+
+describe("role editing helpers (issue 381)", () => {
+  it("adds what an ability needs, and drops what can't work without one", () => {
+    expect(withNeeded(["changeGrades"])).toEqual(["viewStudents", "viewWork", "changeGrades"]);
+    expect(withoutAbility(withNeeded(["changeGrades", "readNotices"]), "viewStudents")).toEqual([
+      "readNotices",
+    ]);
+  });
+
+  it("gives nothing school-wide through a limited role", () => {
+    const role = { full: false, abilities: ["viewStudents", "managePeople"] as const };
+    expect(roleAllows(role, { kind: "school" })).toEqual(["viewStudents", "managePeople"]);
+    expect(roleAllows(role, { kind: "classes" })).toEqual(["viewStudents"]);
+    expect(roleAllows({ full: true, abilities: [] }, { kind: "school" })).toEqual(Ability.options);
   });
 });

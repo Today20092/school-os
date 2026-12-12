@@ -27,6 +27,27 @@ export function useGiveRole() {
   );
 }
 
+/** Creates a role, or changes one for everyone who holds it. */
+export function useSaveRole() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.core.saveRole.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.core.key() }),
+    }),
+  );
+}
+
+export function useDeleteRole() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.core.deleteRole.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.core.key() }),
+    }),
+  );
+}
+
 export function useTakeRole() {
   const api = useApi();
   const queryClient = useQueryClient();
