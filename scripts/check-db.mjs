@@ -4,15 +4,23 @@
 //    merged in the wrong order would silently never reach existing school databases.
 // 2. `drizzle-kit generate` finds nothing to write: every schema change has its migration.
 //    It runs on a temporary copy, so the repo is never touched.
+// 3. No migration added after the baseline drops data or locks a table without a stated reason
+//    (rules in check-migrations.ts).
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { migrationProblems } from "./check-migrations.ts";
 
 const server = new URL("../apps/server/", import.meta.url);
 const DBS = [
-  { name: "control", schema: "./src/db/control-schema.ts" },
-  { name: "school", schema: "./src/db/school-schema.ts" },
+  // `baseline`: the last migration written before the SQL rules; only later ones are checked.
+  { name: "control", schema: "./src/db/control-schema.ts", baseline: "0002_admin_run" },
+  {
+    name: "school",
+    schema: "./src/db/school-schema.ts",
+    baseline: "0034_projects_alerts_webhooks",
+  },
 ];
 const problems = [];
 
@@ -43,10 +51,15 @@ const planted = journalProblems("planted", {
 });
 if (planted.length !== 1) throw new Error("check-db: journal check missed a planted bad journal.");
 
-for (const { name, schema } of DBS) {
+for (const { name, schema, baseline } of DBS) {
   const dir = new URL(`drizzle/${name}/`, server);
   const journal = JSON.parse(readFileSync(new URL("meta/_journal.json", dir), "utf8"));
   problems.push(...journalProblems(name, journal));
+  const baselineIdx = journal.entries.findIndex((entry) => entry.tag === baseline);
+  for (const { tag } of journal.entries.slice(baselineIdx + 1)) {
+    const sql = readFileSync(new URL(`${tag}.sql`, dir), "utf8");
+    problems.push(...migrationProblems(`apps/server/drizzle/${name}/${tag}.sql`, sql));
+  }
 
   // Inside apps/server and passed as a relative path: drizzle-kit joins --out onto its working
   // folder, so an absolute temp path on Windows points nowhere.
@@ -80,4 +93,4 @@ if (problems.length) {
   console.error(`check:db failed:\n- ${problems.join("\n- ")}`);
   process.exit(1);
 }
-console.log("check:db: journals in order, no pending migrations.");
+console.log("check:db: journals in order, no pending migrations, no risky SQL.");
