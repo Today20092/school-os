@@ -29,13 +29,6 @@ We want school-os to be the easiest school software to use, for teachers, parent
 
 Nobody should have to work out how to enter a grade, leave a comment or get the report they need. You open school-os, do what you came to do, and go back to teaching and talking with students.
 
-- **Anyone can use it.** Young students, grandparents and people who aren't comfortable with technology can find their way. Advanced users still get the features they need.
-- **Fast and light.** Pages open fast on Chromebooks, phones and modern computers.
-- **Easy to run.** A school can host it, upgrade it and move it to another server.
-- **Quick to improve.** We collect feedback fast and ship updates often.
-
-We check hard decisions against [What we care about](docs/principles.md).
-
 ## What it looks like so far
 
 These are screens from the alpha. The school, the people and the grades are all made up. Select a picture to see it full size.
@@ -91,6 +84,16 @@ The paid platforms that do the whole job charge every year, per student or per s
 - **Built for Islamic schools too.** The app runs in English and Arabic. Hifdh progress, the Islamic calendar and more Arabic writing tools are planned modules.
 - **Free and open source.** AGPL-3.0, and a school can run it on its own server.
 - **Works with what schools use.** It connects through open standards (OIDC sign-in, OneRoster, LTI 1.3, iCal) and to Google Workspace. See the [integrations](https://github.com/Today20092/school-os/issues/57) we plan.
+
+## What we care about
+
+- **The technology stays out of the way.** Learning, grading, quizzes and talking with parents should be easy, so people can focus on the real work, not on figuring out the app.
+- **Anyone can use it.** Young students, parents and people who aren't comfortable with technology can find their way. Advanced users still get the features they need.
+- **Fast and light.** Everything feels snappy on Chromebooks, phones and modern computers.
+- **Easy to run.** Simple to host, upgrade and move to another server.
+- **Quick to improve.** We collect feedback fast and ship updates often.
+
+Read the full list in [What we care about](docs/principles.md).
 
 ## What we considered instead
 
