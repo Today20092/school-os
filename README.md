@@ -124,6 +124,7 @@ Planning is done and the alpha is built. Its last step is a [self-test](docs/roa
 - **Feature ideas.** Start a thread in [Ideas](https://github.com/Today20092/school-os/discussions/categories/ideas).
 - **Decisions.** Each open decision is an issue on the [decision map](https://github.com/Today20092/school-os/issues/1). Once made, it becomes a record in `docs/adr/`.
 - **Code and docs.** Read [CONTRIBUTING.md](CONTRIBUTING.md). Every commit needs a sign-off line.
+- **Sponsor the work.** Give once or monthly through [GitHub Sponsors](https://github.com/sponsors/Today20092). school-os stays free either way.
 
 Please don't post real student, parent or staff information anywhere in this repo.
 
