@@ -13,12 +13,13 @@ The software is not the point. What happens in the real world is the point. Nobo
 - If you are taking a quiz, taking it is easy.
 - If you are grading, grading is easy.
 - If you need to talk with parents, you can talk with parents.
+- If you run the school, you get the report you need without hunting for it.
 
 Every screen, every technology choice and every web interface we pick exists to help with that goal.
 
 ## Easy for anyone, deep enough for experts
 
-The interface must be extremely intuitive. Anybody should be able to use it, whatever their age: young students, parents, grandparents, and people who are not comfortable with technology.
+The interface must be extremely intuitive. Anybody should be able to use it, whatever their age: young students, parents, grandparents, teachers, administrators, and people who are not comfortable with technology.
 
 It must also have enough features for advanced users. Simple users should never be slowed down by the features advanced users need.
 
