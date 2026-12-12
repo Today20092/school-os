@@ -17,6 +17,7 @@ export const calendar = {
   events_few: "{{count}} مناسبات",
   events_many: "{{count}} مناسبة",
   events_other: "{{count}} مناسبة",
+  otherTeachersSummary: "فعاليات المعلمين الآخرين · {{count}}",
   more_zero: "+{{count}} أخرى",
   more_one: "+{{count}} أخرى",
   more_two: "+{{count}} أخريان",

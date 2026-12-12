@@ -102,15 +102,19 @@ export function DayDialog({
   events,
   calOf,
   fmt,
+  groupOtherTeachers,
   onClose,
   onSelect,
+  onOpenOtherTeachers,
 }: {
   day: Date | null;
   events: CalendarEvent[];
   calOf: (e: CalendarEvent) => Cal;
   fmt: Formats;
+  groupOtherTeachers: boolean;
   onClose: () => void;
   onSelect: (e: CalendarEvent) => void;
+  onOpenOtherTeachers: (events: CalendarEvent[]) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -122,8 +126,45 @@ export function DayDialog({
         {events.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("calendar.nothingOnDay")}</p>
         ) : (
-          <EventList events={events} calOf={calOf} fmt={fmt} onSelect={onSelect} />
+          <EventList
+            events={events}
+            calOf={calOf}
+            fmt={fmt}
+            onSelect={onSelect}
+            groupOtherTeachers={groupOtherTeachers}
+            onOpenOtherTeachers={onOpenOtherTeachers}
+          />
         )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The events represented by one compact other-teachers entry. */
+export function OtherTeachersDialog({
+  events,
+  calOf,
+  fmt,
+  onClose,
+  onSelect,
+}: {
+  events: CalendarEvent[] | null;
+  calOf: (e: CalendarEvent) => Cal;
+  fmt: Formats;
+  onClose: () => void;
+  onSelect: (e: CalendarEvent) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={events !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("calendar.calendars.otherTeachers")}</DialogTitle>
+          <DialogDescription>
+            {t("calendar.otherTeachersSummary", { count: events?.length ?? 0 })}
+          </DialogDescription>
+        </DialogHeader>
+        {events && <EventList events={events} calOf={calOf} fmt={fmt} onSelect={onSelect} />}
       </DialogContent>
     </Dialog>
   );

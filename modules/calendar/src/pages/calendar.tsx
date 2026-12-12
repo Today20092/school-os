@@ -24,7 +24,12 @@ import {
 } from "../calendar-model.ts";
 import { AddToCalendar } from "../components/add-to-calendar.tsx";
 import { AgendaView, MonthView, WeekView } from "../components/calendar-views.tsx";
-import { AddEventDialog, DayDialog, EventDialog } from "../components/event-dialogs.tsx";
+import {
+  AddEventDialog,
+  DayDialog,
+  EventDialog,
+  OtherTeachersDialog,
+} from "../components/event-dialogs.tsx";
 import { FeedSwitches } from "../components/feed-switches.tsx";
 import { addDays, isoDate, parseLocal, step, viewRange } from "../dates.ts";
 import type { View } from "../dates.ts";
@@ -59,6 +64,9 @@ export function CalendarPage({
   const [picked, setSelected] = useState<CalendarEvent | null>(null);
   const [linkedId, setLinkedId] = useState(eventId);
   const [openDay, setOpenDay] = useState<Date | null>(null);
+  const [openOtherTeacherEvents, setOpenOtherTeacherEvents] = useState<CalendarEvent[] | null>(
+    null,
+  );
   const [adding, setAdding] = useState(false);
 
   const { start, end } = viewRange(view, cursor);
@@ -139,7 +147,17 @@ export function CalendarPage({
     });
   };
 
-  const viewProps = { today, start, end, onDay, calOf, fmt, onSelect: setSelected };
+  const viewProps = {
+    today,
+    start,
+    end,
+    onDay,
+    calOf,
+    fmt,
+    onSelect: setSelected,
+    onOpenOtherTeachers: setOpenOtherTeacherEvents,
+    groupOtherTeachers: teacher,
+  };
 
   return (
     <Page>
@@ -272,9 +290,21 @@ export function CalendarPage({
         events={openDay ? onDay(openDay) : []}
         calOf={calOf}
         fmt={fmt}
+        groupOtherTeachers={teacher}
         onClose={() => setOpenDay(null)}
         onSelect={(e) => {
           setOpenDay(null);
+          setSelected(e);
+        }}
+        onOpenOtherTeachers={setOpenOtherTeacherEvents}
+      />
+      <OtherTeachersDialog
+        events={openOtherTeacherEvents}
+        calOf={calOf}
+        fmt={fmt}
+        onClose={() => setOpenOtherTeacherEvents(null)}
+        onSelect={(e) => {
+          setOpenOtherTeacherEvents(null);
           setSelected(e);
         }}
       />
