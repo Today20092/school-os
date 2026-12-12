@@ -39,7 +39,7 @@ export const permissions = {
   change: "Change",
   changeRole: "Change {{role}} for {{name}}",
   giveRole: "Give a role",
-  giveRoleTo: "Give {{name}} a role",
+  giveRoleTo: "Give a role to {{name}}",
   giveRoleHelp: "Roles add up: a second role never takes anything away.",
   takeRole: "Take this role away",
   role: "Role",

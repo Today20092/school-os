@@ -38,7 +38,7 @@ export const permissions = {
   change: "تغيير",
   changeRole: "تغيير دور {{role}} لدى {{name}}",
   giveRole: "امنح دورًا",
-  giveRoleTo: "امنح {{name}} دورًا",
+  giveRoleTo: "امنح دورًا إلى {{name}}",
   giveRoleHelp: "الأدوار تتراكم: الدور الثاني لا يُنقص شيئًا.",
   takeRole: "اسحب هذا الدور",
   role: "الدور",

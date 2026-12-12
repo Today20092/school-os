@@ -232,8 +232,8 @@ test("the principal makes a role, gives it for one class, and that person sees o
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Give Yusuf Nasser a role" }).click();
-  const giving = page.getByRole("dialog", { name: "Give Yusuf Nasser a role" });
+  await page.getByRole("button", { name: "Give a role to Yusuf Nasser" }).click();
+  const giving = page.getByRole("dialog", { name: "Give a role to Yusuf Nasser" });
   await giving.getByRole("combobox", { name: "Role" }).click();
   await page.getByRole("option", { name: "Class helper" }).click();
   await giving.getByLabel("Some classes").check();
