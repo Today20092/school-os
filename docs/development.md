@@ -108,5 +108,5 @@ To add data a screen needs: add a procedure to the module's contract file (`pack
 - The fake school and server ship in the app bundle. They go once every module is on the real server (#6).
 - The fake school lives in memory: a page reload resets it. Switching View as keeps it.
 - Help opens the page for the current screen in a side panel. The pages live in `apps/help` (the help site, #29) and ship with the app, so Help works offline; see `apps/help/README.md`.
-- The feedback button sends the note and its page to the server (#132). The Principal can read them through the API (`feedback.list`; no screen yet), the host with `pnpm school-os feedback` ([admin command line](admin-cli.md)), and `HOST_EMAIL` gets an email for each. On the fake school the note stays in the browser.
+- The feedback button sends the note and its page to the server (#132). The Principal reads them at `/feedback`, the host with `pnpm school-os feedback` ([admin command line](admin-cli.md)), and `HOST_EMAIL` gets an email for each. Every error state opens the same sheet through `openFeedback` in `apps/web/src/lib/error-report.ts`, with the error's code.
 - The Arabic text is machine-drafted. A fluent speaker at the pilot school should review it before families see it.

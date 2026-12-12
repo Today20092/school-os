@@ -3,13 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { rateLimit } from "./request-guards.ts";
-
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import { authed, can } from "./access.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import type { EmailSender } from "./notifications.ts";
+import { plainWord } from "./server-errors.ts";
 
 const os = authed;
+
+/** How long a note is kept (docs/privacy.md, Retention). */
+export const FEEDBACK_KEPT_FOR = "90 days";
 
 /** The newest notes a list returns. */
 export const FEEDBACK_LIMIT = 500;
@@ -31,6 +34,39 @@ export async function feedbackList(db: SchoolDb) {
     ...f,
     at: new Date(f.at).toISOString(),
     personName: `${givenName} ${familyName}`,
+  }));
+}
+
+/**
+ * The notes without who sent them, for handing a bug report to an agent. People name people in
+ * their notes, so every name, email address and ID of the school's people is cut from the text too.
+ */
+export async function anonymizedFeedback(db: SchoolDb) {
+  const notes = await feedbackList(db);
+  const people = await db.select().from(t.person);
+  const known = people
+    .flatMap((p) => [p.id, p.givenName, p.familyName, p.arabicName, p.arabicGivenName, p.email])
+    .flatMap((text) => (text ? [text, ...text.split(/\s+/)] : []))
+    .filter((text) => text.length > 1)
+    // The longest first, so "Haddad-Al-Rashidi" goes before "Haddad".
+    .toSorted((a, b) => b.length - a.length)
+    .map((text) => text.replaceAll(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
+  // Emails and phone numbers of people the school doesn't have on record go too.
+  const personal = new RegExp(
+    `[^\\s@]+@[^\\s@]+|\\+?\\d[\\d\\s().-]{6,}\\d|(?<![\\p{L}\\p{N}])(?:${[...new Set(known)].join("|")})(?![\\p{L}\\p{N}])`,
+    "giu",
+  );
+  const cut = (text: string) => text.replace(personal, "[removed]");
+  return notes.map((n) => ({
+    at: n.at,
+    page: cut(n.page),
+    category: n.category,
+    status: n.status,
+    errorRef: n.errorRef,
+    appVersion: n.appVersion,
+    language: n.language,
+    viewport: n.viewport,
+    note: cut(n.note),
   }));
 }
 
@@ -66,8 +102,16 @@ export const feedback = {
     // The route only: a query string can carry search terms or names.
     const page = input.page.split(/[?#]/)[0] ?? "";
     await context.db
-      .insert(t.feedback)
-      .values({ id, schoolId: context.schoolId, personId: person.id, page, note: input.note });
+      .delete(t.feedback)
+      .where(lt(t.feedback.at, sql`now() - ${FEEDBACK_KEPT_FOR}::interval`));
+    await context.db.insert(t.feedback).values({
+      ...input,
+      id,
+      schoolId: context.schoolId,
+      personId: person.id,
+      page,
+      appVersion: plainWord(input.appVersion),
+    });
     // Queued, so a slow mail server never holds up the note.
     await context.tellHost?.();
     return { id };
@@ -75,5 +119,15 @@ export const feedback = {
   list: os.feedback.list.handler(async ({ context }) => {
     can.readFeedback(context.viewer);
     return feedbackList(context.db);
+  }),
+  setStatus: os.feedback.setStatus.handler(async ({ context, input }) => {
+    can.readFeedback(context.viewer);
+    const [row] = await context.db
+      .update(t.feedback)
+      .set({ status: input.status })
+      .where(eq(t.feedback.id, input.id))
+      .returning({ id: t.feedback.id, status: t.feedback.status });
+    if (!row) throw new ORPCError("NOT_FOUND");
+    return row;
   }),
 };

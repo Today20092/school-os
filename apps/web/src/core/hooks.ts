@@ -18,7 +18,8 @@ export function useViewers() {
 /** Sends a note from the feedback button with the page it came from (issue 132). */
 export function useSendFeedback() {
   const api = useApi();
-  return useMutation(api.feedback.send.mutationOptions());
+  // The sheet stays open and says what to do, so a failure offers no second report.
+  return useMutation(api.feedback.send.mutationOptions({ meta: { reportsItself: true } }));
 }
 
 export function useSetLanguage() {

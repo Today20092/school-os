@@ -117,6 +117,8 @@ const HARD_DELETE_ALLOWED = new Set([
   "webhookEndpoint",
   // Technical error records with no school data, kept 90 days.
   "incident",
+  // Kept 90 days (docs/privacy.md); a note is about the app, not a school record.
+  "feedback",
   // Overrides and choices: no row means "use the default", so clearing one deletes it.
   "rubric",
   "rubricPicks",

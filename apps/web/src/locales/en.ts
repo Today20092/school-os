@@ -17,6 +17,7 @@ import { importStrings } from "./en/import.ts";
 import { exports } from "./en/exports.ts";
 import { cover } from "./en/cover.ts";
 import { permissions } from "./en/permissions.ts";
+import { feedbackList } from "./en/feedbackList.ts";
 import { webhooks } from "./en/webhooks.ts";
 import { alerts } from "./en/alerts.ts";
 import { conferences } from "./en/conferences.ts";
@@ -43,6 +44,7 @@ export const en = {
   cover,
   permissions,
   webhooks,
+  feedbackList,
   alerts,
   conferences,
   editor,

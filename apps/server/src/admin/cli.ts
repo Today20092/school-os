@@ -125,10 +125,11 @@ const COMMANDS: Record<
     run: (v) => setup({ school: need(v, "school"), file: need(v, "file") }),
   },
   feedback: {
-    usage: "--school",
-    summary: "List a school's feedback-button notes, newest first (logged).",
-    example: "school-os feedback --school oak --json",
-    run: (v) => listFeedback({ school: need(v, "school") }),
+    usage: "--school [--anonymized]",
+    summary:
+      "List a school's feedback-button notes, newest first; --anonymized cuts who sent them and every name (logged).",
+    example: "school-os feedback --school oak --anonymized --json",
+    run: (v) => listFeedback({ school: need(v, "school"), anonymized: v["anonymized"] === true }),
   },
   incidents: {
     usage: "--school [--ref] [--limit 50]",
@@ -274,6 +275,7 @@ export async function main(argv: string[], print: (line: string) => void = conso
         yes: { type: "boolean" },
         help: { type: "boolean" },
         wait: { type: "boolean" },
+        anonymized: { type: "boolean" },
         "idempotency-key": { type: "string" },
         school: { type: "string" },
         dir: { type: "string" },

@@ -29,3 +29,4 @@ Run it with `pnpm --filter @school-os/help dev` (port 4321, on all interfaces). 
 | [How do I track a school project?](src/content/docs/projects.md) | Staff |
 | [How do I change what a staff member can do?](src/content/docs/staff-permissions.md) | Principal |
 | [How do I send school events to another system?](src/content/docs/webhooks.md) | Principal |
+| [How do I read the feedback people send?](src/content/docs/read-feedback.md) | Principal |

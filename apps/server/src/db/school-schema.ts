@@ -347,6 +347,17 @@ export const feedback = pgTable(
     personId: personId(),
     page: text().notNull(),
     note: text().notNull(),
+    category: text({ enum: ["broken", "confusing", "expected_other", "idea"] })
+      .notNull()
+      .default("idea"),
+    status: text({ enum: ["open", "resolved"] })
+      .notNull()
+      .default("open"),
+    // The incident the person was shown, if any.
+    errorRef: text("error_ref"),
+    appVersion: text("app_version"),
+    language: language(),
+    viewport: text({ enum: ["phone", "tablet", "desktop"] }),
   },
   (t) => [index().on(t.at)],
 );

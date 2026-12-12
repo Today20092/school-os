@@ -3,6 +3,7 @@ import {
   CoverPage,
   EmergencyAlertsPage,
   ExportsPage,
+  FeedbackPage,
   ImportPage,
   PermissionsPage,
   WebhooksPage,
@@ -176,6 +177,12 @@ const webhooksRoute = createRoute({
   component: WebhooksPage,
 });
 
+const feedbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/feedback",
+  component: FeedbackPage,
+});
+
 const alertsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/alerts",
@@ -277,6 +284,7 @@ export const router = createRouter({
     permissionsRoute,
     coverRoute,
     webhooksRoute,
+    feedbackRoute,
     alertsRoute,
     classRoute.addChildren([
       classTab("/", GlancePage),

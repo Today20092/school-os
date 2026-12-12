@@ -247,6 +247,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "exports.full": (c) => c.exports.full(),
     "feedback.send": (c) => c.feedback.send({ page: "/", note: "x" }),
     "feedback.list": (c) => c.feedback.list(),
+    "feedback.setStatus": (c) => c.feedback.setStatus({ id: "x", status: "resolved" }),
     "incidents.reportClient": (c) =>
       c.incidents.reportClient({
         ref: "ERR-000000",
@@ -596,7 +597,59 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     expect(await code(as(DEMO.teacher).feedback.list())).toBe("FORBIDDEN");
     expect(await code(as(DEMO.office).feedback.list())).toBe("FORBIDDEN");
     const mine = (await as(DEMO.principal).feedback.list()).find((f) => f.note === note);
-    expect(mine).toMatchObject({ personId: DEMO.parent, page: "/messages" });
+    expect(mine).toMatchObject({ personId: DEMO.parent, page: "/messages", status: "open" });
+
+    const change = { id: mine!.id, status: "resolved" } as const;
+    expect(await code(as(DEMO.office).feedback.setStatus(change))).toBe("FORBIDDEN");
+    expect(await as(DEMO.principal).feedback.setStatus(change)).toEqual(change);
+    expect(await code(as(DEMO.principal).feedback.setStatus({ ...change, id: "x" }))).toBe(
+      "NOT_FOUND",
+    );
+    const after = (await as(DEMO.principal).feedback.list()).find((f) => f.id === mine!.id);
+    expect(after?.status).toBe("resolved");
+  });
+
+  it("needs a word for an idea, not for something broken", async () => {
+    const send = as(DEMO.teacher).feedback.send;
+    expect(await code(send({ page: "/", note: " " }))).toBe("BAD_REQUEST");
+    expect(await code(send({ page: "/", note: "", category: "broken" }))).toBe("ok");
+  });
+
+  it("drops notes after 90 days, and lists them for an agent without anyone's name or ID", async () => {
+    const t = index.schoolSchema;
+    const { db, schoolId } = await admin.connect((await as(DEMO.principal).core.me()).school.id);
+    const people = await db.select().from(t.person);
+    const named = people.find((p) => p.arabicName) ?? people[0]!;
+    const old = (id: string, days: number) => ({
+      id,
+      schoolId,
+      personId: named.id,
+      page: "/",
+      note: "x",
+      at: new Date(Date.now() - days * 86_400_000).toISOString(),
+    });
+    await db.insert(t.feedback).values([old("f-old", 91), old("f-recent", 89)]);
+    await as(DEMO.teacher).feedback.send({
+      page: `/classes/section-1/${named.id}`,
+      note: `${named.givenName}'s row (${named.arabicName}, ${named.id.toUpperCase()}) is gone. Ask dana@example.org or +1 (813) 555-0123. Code stays ${run}`,
+    });
+    const ids = (await db.select().from(t.feedback)).map((f) => f.id);
+    expect(ids).not.toContain("f-old");
+    expect(ids).toContain("f-recent");
+
+    const lines: string[] = [];
+    const argv = ["feedback", "--school", schoolId, "--anonymized", "--json"];
+    expect(await admin.main(argv, (l) => lines.push(l))).toBe(0);
+    const out = lines.join("\n");
+    expect(out).toContain(`Code stays ${run}`);
+    expect(out).not.toMatch(/dana@|555-0123|personName|personId/);
+    const { notes } = JSON.parse(out);
+    const texts = notes.flatMap((f: { note: string; page: string }) => [f.note, f.page]);
+    const words = new Set<string>(
+      texts.flatMap((text: string) => text.toLowerCase().split(/[^\p{L}\p{N}-]+/u)),
+    );
+    const secrets = people.flatMap((p) => [p.id, p.givenName, p.familyName, p.arabicName]);
+    expect(secrets.filter((secret) => secret && words.has(secret.toLowerCase()))).toEqual([]);
   });
 
   it("only a Principal exports OneRoster, with email and parents only when asked, and it's logged", async () => {
@@ -998,6 +1051,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "exports.full": () => as(DEMO.office).exports.full(),
     "feedback.send": "self-scoped",
     "feedback.list": () => as(DEMO.teacher).feedback.list(),
+    "feedback.setStatus": () =>
+      as(DEMO.teacher).feedback.setStatus({ id: "x", status: "resolved" }),
     "incidents.reportClient": "self-scoped",
     "units.list": (f) => as(DEMO.parent).units.list({ sectionId: f.notTaught.id }),
     "units.save": (f) =>
@@ -1194,6 +1249,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "exports.full": "records.exported",
     "feedback.send": "self",
     "feedback.list": "read",
+    "feedback.setStatus": "not-logged",
     "incidents.reportClient": "not-logged", // Holds nothing about a person.
     "units.list": "read",
     "units.save": "not-logged", // Like creating an assignment.
