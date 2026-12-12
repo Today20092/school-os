@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@school-os/ui/components/select";
 
+import { holds } from "@school-os/contract";
 import { useFormat } from "../format.ts";
 import { useAllSections, useGrantCover, useMe, useTeachers } from "../hooks.ts";
 
@@ -23,7 +24,7 @@ export function CoverPage() {
   const { t } = useTranslation();
   const { personName, shortDate } = useFormat();
   const me = useMe();
-  const allowed = me.person.permissions.some((p) => p === "principal" || p === "office");
+  const allowed = holds(me.person, "grantCover");
   const sections = useAllSections(allowed);
   const teachers = useTeachers(allowed);
   const grant = useGrantCover();

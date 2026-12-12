@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { errorKind, hasRole } from "@school-os/contract";
+import { errorKind, holds } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
 import { WebhookEventType, type WebhookDelivery, type WebhookEndpoint } from "@school-os/contract";
 import { ErrorText } from "@school-os/ui/components/error-text";
@@ -30,7 +30,7 @@ const EVENTS = WebhookEventType.options;
 export function WebhooksPage() {
   const { t } = useTranslation();
   const me = useMe();
-  const allowed = hasRole(me.person, "admin") && me.person.permissions.includes("principal");
+  const allowed = holds(me.person, "manageWebhooks");
   const data = useWebhooks(allowed);
 
   if (!allowed)

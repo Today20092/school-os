@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { errorKind, hasRole } from "@school-os/contract";
+import { errorKind, hasRole, holds } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
 import type { AdminPermission, AuditEntry, Person } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
@@ -31,7 +31,7 @@ export function PermissionsPage() {
   const { t } = useTranslation();
   const { personName } = useFormat();
   const me = useMe();
-  const allowed = hasRole(me.person, "admin") && me.person.permissions.includes("principal");
+  const allowed = holds(me.person, "manageRoles");
   const data = usePermissions(allowed);
 
   if (!allowed)

@@ -1,4 +1,4 @@
-import { hasRole } from "@school-os/contract";
+import { hasRole, holds } from "@school-os/contract";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -251,9 +251,7 @@ export function CalendarPage({
             ))}
           </fieldset>
           <AddToCalendar />
-          {hasRole(me.person, "admin") && me.person.permissions.includes("principal") && (
-            <FeedSwitches />
-          )}
+          {holds(me.person, "manageCalendarFeeds") && <FeedSwitches />}
         </aside>
       </div>
 

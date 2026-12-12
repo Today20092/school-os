@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { hasRole } from "@school-os/contract";
+import { holds } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { Button } from "@school-os/ui/components/button";
@@ -31,7 +31,7 @@ export function ExportsPage() {
   const messagesId = useId();
   const reasonBox = useRef<HTMLTextAreaElement>(null);
 
-  if (!(hasRole(me.person, "admin") && me.person.permissions.includes("principal")))
+  if (!holds(me.person, "exportRecords"))
     return (
       <Page width="narrow">
         <PageHeader title={t("exports.title")} />
