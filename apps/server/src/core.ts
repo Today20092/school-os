@@ -5,13 +5,11 @@ import { type PersonId, type SectionId } from "@school-os/contract";
 import {
   limitsCustody,
   Person,
-  planPermissionChange,
   planTeacherRole,
   type School,
   type Section,
-  PERMISSION_LOG_ACTIONS,
 } from "@school-os/contract";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   type Context,
   can,
@@ -22,9 +20,11 @@ import {
   studentsOf,
   authed,
   open,
+  withAccess,
 } from "./access.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import * as audit from "./audit.ts";
+import { STAFF_ROLE, staffRoles } from "./staff-roles.ts";
 import { config } from "./config.ts";
 import { inbox, savePushSubscription } from "./notifications.ts";
 
@@ -107,7 +107,12 @@ export const core = {
       .from(t.devViewer)
       .innerJoin(t.person, eq(t.person.id, t.devViewer.personId))
       .orderBy(asc(t.devViewer.position));
-    return rows.map((r) => toPerson(r.person));
+    return (
+      await withAccess(
+        db,
+        rows.map((r) => r.person),
+      )
+    ).map(toPerson);
   }),
 
   setLanguage: os.core.setLanguage.handler(async ({ context, input }) => {
@@ -133,13 +138,14 @@ export const core = {
       await can.seeStudent(context, studentId);
       return sectionsWhere(db, await sectionIdsOf(db, studentId, "student"));
     }
-    // Billing sees no class lists (docs/privacy.md).
+    // Billing sees no class lists (docs/privacy.md); a limited role shows the classes it covers.
     if (can.seeAllSections(viewing)) return sectionsWhere(db);
     const today = context.today;
     const covered = can.cover(viewing) ? await coveredSectionIds(db, viewing.id, today) : [];
     return sectionsWhere(db, [
       ...(await sectionIdsOf(db, viewing.id, undefined, today)),
       ...covered,
+      ...can.limitedSections(viewing),
     ]);
   }),
 
@@ -215,7 +221,7 @@ export const core = {
     });
   }),
 
-  /** The audit log of permission changes and cover grants. Principal only (docs/privacy.md). */
+  /** Staff roles, who holds them, and the log of changes to them and of cover grants. */
   permissions: os.core.permissions.handler(async ({ context }) => {
     const { db } = context;
     const actor = context.viewer;
@@ -230,46 +236,16 @@ export const core = {
       .from(t.person)
       .where(or(sql`cardinality(${t.person.roles}) = 0`, sql`'teacher' = any(${t.person.roles})`))
       .orderBy(asc(t.person.familyName), asc(t.person.givenName));
-    const log = await audit.read(db, actor, PERMISSION_LOG_ACTIONS);
-    return { admins: admins.map(toPerson), staff: staff.map(toPerson), log };
+    const log = await audit.readPermissionLog(db);
+    const roles = await db
+      .select(STAFF_ROLE)
+      .from(t.staffRole)
+      .orderBy(desc(t.staffRole.full), asc(t.staffRole.name));
+    const grants = await db.select().from(t.roleGrant);
+    return { roles, grants, admins: admins.map(toPerson), staff: staff.map(toPerson), log };
   }),
 
-  setPermissions: os.core.setPermissions.handler(async ({ context, input }) => {
-    const { db, schoolId } = context;
-    const actor = context.viewer;
-    can.setPermissions(actor);
-    // One transaction over the admins' rows, so two principals removing each other at once can't leave
-    // the school with none, and the actor's own rights are checked as they stand at the write.
-    const row = await audit.change(db, async (tx) => {
-      const admins = await tx
-        .select()
-        .from(t.person)
-        .where(sql`'admin' = any(${t.person.roles})`)
-        .for("update");
-      const plan = planPermissionChange(admins, actor.id, input.personId, input.permissions);
-      if (!plan.ok) throw new ORPCError(plan.code, plan.message ? { message: plan.message } : {});
-      const person = mustExist(admins.find((p) => p.id === input.personId));
-      if (!plan.changed) return { result: person, audit: null };
-      const [updated] = await tx
-        .update(t.person)
-        .set({ permissions: plan.after })
-        .where(eq(t.person.id, person.id))
-        .returning();
-      return {
-        result: mustExist(updated),
-        audit: {
-          schoolId,
-          actorId: actor.id,
-          subjectId: person.id,
-          action: "permissions.changed",
-          before: plan.before,
-          after: plan.after,
-        },
-      };
-    });
-    // shortcut: the person isn't told by email yet (#26); add a notice when notifications cover it.
-    return toPerson(row);
-  }),
+  ...staffRoles,
 
   /** Gives or takes the teacher role. Principal only; logged (issue 284). */
   setTeacher: os.core.setTeacher.handler(async ({ context, input }) => {

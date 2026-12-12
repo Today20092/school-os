@@ -1,5 +1,7 @@
 import * as z from "zod";
 import { Id, IsoDate, IsoDateTime, SchoolScoped } from "./record.ts";
+import { Ability } from "./abilities.ts";
+import { RoleScope } from "./staff-roles.ts";
 import { AttendanceStatus } from "./modules/attendance.ts";
 import { FeedSettings } from "./modules/calendar.ts";
 import { GradingSettings, ResultStatus } from "./modules/gradebook.ts";
@@ -14,6 +16,8 @@ const AuditBase = SchoolScoped.extend({
   subjectId: Id,
 });
 
+const GrantAudit = AuditBase.extend({ roleId: Id, roleName: z.string() });
+
 /** Who changed what, for changes that must be traceable (ADR 0007, #26, #31). Append-only. */
 export const AuditEntry = z.discriminatedUnion("action", [
   AuditBase.extend({
@@ -24,6 +28,22 @@ export const AuditEntry = z.discriminatedUnion("action", [
     rolesBefore: z.array(Role).optional(),
     rolesAfter: z.array(Role).optional(),
   }),
+  /** A staff role was made or changed; the subject is the role (issue 380). `before` is null for a new one. */
+  AuditBase.extend({
+    action: z.literal("staffRole.saved"),
+    before: z.object({ name: z.string(), abilities: z.array(Ability) }).nullable(),
+    after: z.object({ name: z.string(), abilities: z.array(Ability) }),
+    /** Abilities the role has past docs/privacy.md's table, which the person confirmed. */
+    beyondPrivacy: z.array(Ability),
+  }),
+  AuditBase.extend({ action: z.literal("staffRole.deleted"), roleName: z.string() }),
+  /** Someone got or lost a staff role, or its limits changed; the subject is the person. */
+  GrantAudit.extend({
+    action: z.literal("staffRole.given"),
+    before: RoleScope.nullable(),
+    after: RoleScope,
+  }),
+  GrantAudit.extend({ action: z.literal("staffRole.taken"), before: RoleScope }),
   /** The principal gave or took a role, today only the teacher role (issue 284). */
   AuditBase.extend({ action: z.literal("role.granted"), role: Role }),
   AuditBase.extend({ action: z.literal("role.removed"), role: Role }),
@@ -131,6 +151,10 @@ export type AuditEntry = z.infer<typeof AuditEntry>;
 /** The entries the Permissions page's log shows: who may do what, and who changed it. */
 export const PERMISSION_LOG_ACTIONS = [
   "permissions.changed",
+  "staffRole.saved",
+  "staffRole.deleted",
+  "staffRole.given",
+  "staffRole.taken",
   "role.granted",
   "role.removed",
   "cover.granted",

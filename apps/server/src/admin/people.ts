@@ -2,10 +2,10 @@
 // person, and locking out or letting back in someone who left. Each change is audited.
 import { randomUUID } from "node:crypto";
 import { PersonId } from "@school-os/contract";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { isStaffAdmin } from "../access.ts";
 import { record } from "../audit.ts";
-import { schoolSchema } from "../db/index.ts";
+import { schoolSchema, type SchoolDb } from "../db/index.ts";
 import { AdminError, connect, HOST, logHostAccess } from "./context.ts";
 
 /**
@@ -42,22 +42,42 @@ export async function addPrincipal(opts: {
       familyName: opts.familyName,
       email,
       roles: ["admin"],
-      permissions: ["principal"],
     });
     await logHostAccess(tx, schoolId, "add-principal");
-    await record(tx, {
-      schoolId,
-      actorId: HOST,
-      subjectId: id,
-      action: "permissions.changed",
-      before: [],
-      after: ["principal"],
-    });
+    await giveFullAccess(tx, schoolId, id);
   });
   return {
     message: `${opts.givenName} ${opts.familyName} (${email}) is a Principal of ${schoolId} and can sign in.`,
     person: { id },
   };
+}
+
+/** Gives the school's full-access role, whatever the school calls it, and logs it as the host. */
+async function giveFullAccess(tx: SchoolDb, schoolId: string, personId: PersonId) {
+  const { staffRole, roleGrant } = schoolSchema;
+  const [role] = await tx.select().from(staffRole).where(eq(staffRole.full, true));
+  if (!role)
+    throw new AdminError(
+      "no_full_role",
+      `${schoolId} has no full-access role.`,
+      "Run `school-os migrate`, then try again.",
+    );
+  const [before] = await tx
+    .select()
+    .from(roleGrant)
+    .where(and(eq(roleGrant.roleId, role.id), eq(roleGrant.personId, personId)));
+  const scope = { kind: "school" as const };
+  if (!before) await tx.insert(roleGrant).values({ roleId: role.id, personId, scope });
+  await record(tx, {
+    schoolId,
+    actorId: HOST,
+    subjectId: personId,
+    action: "staffRole.given",
+    roleId: role.id,
+    roleName: role.name,
+    before: before?.scope ?? null,
+    after: scope,
+  });
 }
 
 export async function grantPrincipal(opts: { school: string; person: string; reason: string }) {
@@ -77,26 +97,14 @@ export async function grantPrincipal(opts: { school: string; person: string; rea
         "Check the person's ID in the school's people list.",
       );
     }
-    const after = row.permissions.includes("principal")
-      ? row.permissions
-      : [...row.permissions, "principal" as const];
-    // Admin permissions count only for people with the admin role (access.ts), so grant both.
-    const roles = isStaffAdmin(row) ? row.roles : [...row.roles, "admin" as const];
-    await tx
-      .update(schoolSchema.person)
-      .set({ permissions: after, roles })
-      .where(eq(schoolSchema.person.id, row.id));
+    // Staff roles count only for people with the admin role (access.ts), so grant both.
+    if (!isStaffAdmin(row))
+      await tx
+        .update(schoolSchema.person)
+        .set({ roles: [...row.roles, "admin"] })
+        .where(eq(schoolSchema.person.id, row.id));
     await logHostAccess(tx, schoolId, `grant-principal: ${opts.reason}`);
-    await record(tx, {
-      schoolId,
-      actorId: HOST,
-      subjectId: row.id,
-      action: "permissions.changed",
-      before: row.permissions,
-      after,
-      rolesBefore: row.roles,
-      rolesAfter: roles,
-    });
+    await giveFullAccess(tx, schoolId, row.id);
     return row.id;
   });
   return { message: `${opts.person} is now a Principal of ${schoolId}.`, person: { id } };

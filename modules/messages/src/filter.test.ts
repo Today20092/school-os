@@ -12,7 +12,7 @@ const person = (id: PersonId, givenName: string, arabicName?: string) => ({
   familyName: "Haddad",
   ...(arabicName && { arabicName }),
   roles: ["parent" as const],
-  permissions: [],
+  access: [],
 });
 
 const thread = (id: string, over: Partial<ThreadWithPeople> = {}): ThreadWithPeople => ({

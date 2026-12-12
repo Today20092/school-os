@@ -1,6 +1,11 @@
 // The core audit log (ADR 0007): append-only entries for changes that must be traceable. Who may read
 // it follows docs/privacy.md: the principal sees everything, other staff only their own actions.
-import { AuditEntry, type Person } from "@school-os/contract";
+import {
+  AuditEntry,
+  PERMISSION_LOG_ACTIONS,
+  type Person,
+  type PersonId,
+} from "@school-os/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { can } from "./access.ts";
 import type { SchoolDb } from "./db/index.ts";
@@ -8,7 +13,7 @@ import { auditEntry } from "./db/school-schema.ts";
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 export type NewAuditEntry = DistributiveOmit<AuditEntry, "id" | "at">;
-export type AuditViewer = Pick<Person, "id" | "roles" | "permissions">;
+export type AuditViewer = Pick<Person, "id" | "roles" | "access">;
 
 /**
  * Runs a served change in its own transaction and writes its audit entry in the same one, so neither
@@ -45,6 +50,9 @@ export async function record(db: Pick<SchoolDb, "insert">, entry: NewAuditEntry)
 /** The newest entries one read returns. */
 export const AUDIT_LIMIT = 500;
 
+/** Changes to who may do what, and who made them: for people who manage roles (issue 380). */
+export const readPermissionLog = (db: SchoolDb) => newest(db, undefined, PERMISSION_LOG_ACTIONS);
+
 // shortcut: parents' "disclosures of own child's record" need disclosure entries, which don't exist yet; parents and students see none.
 export async function read(
   db: SchoolDb,
@@ -54,12 +62,16 @@ export async function read(
 ): Promise<AuditEntry[]> {
   const scope = can.readAudit(viewer);
   if (scope === "none") return [];
+  return newest(db, scope === "all" ? undefined : viewer.id, actions);
+}
+
+async function newest(db: SchoolDb, actorId?: PersonId, actions?: readonly AuditEntry["action"][]) {
   const rows = await db
     .select()
     .from(auditEntry)
     .where(
       and(
-        scope === "all" ? undefined : eq(auditEntry.actorId, viewer.id),
+        actorId && eq(auditEntry.actorId, actorId),
         actions ? inArray(auditEntry.action, [...actions]) : undefined,
       ),
     )

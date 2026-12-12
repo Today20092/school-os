@@ -1,44 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { planPermissionChange } from "./permissions.ts";
-import { PersonId, type AdminPermission, type Role } from "./schemas.ts";
+import { starterAccess } from "./abilities.ts";
+import { mayChangeAccessOf, mayManageRole, planTeacherRole } from "./permissions.ts";
+import { type Access, PersonId } from "./schemas.ts";
 
-const who = (id: string, roles: Role[], permissions: AdminPermission[]) => ({
+const who = (id: string, ...access: Access[]) => ({
   id: PersonId.parse(id),
-  roles,
-  permissions,
+  roles: ["admin" as const],
+  access,
 });
-const head = who("head", ["admin"], ["principal"]);
-const office = who("office", ["admin"], ["office"]);
-const teacher = who("teacher", ["teacher"], []);
+const helper = who("it", {
+  roleId: "role-it",
+  roleName: "IT",
+  full: false,
+  abilities: ["manageRoles"],
+  sectionIds: null,
+  gradeLevels: [],
+});
+const principal = who("head", starterAccess("principal"));
+const office = who("desk", starterAccess("office"));
+const plain = { id: "role-a", full: false, abilities: ["viewWork" as const] };
 
-describe("planPermissionChange", () => {
-  it("lets only a principal change permissions, as they stand now", () => {
-    expect(planPermissionChange([head, office], "office", "office", ["billing"])).toMatchObject({
+describe("who may manage roles (issue 285)", () => {
+  it("lets full access change any role", () => {
+    expect(mayManageRole(principal, { id: "role-principal", full: true, abilities: [] })).toBe(
+      true,
+    );
+    expect(mayChangeAccessOf(principal, "head")).toBe(true);
+  });
+
+  it("keeps a helper from raising their own access or making a principal", () => {
+    expect(mayManageRole(helper, plain)).toBe(true);
+    expect(mayManageRole(helper, { id: "role-principal", full: true, abilities: [] })).toBe(false);
+    expect(mayManageRole(helper, { ...plain, abilities: ["manageRoles"] })).toBe(false);
+    expect(mayManageRole(helper, { ...plain, id: "role-it" })).toBe(false);
+    expect(mayChangeAccessOf(helper, "it")).toBe(false);
+    expect(mayChangeAccessOf(helper, "desk")).toBe(true);
+    expect(planTeacherRole(helper, { ...helper, roles: ["teacher"] }, false)).toEqual({
       ok: false,
       code: "FORBIDDEN",
     });
   });
 
-  it("needs the admin role, and keeps one principal", () => {
-    expect(planPermissionChange([head, teacher], "head", "teacher", ["office"])).toMatchObject({
-      code: "NOT_FOUND",
-    });
-    expect(planPermissionChange([head, office], "head", "head", ["office"])).toMatchObject({
-      code: "BAD_REQUEST",
-    });
-  });
-
-  it("dedupes and sorts, and reports a no-op so nothing is audited", () => {
-    expect(
-      planPermissionChange([head, office], "head", "office", ["office", "billing", "office"]),
-    ).toEqual({
-      ok: true,
-      before: ["office"],
-      after: ["billing", "office"],
-      changed: true,
-    });
-    expect(planPermissionChange([head, office], "head", "office", ["office"])).toMatchObject({
-      changed: false,
-    });
+  it("refuses everyone else", () => {
+    expect(mayManageRole(office, plain)).toBe(false);
+    expect(mayChangeAccessOf(office, "it")).toBe(false);
   });
 });

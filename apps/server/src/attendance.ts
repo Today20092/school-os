@@ -116,7 +116,7 @@ export const attendance = {
         message: TAKE_WINDOW_MESSAGE,
         data: { reason: "takeWindowClosed" } satisfies ErrorData,
       });
-    await can.readRoster(context, section.id, day);
+    await can.takeRegister(context, section.id, day);
     if (new Set(input.entries.map((e) => e.studentId)).size !== input.entries.length)
       throw new ORPCError("BAD_REQUEST", { message: "Each student can have only one mark." });
     const onRegister = new Set((await studentsOn(db, section.id, day)).map((s) => s.id));

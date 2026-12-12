@@ -1,5 +1,7 @@
 // Generated people only. Never load real student, parent or staff data (AGENTS.md).
 import {
+  type AdminPermission,
+  starterAccess,
   type Alert,
   type Announcement,
   type Discussion,
@@ -52,13 +54,7 @@ export { DEMO, SCHOOL_ID, TODAY, addDays } from "./data/base.ts";
 
 // Each module's seed records come from its own builder in data/<name>.ts (ADR 0009).
 
-type StaffSpec = [
-  id: string,
-  given: string,
-  family: string,
-  title: string,
-  permissions?: Person["permissions"],
-];
+type StaffSpec = [id: string, given: string, family: string, title: string, role?: AdminPermission];
 const staffSpecs: StaffSpec[] = [
   ["staff-homeroom-0", "Hana", "Saleh", "Kindergarten teacher"],
   ["staff-homeroom-1", "Grace", "Okafor", "1st grade teacher"],
@@ -73,9 +69,9 @@ const staffSpecs: StaffSpec[] = [
   ["staff-science", "Imran", "Siddiqui", "Science teacher"],
   ["staff-english", "Elif", "Yilmaz", "English teacher"],
   ["staff-social", "James", "Whitaker", "Social Studies teacher"],
-  [DEMO.principal, "Khadija", "Abdullah-Rahman", "Principal", ["principal"]],
-  [DEMO.office, "Dina", "Kamal", "Office manager", ["office"]],
-  [DEMO.billing, "Samir", "Latif", "Bookkeeper", ["billing"]],
+  [DEMO.principal, "Khadija", "Abdullah-Rahman", "Principal", "principal"],
+  [DEMO.office, "Dina", "Kamal", "Office manager", "office"],
+  [DEMO.billing, "Samir", "Latif", "Bookkeeper", "billing"],
 ];
 
 type SectionSpec = {
@@ -323,16 +319,15 @@ export function generateDataset(seed = 20261209): Dataset {
   const people: Person[] = [];
   const families: Family[] = [];
 
-  for (const [id, givenName, familyName, title, permissions = []] of staffSpecs) {
-    const isAdmin = permissions.length > 0;
+  for (const [id, givenName, familyName, title, set] of staffSpecs) {
     people.push({
       id: PersonId.parse(id),
       schoolId: SCHOOL_ID,
       givenName,
       familyName,
       email: `${givenName.split(" ").at(-1)!.toLowerCase()}.${familyName.toLowerCase()}@cedarhill.example`,
-      roles: [isAdmin ? "admin" : "teacher"],
-      permissions,
+      roles: [set ? "admin" : "teacher"],
+      access: set ? [starterAccess(set)] : [],
       title,
     });
   }
@@ -379,7 +374,7 @@ export function generateDataset(seed = 20261209): Dataset {
       email: `${(fi === 0 ? "nadia" : mother).toLowerCase()}.${familyName.toLowerCase()}@example.com`,
       phone: `(813) 555-01${String(guardianCount % 100).padStart(2, "0")}`,
       roles: ["parent"],
-      permissions: [],
+      access: [],
     });
     if (twoParents) {
       const father = fi === 0 ? "Samir" : rnd.pick(fathers);
@@ -393,7 +388,7 @@ export function generateDataset(seed = 20261209): Dataset {
         email: `${father.toLowerCase()}.${familyName.toLowerCase()}@example.com`,
         phone: `(813) 555-01${String(guardianCount % 100).padStart(2, "0")}`,
         roles: ["parent"],
-        permissions: [],
+        access: [],
       });
     }
     const studentIds = plan.grades.map((gradeLevel, i) => {
@@ -422,7 +417,7 @@ export function generateDataset(seed = 20261209): Dataset {
             : undefined,
         roles: ["student"],
         gradeLevel,
-        permissions: [],
+        access: [],
       });
       return id;
     });
@@ -450,7 +445,7 @@ export function generateDataset(seed = 20261209): Dataset {
     email: "waleed.nasser@example.com",
     phone: "(813) 555-0199",
     roles: ["parent"],
-    permissions: [],
+    access: [],
   };
   people.push(otherParent);
   families.push({
@@ -472,7 +467,7 @@ export function generateDataset(seed = 20261209): Dataset {
     email: "inaya.wahid@students.cedarhill.example",
     roles: ["student"],
     gradeLevel: 7,
-    permissions: [],
+    access: [],
   };
   people.push(newStudent);
   // Staff a staff import added last week, with no role until the principal gives one (issue 284).
@@ -483,7 +478,7 @@ export function generateDataset(seed = 20261209): Dataset {
     familyName: "Nasser",
     email: "yusuf.nasser@cedarhill.example",
     roles: [],
-    permissions: [],
+    access: [],
     title: "Teaching assistant",
   });
   families.push({

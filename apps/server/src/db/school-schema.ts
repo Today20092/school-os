@@ -2,7 +2,9 @@
 // its school ID, so an export or audit never loses track of the school.
 // After an edit, run `pnpm --filter @school-os/server db:generate` to write the migration.
 import {
+  type Ability,
   AdminPermission,
+  type RoleScope,
   AttendanceStatus,
   type Attachment,
   Language,
@@ -112,7 +114,8 @@ export const person = pgTable(
     phone: text(),
     roles: role().array().notNull(),
     gradeLevel: integer("grade_level"),
-    permissions: adminPermission().array().notNull().default([]),
+    // shortcut: unused since staff_role (issue 380) and kept so the migration deletes nothing; drop it in a later release.
+    legacyPermissions: adminPermission("permissions").array().notNull().default([]),
     title: text(),
     language: language(),
     // Left the school: can't sign in, and their sessions stop, but their records stay (privacy.md).
@@ -213,6 +216,41 @@ export const sectionMember = pgTable(
 );
 
 /** A substitute's access to one section's roster and register, both dates inclusive (issue 121). */
+/** The roles a school gives its staff (issue 380). Every school starts with STARTER_ROLES. */
+export const staffRole = pgTable(
+  "staff_role",
+  {
+    id: text().primaryKey(),
+    schoolId: schoolId(),
+    name: text().notNull(),
+    abilities: text().array().$type<Ability[]>().notNull().default([]),
+    /** Allows everything, so its abilities aren't listed. */
+    full: boolean().notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex("staff_role_name_unique").on(sql`lower(${t.name})`),
+    uniqueIndex("staff_role_one_full")
+      .on(t.full)
+      .where(sql`${t.full}`),
+  ],
+);
+
+/** Who holds which staff role, and where it counts. */
+export const roleGrant = pgTable(
+  "role_grant",
+  {
+    roleId: text("role_id")
+      .notNull()
+      .references(() => staffRole.id),
+    personId: text("person_id")
+      .$type<PersonId>()
+      .notNull()
+      .references(() => person.id),
+    scope: jsonb().$type<RoleScope>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personId, t.roleId] })],
+);
+
 export const coverGrant = pgTable(
   "cover_grant",
   {

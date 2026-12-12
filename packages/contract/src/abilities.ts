@@ -1,63 +1,126 @@
-import { type AdminPermission, hasRole, type Person } from "./schemas.ts";
+import * as z from "zod";
+import type { Access, AdminPermission, Person, SectionId } from "./schemas.ts";
 
 /**
- * Everything an admin can be allowed to do (issue 285). `classes`: can be limited to some grades or
- * classes. `school`: always school-wide. What teachers, parents and students may do comes from
- * their classes and children instead (access.ts).
+ * What a staff role can allow in some grades or classes, or the whole school (issue 285). What
+ * teachers, parents and students may do comes from their classes and children instead (access.ts).
  */
-export const ABILITIES = {
+export const CLASS_ABILITIES = [
   /** Class lists, registers and a student's classes. */
-  viewStudents: "classes",
-  /** Assignments, grades, units and discussions, with held scores. */
-  viewWork: "classes",
-  /** Set and grade work. */
-  changeGrades: "classes",
-  /** Absences, corrections and the register's export. */
-  keepRegister: "classes",
-  /** Post notices, and mark them urgent. */
-  sendAnnouncements: "classes",
-  /** Start conversations with families. */
-  startConversations: "classes",
-  /** Change or remove notices other people posted. */
-  changeAnnouncements: "school",
-  /** Open other people's threads, with a recorded reason. */
-  overseeMessages: "school",
-  grantCover: "school",
-  /** Add and import students, families, staff, classes and class lists. */
-  managePeople: "school",
-  /** Import grades, and any class from Google Classroom. */
-  importGrades: "school",
-  /** Change or delete projects other people own. */
-  manageProjects: "school",
-  manageCalendarFeeds: "school",
-  manageWebhooks: "school",
-  manageRoles: "school",
-  exportRecords: "school",
-  readAudit: "school",
-  readFeedback: "school",
-  sendAlerts: "school",
-} as const satisfies Record<string, "classes" | "school">;
-
-export type Ability = keyof typeof ABILITIES;
-
-const OFFICE = [
   "viewStudents",
+  "takeAttendance",
+  /** Assignments, grades, units and discussions, with held scores. */
   "viewWork",
-  "keepRegister",
+  /** Set and grade work. */
+  "changeGrades",
+  /** Post notices; school-wide holders may also mark them urgent. */
   "sendAnnouncements",
+  /** Start conversations with families. */
   "startConversations",
+] as const;
+
+/** What a staff role can allow only school-wide: a role limited to a class gives nothing here. */
+export const SCHOOL_ABILITIES = [
+  /** Every school and grade notice and calendar event. */
+  "readNotices",
+  /** The daily register: absences, corrections and its export. */
+  "keepRegister",
+  /** Change or remove notices other people posted. */
+  "changeAnnouncements",
+  /** Open other people's threads, with a recorded reason. */
   "overseeMessages",
   "grantCover",
+  /** Add and import students, families, staff, classes and class lists. */
   "managePeople",
-] as const satisfies Ability[];
+  /** Import grades, and any class from Google Classroom. */
+  "importGrades",
+  /** Change or delete projects other people own. */
+  "manageProjects",
+  "manageCalendarFeeds",
+  "manageWebhooks",
+  "manageRoles",
+  "exportRecords",
+  "readAudit",
+  "readFeedback",
+  "sendAlerts",
+] as const;
 
-/** What each admin permission set allows (#26, docs/privacy.md). Billing's come with the billing module. */
-export const SET_ABILITIES: Record<AdminPermission, ReadonlySet<string>> = {
-  principal: new Set(Object.keys(ABILITIES)),
-  office: new Set(OFFICE),
-  billing: new Set(),
+export const Ability = z.enum([...CLASS_ABILITIES, ...SCHOOL_ABILITIES]);
+export type Ability = z.infer<typeof Ability>;
+
+/** The roles every school starts with. A school can rename or copy them; only Principal's abilities are fixed. */
+export const STARTER_ROLES = {
+  principal: { id: "role-principal", name: "Principal", full: true, abilities: [] },
+  office: {
+    id: "role-office",
+    name: "Office",
+    full: false,
+    abilities: [
+      "viewStudents",
+      "takeAttendance",
+      "viewWork",
+      "sendAnnouncements",
+      "startConversations",
+      "readNotices",
+      "keepRegister",
+      "overseeMessages",
+      "grantCover",
+      "managePeople",
+    ],
+  },
+  billing: { id: "role-billing", name: "Billing", full: false, abilities: ["readNotices"] },
+} as const satisfies Record<
+  AdminPermission,
+  { id: string; name: string; full: boolean; abilities: Ability[] }
+>;
+
+/** A starter role held for the whole school. */
+export const starterAccess = (key: AdminPermission): Access => {
+  const { id, name, full, abilities } = STARTER_ROLES[key];
+  return {
+    roleId: id,
+    roleName: name,
+    full,
+    abilities: full ? [...Ability.options] : [...abilities],
+    sectionIds: null,
+    gradeLevels: [],
+  };
 };
 
-/** May this person do this? Sets add up, and count only together with the admin role (issue 150). */
-export const holds = (person: Pick<Person, "roles" | "permissions">, ability: Ability) =>
-  hasRole(person, "admin") && person.permissions.some((set) => SET_ABILITIES[set].has(ability));
+/** Which starter role this is, while it still has its first name: screens translate that name. */
+export const starterKey = (role: { id: string; name: string }) =>
+  (["principal", "office", "billing"] as const).find(
+    (key) => STARTER_ROLES[key].id === role.id && STARTER_ROLES[key].name === role.name,
+  );
+
+/** Only a Principal has these in docs/privacy.md, so adding one to another role asks first and is logged. */
+export const beyondPrivacyTable = (abilities: readonly Ability[]) =>
+  abilities.filter((a) => !STARTER_ROLES.office.abilities.some((o) => o === a));
+
+type Staff = Pick<Person, "roles" | "access">;
+
+const granting = (person: Staff, ability: Ability): Access[] =>
+  person.roles.includes("admin") ? person.access.filter((a) => a.abilities.includes(ability)) : [];
+
+/**
+ * May this person do this: in the whole school, or with `sectionId` at least in that class? Roles
+ * add up, and count only together with the admin role (issue 150).
+ */
+export const holds = (person: Staff, ability: Ability, sectionId?: SectionId) =>
+  granting(person, ability).some(
+    (a) => a.sectionIds === null || (sectionId !== undefined && a.sectionIds.includes(sectionId)),
+  );
+
+/** May this person do this for a whole grade? */
+export const holdsForGrade = (person: Staff, ability: Ability, gradeLevel: number) =>
+  granting(person, ability).some(
+    (a) => a.sectionIds === null || a.gradeLevels.includes(gradeLevel),
+  );
+
+/** The classes a person's limited roles cover for this ability; a school-wide role isn't listed. */
+export const sectionsHeld = (person: Staff, ability: Ability) =>
+  granting(person, ability).flatMap((a) => a.sectionIds ?? []);
+
+/** The one role that always allows everything: a school keeps at least one person with it. */
+export const hasFullAccess = (person: Staff) =>
+  person.roles.includes("admin") && person.access.some((a) => a.full);

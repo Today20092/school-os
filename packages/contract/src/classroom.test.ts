@@ -11,7 +11,7 @@ const student: Person = {
   email: "yusuf@students.example",
   gradeLevel: 4,
   roles: ["student"],
-  permissions: [],
+  access: [],
 };
 const section: Section = {
   id: SectionId.parse("sec-1"),

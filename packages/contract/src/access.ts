@@ -1,7 +1,7 @@
 // The privacy decisions the fake school and the server share (issue 150, docs/privacy.md, ADR 0007).
 // Each side gathers the facts from its own store; these pure functions decide.
 import { type Audience, hasRole, type Person, type PersonId, type SectionId } from "./schemas.ts";
-import { holds } from "./abilities.ts";
+import { holds, sectionsHeld } from "./abilities.ts";
 
 /** A dated row is in force on `day`; a missing start or end date is open (issue 121). */
 export const inForce = (
@@ -12,7 +12,7 @@ export const inForce = (
 
 /** What the access rules need to know about the person asking, gathered once per request. */
 export type ViewerFacts = {
-  person: Pick<Person, "id" | "roles" | "permissions">;
+  person: Pick<Person, "id" | "roles" | "access">;
   today: string;
   /** Classes they teach today. */
   teaches: ReadonlySet<SectionId>;
@@ -41,7 +41,10 @@ export function canSeeStudent(
   // A teacher-parent sees their own child as a parent, never through the teacher rule.
   if (isSelf(v, studentId) || isOwnChild(v, studentId) || holds(v.person, "viewStudents"))
     return true;
-  return hasRole(v.person, "teacher") && enrolledToday.some((id) => v.teaches.has(id));
+  return enrolledToday.some(
+    (id) =>
+      holds(v.person, "viewStudents", id) || (hasRole(v.person, "teacher") && v.teaches.has(id)),
+  );
 }
 
 /** How one viewer sees one student's grades and work. */
@@ -69,8 +72,10 @@ export function workView(
       ? { seesHeld: false, sectionIds: [...classes] }
       : undefined;
   if (holds(v.person, "viewWork")) return { seesHeld: true, sectionIds: [...classes] };
-  if (!hasRole(v.person, "teacher")) return undefined;
-  const sectionIds = classes.filter((id) => v.teaches.has(id));
+  const teacher = hasRole(v.person, "teacher");
+  const sectionIds = classes.filter(
+    (id) => holds(v.person, "viewWork", id) || (teacher && v.teaches.has(id)),
+  );
   return sectionIds.length > 0 ? { seesHeld: true, sectionIds } : undefined;
 }
 
@@ -78,7 +83,7 @@ export function workView(
 export type Reach<S> = {
   students: S[];
   sectionIds: Set<SectionId>;
-  /** Admins see everything school-wide, unless they ask about one student. */
+  /** Staff with `readNotices` see everything school-wide, unless they ask about one student. */
   everything: boolean;
   /** The students are the person's children, so class dates name the child. */
   forChildren: boolean;
@@ -96,8 +101,12 @@ export const reachOf = <S>(
   asked: boolean,
 ): Reach<S> => ({
   students,
-  sectionIds: new Set([...v.teaches, ...studentClassesToday]),
-  everything: hasRole(v.person, "admin") && !asked,
+  sectionIds: new Set([
+    ...v.teaches,
+    ...sectionsHeld(v.person, "viewWork"),
+    ...studentClassesToday,
+  ]),
+  everything: holds(v.person, "readNotices") && !asked,
   forChildren: hasRole(v.person, "parent"),
 });
 

@@ -3,7 +3,7 @@
 // through the CSV import first; this file only enrols them. Re-running the same file changes nothing, and
 // a file with any problem writes nothing.
 import { randomUUID } from "node:crypto";
-import { AdminPermission, PersonId, SectionId } from "@school-os/contract";
+import { AdminPermission, PersonId, SectionId, STARTER_ROLES } from "@school-os/contract";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
@@ -141,6 +141,15 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
           );
       }
     }
+    const roleIds = new Set(
+      (await tx.select({ id: t.staffRole.id }).from(t.staffRole)).map((r) => r.id),
+    );
+    for (const s of file.staff)
+      for (const set of s.permissions)
+        if (!roleIds.has(STARTER_ROLES[set].id))
+          problems.push(
+            `staff: ${s.email}: this school deleted its ${STARTER_ROLES[set].name} role.`,
+          );
     if (problems.length) throw new SetupProblems(problems);
 
     if (file.timeZone)
@@ -154,6 +163,26 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
           set: { name: g.name, startsOn: g.startsOn, endsOn: g.endsOn },
         });
 
+    // The file names the starter roles; they need the admin role, and a role someone has stays as it is.
+    const giveRoles = async (
+      personId: PersonId,
+      roles: readonly string[],
+      sets: readonly AdminPermission[],
+    ) => {
+      if (!roles.includes("admin") || sets.length === 0) return 0;
+      const given = await tx
+        .insert(t.roleGrant)
+        .values(
+          [...new Set(sets)].map((set) => ({
+            roleId: STARTER_ROLES[set].id,
+            personId,
+            scope: { kind: "school" as const },
+          })),
+        )
+        .onConflictDoNothing()
+        .returning();
+      return given.length;
+    };
     for (const s of file.staff) {
       const known = people.find((p) => lower(p.email ?? "") === s.email);
       if (!known) {
@@ -164,8 +193,6 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
           familyName: s.familyName,
           email: s.email,
           roles: s.roles,
-          // Admin permissions need the admin role.
-          permissions: s.roles.includes("admin") ? s.permissions : [],
           title: s.title ?? null,
         };
         await tx.insert(t.person).values(row);
@@ -175,22 +202,22 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
           gradeLevel: null,
           arabicName: null,
           arabicGivenName: null,
+          legacyPermissions: [],
           language: null,
           disabled: false,
           updatedAt: null,
           importedAt: null,
         });
+        await giveRoles(row.id, row.roles, s.permissions);
         report.staffAdded++;
         continue;
       }
       // Only adds: a role or permission someone has stays, so a stale file can't demote anyone.
       const roles = [...new Set([...known.roles, ...s.roles])];
-      const permissions = roles.includes("admin")
-        ? [...new Set([...known.permissions, ...s.permissions])].sort()
-        : known.permissions;
-      if (roles.length !== known.roles.length || permissions.length !== known.permissions.length) {
-        await tx.update(t.person).set({ roles, permissions }).where(eq(t.person.id, known.id));
-        Object.assign(known, { roles, permissions });
+      const given = await giveRoles(known.id, roles, s.permissions);
+      if (roles.length !== known.roles.length || given > 0) {
+        await tx.update(t.person).set({ roles }).where(eq(t.person.id, known.id));
+        Object.assign(known, { roles });
         report.staffUpdated++;
       }
     }

@@ -1,7 +1,7 @@
 export const permissions = {
   title: "Staff permissions",
   description:
-    "Choose what each office staff member can do. Changes apply the next time they open a page, and each one is recorded below.",
+    "Choose which roles each office staff member has. Changes apply the next time they open a page, and each one is recorded below.",
   notAllowed: "Only the principal can change staff permissions.",
   loading: "Loading staff…",
   staff: "Admin staff",
@@ -10,8 +10,7 @@ export const permissions = {
   officeHelp: "Students, attendance and messages. Sees grades but can't change them.",
   billingHelp: "Balances and payments. Never sees grades.",
   lastPrincipal: "The school needs at least one principal, so this one stays.",
-  none: "With nothing ticked, {{name}} can sign in but sees only the home page.",
-  save: "Save changes for {{name}}",
+  none: "With nothing ticked, {{name}} has no staff access.",
   saved: "Saved. {{name}} sees the change on their next page.",
   saveFailed: "Couldn't save. Nothing was changed; try again.",
   log: "Recent changes",
@@ -31,5 +30,9 @@ export const permissions = {
   confirmRemove: "Remove the teacher role",
   cancel: "Cancel",
   logGaveTeacher: "{{actor}} made {{subject}} a teacher",
+  logGaveRole: "{{actor}} gave {{subject}} the role {{role}}",
+  logTookRole: "{{actor}} took the role {{role}} from {{subject}}",
+  logSavedRole: "{{actor}} changed the role {{role}}",
+  logDeletedRole: "{{actor}} deleted the role {{role}}",
   logTookTeacher: "{{actor}} removed the teacher role from {{subject}}",
 };

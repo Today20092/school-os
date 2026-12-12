@@ -23,7 +23,7 @@ const person = (id: string, givenName: string) => ({
   givenName,
   familyName: "Test",
   roles: ["student" as const],
-  permissions: [],
+  access: [],
   language: "en" as const,
 });
 

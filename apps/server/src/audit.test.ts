@@ -1,5 +1,5 @@
 // Needs PostgreSQL: set CONTROL_DATABASE_URL (CI does).
-import { PersonId, type Person } from "@school-os/contract";
+import { type AdminPermission, PersonId, type Person, starterAccess } from "@school-os/contract";
 import { generateDataset } from "@school-os/fake-data";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -47,11 +47,11 @@ describePostgres("audit log on PostgreSQL", () => {
   const viewer = (
     id: string,
     role: Person["roles"][number],
-    permissions: Person["permissions"] = [],
-  ): Pick<Person, "id" | "roles" | "permissions"> => ({
+    permissions: AdminPermission[] = [],
+  ): Pick<Person, "id" | "roles" | "access"> => ({
     id: PersonId.parse(id),
     roles: [role],
-    permissions,
+    access: permissions.map(starterAccess),
   });
 
   it("records entries that permitted roles can read back, newest first", async () => {

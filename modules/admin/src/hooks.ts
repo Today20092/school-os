@@ -17,11 +17,21 @@ export function usePermissions(enabled: boolean) {
 }
 
 /** Refreshes core too, so a change to the viewer's own permissions updates the menu. */
-export function useSetPermissions() {
+export function useGiveRole() {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation(
-    api.core.setPermissions.mutationOptions({
+    api.core.giveRole.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.core.key() }),
+    }),
+  );
+}
+
+export function useTakeRole() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.core.takeRole.mutationOptions({
       onSuccess: () => queryClient.invalidateQueries({ queryKey: api.core.key() }),
     }),
   );

@@ -26,7 +26,7 @@
 - **`--idempotency-key <key>`**: a retry with the same key and arguments prints the first run's result and changes nothing. Keys live in the control database (`admin_run`).
 - **`--wait`** is accepted on every command; every command already finishes before it returns.
 - **Exit codes:** `0` done, `1` failed (see `reason`), `2` bad usage.
-- **Logged:** `migrate`, `backup`, `export`, `restore`, `upgrade`, `revoke-sessions`, `add-principal`, `setup`, `feedback`, `grant-principal`, `disable-person` and `enable-person` write a `host.accessed` entry to each school's audit log, with the command as the reason. `add-principal` and `grant-principal` also write `permissions.changed`.
+- **Logged:** `migrate`, `backup`, `export`, `restore`, `upgrade`, `revoke-sessions`, `add-principal`, `setup`, `feedback`, `grant-principal`, `disable-person` and `enable-person` write a `host.accessed` entry to each school's audit log, with the command as the reason. `add-principal` and `grant-principal` also write `staffRole.given`.
 - **Stop the server before `restore` or `upgrade`.** A rollback restores from the backup, so writes made during the upgrade would be lost. On the Docker install, see [Day to day](deploy.md#day-to-day) for the restore command that stops the server first.
 - **One schema change at a time:** `migrate`, `upgrade` and `restore` hold a PostgreSQL advisory lock in the control database. A second one started meanwhile stops with `busy` and changes nothing.
 - **No downgrades:** if a school has more migrations applied than this release knows (an older release started by mistake), `migrate` and `upgrade` stop with `newer_schema`, and `restore` refuses a backup from a newer release with `newer_backup`.
