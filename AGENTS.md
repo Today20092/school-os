@@ -8,6 +8,7 @@ Node 24+, pnpm 11. Run `pnpm check` before you say a change is done; CI runs the
 
 - `pnpm dev`: seeds this worktree's fake school on the shared PostgreSQL (`pnpm db:up` first), starts the server, and the app on port 5173, on all interfaces.
 - `pnpm dev:agent`: the same on free ports, for a browser check: use the URL it prints once it is ready, adding `?as=<personId>` to pick the fake person; see [Checking a screen in the browser](docs/development.md#checking-a-screen-in-the-browser).
+- `pnpm verify:screen --route <path> --as <personId>`: opens a screen in a real browser as each fake person and fails on a console error, crash or 5xx. Follow the `verify-school-os` skill (`.claude/skills/verify-school-os/SKILL.md`) after you change a screen, a permission or the data a screen shows; routes and roles are in [the feature map](docs/agents/feature-map.md).
 - `pnpm check:fast`: lint and related tests for this branch's changed files, plus types and the UI checks, in seconds. Use it while editing; it doesn't replace `pnpm check`.
 - `pnpm worktrees [status|prune] [--apply]`: lists worktrees with PR state and prunes merged, clean ones; see [Cleaning up worktrees](docs/branch-workflow.md#cleaning-up-worktrees).
 - `pnpm check`: oxfmt check, oxlint (type-aware), `tsc`, Vitest, then `check:ui` (raw colours, token contrast) and `check:rtl` (no physical left/right classes). `pnpm fix` formats and applies lint fixes.
