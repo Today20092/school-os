@@ -277,6 +277,8 @@ function LogRow({ entry, names }: { entry: PermissionEntry; names: Map<string, s
         return t("permissions.logSavedRole", { actor, role: entry.after.name });
       case "staffRole.deleted":
         return t("permissions.logDeletedRole", { actor, role: entry.roleName });
+      default:
+        return entry satisfies never;
     }
   };
   return (

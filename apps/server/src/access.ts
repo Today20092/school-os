@@ -86,7 +86,7 @@ export async function withAccess<P extends { id: PersonId }>(
         .from(t.section)
         .where(inArray(t.section.gradeLevel, levels))
     : [];
-  const limits = (scope: policy.RoleScope) => {
+  const limits = (scope: policy.RoleScope): Pick<policy.Access, "sectionIds" | "gradeLevels"> => {
     switch (scope.kind) {
       case "school":
         return { sectionIds: null, gradeLevels: [] };
@@ -99,6 +99,8 @@ export async function withAccess<P extends { id: PersonId }>(
             .map((s) => s.id),
           gradeLevels: scope.gradeLevels,
         };
+      default:
+        return scope satisfies never;
     }
   };
   return people.map((p) => ({
