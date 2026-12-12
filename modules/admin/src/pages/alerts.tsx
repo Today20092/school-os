@@ -1,5 +1,5 @@
 import { AlertTemplate, SMS_COST_PER_SEGMENT, smsSegments, type Alert } from "@school-os/contract";
-import { errorKind, hasRole } from "@school-os/contract";
+import { errorKind, holds } from "@school-os/contract";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +28,7 @@ export function EmergencyAlertsPage(search: { template?: AlertTemplate | undefin
   const { t, i18n } = useTranslation();
   const { time } = useFormat();
   const me = useMe();
-  const allowed = hasRole(me.person, "admin") && me.person.permissions.includes("principal");
+  const allowed = holds(me.person, "sendAlerts");
   const audience = useAlertAudience(allowed);
   const send = useSendAlert();
   const [template, setTemplate] = useState<AlertTemplate>(search.template ?? "closure");

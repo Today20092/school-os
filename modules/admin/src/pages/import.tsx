@@ -1,5 +1,11 @@
 import type { Decision, ImportPreview, ImportReport } from "@school-os/contract";
-import { errorKind, hasRole, IMPORT_COLUMNS, IMPORT_OPTIONAL_COLUMNS } from "@school-os/contract";
+import {
+  errorKind,
+  hasRole,
+  holds,
+  IMPORT_COLUMNS,
+  IMPORT_OPTIONAL_COLUMNS,
+} from "@school-os/contract";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorText } from "@school-os/ui/components/error-text";
@@ -64,11 +70,11 @@ export function ImportPage({ section }: { section?: string | undefined } = {}) {
   const { t } = useTranslation();
   const me = useMe();
   // A class's gradebook links here with its section, to import that class from Google Classroom.
-  const has = (p: string) =>
-    hasRole(me.person, "admin") && me.person.permissions.some((x) => x === p);
-  const [kind, setKind] = useState<Kind>(section && has("principal") ? "classroom" : "students");
+  const people = holds(me.person, "managePeople");
+  const grades = holds(me.person, "importGrades");
+  const [kind, setKind] = useState<Kind>(section && grades ? "classroom" : "students");
   // A teacher imports only their own Google Classroom class (owner, 2026-12-10).
-  if (!has("principal") && !has("office") && hasRole(me.person, "teacher"))
+  if (!people && hasRole(me.person, "teacher"))
     return (
       <Page width="narrow">
         <PageHeader
@@ -78,7 +84,7 @@ export function ImportPage({ section }: { section?: string | undefined } = {}) {
         <ClassroomImport initialSection={section} />
       </Page>
     );
-  if (!has("principal") && !has("office"))
+  if (!people)
     return (
       <Page width="narrow">
         <PageHeader title={t("import.title")} />
@@ -90,7 +96,7 @@ export function ImportPage({ section }: { section?: string | undefined } = {}) {
     "staff",
     "sections",
     "enrolment",
-    ...(has("principal") ? ["grades" as const, "classroom" as const] : []),
+    ...(grades ? ["grades" as const, "classroom" as const] : []),
   ];
   return (
     <Page width="narrow">

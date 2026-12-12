@@ -1,5 +1,5 @@
 import { MessageSquareIcon } from "lucide-react";
-import { hasRole } from "@school-os/contract";
+import { hasRole, holds } from "@school-os/contract";
 import type { ModuleManifest } from "@school-os/contract";
 
 export const manifest = {
@@ -15,7 +15,7 @@ export const manifest = {
       icon: MessageSquareIcon,
       helpSlug: "messages",
       // Billing staff handle money only (#26).
-      visible: (p) => !hasRole(p, "admin") || p.permissions.some((x) => x !== "billing"),
+      visible: (p) => !hasRole(p, "admin") || holds(p, "startConversations"),
       badge: "unread-messages",
     },
   ],

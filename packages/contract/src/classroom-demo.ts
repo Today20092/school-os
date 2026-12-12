@@ -10,7 +10,8 @@ import {
   type ClassroomSource,
 } from "./classroom.ts";
 import type { Category } from "./modules/gradebook.ts";
-import { isPrincipal, type Person, type Section } from "./schemas.ts";
+import { holds } from "./abilities.ts";
+import type { Person, Section } from "./schemas.ts";
 
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -30,7 +31,7 @@ export function demoClassroom(
 ): ClassroomSource {
   const mine = () =>
     school.sections.filter(
-      (s) => isPrincipal(school.viewer) || s.teacherIds.includes(school.viewer.id),
+      (s) => holds(school.viewer, "importGrades") || s.teacherIds.includes(school.viewer.id),
     );
   const check = () => {
     if (fail) throw new ClassroomError(fail);

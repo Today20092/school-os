@@ -59,6 +59,7 @@ export * from "./import-records.ts";
 export * from "./classroom.ts";
 export * from "./classroom-demo.ts";
 export * from "./oneroster.ts";
+export * from "./abilities.ts";
 export * from "./access.ts";
 export * from "./permissions.ts";
 export * from "./projects.ts";

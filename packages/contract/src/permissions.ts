@@ -1,12 +1,6 @@
 import type { ProcedurePath } from "./index.ts";
-import {
-  hasRole,
-  isOffice,
-  isPrincipal,
-  type AdminPermission,
-  type Person,
-  type Role,
-} from "./schemas.ts";
+import { holds } from "./abilities.ts";
+import { hasRole, isPrincipal, type AdminPermission, type Person, type Role } from "./schemas.ts";
 
 // The rules for changing someone's admin permissions (#26), used by the server.
 
@@ -27,7 +21,7 @@ export function planPermissionChange(
   requested: AdminPermission[],
 ): PermissionChange {
   const actor = admins.find((p) => p.id === actorId);
-  if (!actor || !isPrincipal(actor)) return { ok: false, code: "FORBIDDEN" };
+  if (!actor || !holds(actor, "manageRoles")) return { ok: false, code: "FORBIDDEN" };
   const person = admins.find((p) => p.id === personId);
   // Admin permissions need the admin role; anyone else is not found here.
   if (!person || !hasRole(person, "admin")) return { ok: false, code: "NOT_FOUND" };
@@ -56,7 +50,7 @@ export function planTeacherRole(
   person: Who | undefined,
   teacher: boolean,
 ): TeacherRoleChange {
-  if (!isPrincipal(actor)) return { ok: false, code: "FORBIDDEN" };
+  if (!holds(actor, "manageRoles")) return { ok: false, code: "FORBIDDEN" };
   if (!person || !mayHoldTeacherRole(person)) return { ok: false, code: "NOT_FOUND" };
   const before = [...person.roles];
   const after = teacher
@@ -66,7 +60,7 @@ export function planTeacherRole(
 }
 
 /** Only the office or a principal adds people to the school, from an import or by hand (issue 284). */
-export const mayCreatePeople = (actor: Who) => isOffice(actor);
+export const mayCreatePeople = (actor: Who) => holds(actor, "managePeople");
 
 /**
  * What a signed-in person with no role may still call: who they are, their language, and View as's

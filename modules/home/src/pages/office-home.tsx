@@ -16,7 +16,7 @@ import {
   longDate,
   personName,
 } from "@school-os/ui/lib/format";
-import { canAnnounce, errorKind } from "@school-os/contract";
+import { canAnnounce, errorKind, holds } from "@school-os/contract";
 import { ExportRegister, ReasonForm } from "@school-os/module-attendance";
 import { AnnouncementList } from "../widgets/announcement-list.tsx";
 import { NewAnnouncementButton } from "../widgets/announcement-form.tsx";
@@ -32,9 +32,9 @@ import { useAbsencesToday, useAnnouncements, useEvents, useLatestAlert, useMe } 
 export function OfficeHome() {
   const { t } = useTranslation();
   const me = useMe();
-  const billingOnly = !me.person.permissions.some((p) => p !== "billing");
-  const principal = me.person.permissions.includes("principal");
-  const latestAlert = useLatestAlert(principal);
+  const billingOnly = !holds(me.person, "viewStudents");
+  const sendsAlerts = holds(me.person, "sendAlerts");
+  const latestAlert = useLatestAlert(sendsAlerts);
   const latest = latestAlert.data;
   // An emergency sent today stays open until the principal sends "All clear".
   const open = latest && latest.template !== "allClear" && latest.sentAt.startsWith(me.today);
@@ -44,7 +44,7 @@ export function OfficeHome() {
         title={t(greetingKey(), { name: firstName(me.person) })}
         description={longDate(me.today)}
         actions={
-          principal && (
+          sendsAlerts && (
             <Link to="/alerts" className={buttonVariants({ variant: "destructive" })}>
               <messageIcon.urgent data-icon="inline-start" />
               {t("alerts.homeButton")}

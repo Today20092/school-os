@@ -9,8 +9,7 @@ import {
   contract,
   handsInOnline,
   hasRole,
-  isOffice,
-  isPrincipal,
+  holds,
   type Person,
   type PersonId,
   type RecordKind,
@@ -177,7 +176,7 @@ async function canReadFile(v: Viewing, key: string) {
     .where(sql`${t.lineItem.attachments} ${linked}`);
   const sectionIds = [...new Set(items.map((i) => i.sectionId))];
   if (sectionIds.length > 0) {
-    if (isOffice(viewing)) return true;
+    if (holds(viewing, "viewWork")) return true;
     const f = await factsOf(v);
     if (sectionIds.some((id) => f.teaches.has(id))) return true;
     const family = [
@@ -336,7 +335,7 @@ export const can = {
     allow(
       (await sectionIdsOf(db, viewing.id, "teacher", today)).includes(sectionId) ||
         (await coveredSectionIds(db, viewing.id, today)).includes(sectionId) ||
-        isOffice(viewing),
+        holds(viewing, "viewStudents"),
     ),
   /** A student's grades and work, and which classes' and whether held scores show (see workView). */
   studentWork: async (v: Viewing, studentId: PersonId) => {
@@ -346,7 +345,7 @@ export const can = {
   },
   /** A class's work and results: its teachers, Principal and Office. Cover teachers don't (issue 121). */
   readWork: async (v: Viewing, sectionId: SectionId) =>
-    allow(isOffice(v.viewer) || (await teachesToday(v, sectionId))),
+    allow(holds(v.viewer, "viewWork") || (await teachesToday(v, sectionId))),
   /**
    * A class's units and syllabus (issues 193, 202): a student enrolled today and their parents read
    * them as family; otherwise its teachers, Principal and Office as staff (readWork).
@@ -369,7 +368,7 @@ export const can = {
     // A student reads their own due dates; a parent the class's.
     if (enrolled)
       return { staff: false, studentId: enrolled.id === viewer.id ? viewer.id : undefined };
-    allow(isOffice(viewer) || (await teachesToday(v, sectionId)));
+    allow(holds(viewer, "viewWork") || (await teachesToday(v, sectionId)));
     return { staff: true, studentId: undefined };
   },
   /**
@@ -383,12 +382,12 @@ export const can = {
       (await sectionIdsOf(db, viewer.id, "student", today)).includes(sectionId)
     )
       return { student: true };
-    allow(isOffice(viewer) || (await teachesToday(v, sectionId)));
+    allow(holds(viewer, "viewWork") || (await teachesToday(v, sectionId)));
     return { student: false };
   },
   /** Setting and grading a class's work: its teachers and the Principal; the office only reads. */
   gradeWork: async (v: Viewing, sectionId: SectionId, studentId?: PersonId) => {
-    allow(isPrincipal(v.viewer) || (await teachesToday(v, sectionId)));
+    allow(holds(v.viewer, "changeGrades") || (await teachesToday(v, sectionId)));
     if (studentId) allow(!(await isOwnChild(v, studentId)));
   },
   /** Showing section events from other grades in the teacher's calendar. */
@@ -406,29 +405,29 @@ export const can = {
   uploadFile: (person: PersonRow) =>
     hasRole(person, "teacher") || hasRole(person, "admin") || hasRole(person, "student"),
   /** Every class in the school: Principal and Office. Billing sees no class lists. */
-  seeAllSections: (viewing: PersonRow) => isOffice(viewing),
+  seeAllSections: (viewing: PersonRow) => holds(viewing, "viewStudents"),
   /**
    * Classes a person may start conversations about: Principal and Office every class, a teacher
    * their own. Parents, students and Billing only reply.
    */
   messageClasses: (viewing: PersonRow) =>
-    isOffice(viewing)
+    holds(viewing, "startConversations")
       ? ("all" as const)
       : hasRole(viewing, "teacher")
         ? ("own" as const)
         : ("none" as const),
   /** Opening a thread they are not in, with a recorded reason: Principal and Office (docs/privacy.md). */
-  overseeThreads: (viewing: PersonRow) => allow(isOffice(viewing)),
+  overseeThreads: (viewing: PersonRow) => allow(holds(viewing, "overseeMessages")),
   /** Calendar feed switches are the principal's alone (#36). */
-  setFeeds: (viewing: PersonRow) => allow(isPrincipal(viewing)),
+  setFeeds: (viewing: PersonRow) => allow(holds(viewing, "manageCalendarFeeds")),
   /** Staff never mark or correct their own child's record (issue 119). */
   markStudent: async (v: Viewing, studentId: PersonId) => allow(!(await isOwnChild(v, studentId))),
   /** The school's daily register: absences, corrections and export. Principal and Office. */
-  keepRegister: (viewing: PersonRow) => allow(isOffice(viewing)),
+  keepRegister: (viewing: PersonRow) => allow(holds(viewing, "keepRegister")),
   /** Granting substitute cover: Principal and Office. */
-  grantCover: (actor: PersonRow) => allow(isOffice(actor)),
+  grantCover: (actor: PersonRow) => allow(holds(actor, "grantCover")),
   /** Adding students and families from a file: Principal and Office (issue 22). */
-  importPeople: (actor: PersonRow) => allow(isOffice(actor)),
+  importPeople: (actor: PersonRow) => allow(holds(actor, "managePeople")),
   /** Whether an import may create people, not just match them: Principal and Office (issue 284). */
   createPeople: (actor: PersonRow) => policy.mayCreatePeople(actor),
   /**
@@ -438,22 +437,22 @@ export const can = {
   importRecords: async (v: Viewing, kind: RecordKind | "classroom", sectionId?: SectionId) =>
     allow(
       kind === "classroom"
-        ? isPrincipal(v.viewer) ||
+        ? holds(v.viewer, "importGrades") ||
             (hasRole(v.viewer, "teacher") && !!sectionId && (await teachesToday(v, sectionId)))
         : kind === "grades"
-          ? isPrincipal(v.viewer)
-          : isOffice(v.viewer),
+          ? holds(v.viewer, "importGrades")
+          : holds(v.viewer, "managePeople"),
     ),
   /** Listing their Classroom classes: the principal, or a teacher with a class here today. */
   browseClassroom: async (v: Viewing) =>
-    allow(isPrincipal(v.viewer) || (await factsOf(v)).teaches.size > 0),
+    allow(holds(v.viewer, "importGrades") || (await factsOf(v)).teaches.size > 0),
   /** Staff permissions and their audit log: Principal only. */
-  readPermissions: (actor: PersonRow) => allow(isPrincipal(actor)),
+  readPermissions: (actor: PersonRow) => allow(holds(actor, "manageRoles")),
   /** Bulk exports that send records outside the school: Principal only (docs/privacy.md). */
-  exportRecords: (actor: PersonRow) => allow(isPrincipal(actor)),
-  readFeedback: (actor: PersonRow) => allow(isPrincipal(actor)),
+  exportRecords: (actor: PersonRow) => allow(holds(actor, "exportRecords")),
+  readFeedback: (actor: PersonRow) => allow(holds(actor, "readFeedback")),
   /** Granting admin permission sets: Principal only (#26). */
-  setPermissions: (actor: PersonRow) => allow(isPrincipal(actor)),
+  setPermissions: (actor: PersonRow) => allow(holds(actor, "manageRoles")),
   /** Substitute cover goes only to teachers, so only teachers have covered classes. */
   cover: (person: PersonRow) => hasRole(person, "teacher"),
   /** Conference slots are a teacher's own times (issue 205). */
@@ -465,18 +464,20 @@ export const can = {
   /** Editing or moving a project: its owner, its helpers and the Principal. */
   editProject: (person: PersonRow, project: { ownerId: string; helperIds: string[] }) =>
     allow(
-      project.ownerId === person.id || project.helperIds.includes(person.id) || isPrincipal(person),
+      project.ownerId === person.id ||
+        project.helperIds.includes(person.id) ||
+        holds(person, "manageProjects"),
     ),
   /** Deleting a project: its owner and the Principal. */
   deleteProject: (person: PersonRow, project: { ownerId: string }) =>
-    allow(project.ownerId === person.id || isPrincipal(person)),
+    allow(project.ownerId === person.id || holds(person, "manageProjects")),
   /** Emergency texts to every family (#23): Principal only, as the contract says. */
-  sendAlerts: (person: PersonRow) => allow(isPrincipal(person)),
+  sendAlerts: (person: PersonRow) => allow(holds(person, "sendAlerts")),
   /** Webhooks send the school's events to outside systems (#34): Principal only. */
-  manageWebhooks: (person: PersonRow) => allow(isPrincipal(person)),
+  manageWebhooks: (person: PersonRow) => allow(holds(person, "manageWebhooks")),
   /** The audit log: the Principal reads all of it, other staff their own actions, families none. */
   readAudit: (viewing: Pick<Person, "roles" | "permissions">) =>
-    isPrincipal(viewing)
+    holds(viewing, "readAudit")
       ? ("all" as const)
       : hasRole(viewing, "admin") || hasRole(viewing, "teacher")
         ? ("own" as const)

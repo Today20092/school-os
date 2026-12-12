@@ -1,4 +1,4 @@
-import { errorKind, hasRole, type Project } from "@school-os/contract";
+import { errorKind, hasRole, holds, type Project } from "@school-os/contract";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,7 +52,7 @@ export function ProjectsPage() {
   const isMine = (p: Project) => p.ownerId === person.id || p.helperIds.includes(person.id);
   const shown = mine ? all.filter(isMine) : all;
   const open = all.find((p) => p.id === openId);
-  const canEdit = (p: Project) => isMine(p) || person.permissions.includes("principal");
+  const canEdit = (p: Project) => isMine(p) || holds(person, "manageProjects");
   const show = (id?: string, move?: PendingMove) => {
     setPending(move);
     setOpenId(id);
@@ -149,9 +149,7 @@ export function ProjectsPage() {
         staff={staff}
         log={data.data?.log.filter((e) => e.subjectId === open?.id) ?? []}
         editable={open ? canEdit(open) : false}
-        deletable={
-          !!open && (open.ownerId === person.id || person.permissions.includes("principal"))
-        }
+        deletable={!!open && (open.ownerId === person.id || holds(person, "manageProjects"))}
         pending={pending}
         onClose={() => show(undefined)}
       />

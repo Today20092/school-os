@@ -1,13 +1,7 @@
 // The privacy decisions the fake school and the server share (issue 150, docs/privacy.md, ADR 0007).
 // Each side gathers the facts from its own store; these pure functions decide.
-import {
-  type Audience,
-  hasRole,
-  isOffice,
-  type Person,
-  type PersonId,
-  type SectionId,
-} from "./schemas.ts";
+import { type Audience, hasRole, type Person, type PersonId, type SectionId } from "./schemas.ts";
+import { holds } from "./abilities.ts";
 
 /** A dated row is in force on `day`; a missing start or end date is open (issue 121). */
 export const inForce = (
@@ -45,7 +39,8 @@ export function canSeeStudent(
   enrolledToday: readonly SectionId[],
 ) {
   // A teacher-parent sees their own child as a parent, never through the teacher rule.
-  if (isSelf(v, studentId) || isOwnChild(v, studentId) || isOffice(v.person)) return true;
+  if (isSelf(v, studentId) || isOwnChild(v, studentId) || holds(v.person, "viewStudents"))
+    return true;
   return hasRole(v.person, "teacher") && enrolledToday.some((id) => v.teaches.has(id));
 }
 
@@ -73,7 +68,7 @@ export function workView(
     return v.children.some((c) => c.studentId === studentId && c.seesGrades)
       ? { seesHeld: false, sectionIds: [...classes] }
       : undefined;
-  if (isOffice(v.person)) return { seesHeld: true, sectionIds: [...classes] };
+  if (holds(v.person, "viewWork")) return { seesHeld: true, sectionIds: [...classes] };
   if (!hasRole(v.person, "teacher")) return undefined;
   const sectionIds = classes.filter((id) => v.teaches.has(id));
   return sectionIds.length > 0 ? { seesHeld: true, sectionIds } : undefined;

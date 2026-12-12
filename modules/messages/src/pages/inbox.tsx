@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { errorKind, hasRole } from "@school-os/contract";
+import { errorKind, hasRole, holds } from "@school-os/contract";
 import { InboxIcon, PencilIcon, SearchIcon, StarIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,9 +51,7 @@ export function InboxPage({
   const showClassFilter = !hasRole(me.person, "parent") && classes.length > 1;
   const canWrite = (recipients.data?.length ?? 0) > 0;
   // Principal and Office may open others' threads with a reason; the server checks it again.
-  const canOversee =
-    hasRole(me.person, "admin") &&
-    me.person.permissions.some((x) => x === "principal" || x === "office");
+  const canOversee = holds(me.person, "overseeMessages");
   const open = all.find((th) => th.id === threadId);
   const detailOpen = compose || !!threadId;
   // Below md (no sidebar beside the page) an open chat fills the screen, like any messaging app.
