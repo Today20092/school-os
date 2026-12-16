@@ -70,6 +70,28 @@ pnpm --filter @school-os/web dev   # the app alone, passing API calls on to port
 
 Every browser check runs on the real stack (`apps/web/playwright.config.ts`): it builds the app, seeds its own `school_os_e2e` and `school_os_e2e_control` databases (so it never wipes your dev school), and serves the build from `apps/server` on port 4291 with the clock at the fake school's day. Specs sign in with `apps/web/e2e/sign-in.ts`. Its projects are `desktop` and `phone` (`pnpm check:speed`), `layout` (`pnpm check:layout`), `journeys`, and `server` (`pnpm check:e2e:server`, `server*.e2e.ts`, which fail on any console error). It needs `pnpm db:up`; CI gives each e2e job its own PostgreSQL service.
 
+## Load tests
+
+`pnpm load` (`apps/server/load.ts`, issue 443) measures how one server holds up in a school day's busiest moments. It needs `pnpm db:up` and takes a few minutes. It seeds the fake school into its own `school_os_load` and `school_os_load_control` databases, adds four copies of each student to the same classes (290 students, so a class holds 30), then runs each scenario on a freshly started server in development mode:
+
+- **Classroom burst**: 30 signed-in students of one class open their home screen and the same assignment at the same moment.
+- **Morning rush**: 250 staff and students sign in over 30 seconds, and each opens their home screen.
+- **Outage reconnect**: every teacher's device comes back online at once and sends its queue in order (each class's attendance, a score for each student on one assignment, and a reply in a thread), with idempotency keys as the offline queue sends them. Then every change is sent again at once, as if every answer was lost. Each change must be saved once: no student marked twice, no result saved twice, one message per reply. Marks and scores replace themselves (a fixed mark ID, a unique result), so the message count is what tests the idempotency keys; the other two guard those constraints.
+
+It prints a table: p50 and p95 latency for reads and writes (sign-ins count as writes), the share of calls that failed, the server's peak resident memory, the peak memory of the `school-os-pg` container (every database on it, not only this school; "unknown" without Docker) and the most connections the school's database held, against the school pool's 4. It exits 1 when a scenario has a failed call, a duplicate, or a server plus PostgreSQL peak over 2 GB. Pool exhaustion shows as failed calls: a request waits 5 seconds for a connection, then fails with a 500.
+
+The connection count can read one above 4 for a moment while a closed connection's backend exits.
+
+The numbers depend on the machine and on what else uses the shared PostgreSQL, so compare runs on the same machine. Baseline, 2026-12-16, on a Windows development PC (Ryzen 9 3950X, PostgreSQL in Docker on WSL, shared with other threads):
+
+| Scenario | Requests | Read p50 / p95 | Write p50 / p95 | Errors | Server peak | PostgreSQL peak |
+| --- | --- | --- | --- | --- | --- | --- |
+| Classroom burst | 180 | 1719 / 1773 ms | - | 0% | 276 MiB | 863 MiB |
+| Morning rush | 1483 | 39 / 54 ms | 12 / 19 ms | 0% | 274 MiB | 916 MiB |
+| Outage reconnect | 788 | - | 254 / 1631 ms | 0% | 276 MiB | 919 MiB |
+
+What it shows: the server and PostgreSQL together peak near 1.2 GB, inside the 2 GB budget (and the PostgreSQL figure counts every database on the shared container), and the bottleneck is the school's pool of 4 connections. In the classroom burst all 180 reads queue for those 4, so even the fastest waits about 1.7 seconds. While other threads loaded the shared PostgreSQL, the same burst and the morning rush failed with 500s: requests waited the pool's 5 seconds for a connection and gave up. Tune the pool size and connection wait against these numbers.
+
 ## The fake school
 
 `packages/fake-data` builds Cedar Hill Academy, a small K–12 school, from a fixed seed, so every run has the same people. `pnpm db:seed`, `pnpm dev` and the tests load it into PostgreSQL; the app never imports it. The school's "today" is **Wednesday, December 9, 2026**, in quarter 2.

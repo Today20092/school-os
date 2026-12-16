@@ -28,6 +28,7 @@
     "verify:screen": "node scripts/verify-screen.mjs",
     "screenshots": "node scripts/screenshots/main.mjs",
     "check:db": "node scripts/check-db.mjs",
+    "load": "node apps/server/load.ts",
     "check:rtl": "node scripts/check-logical-direction.mjs apps/web/src apps/site/src modules packages/ui/src",
     "check:fast": "node scripts/check-fast.ts",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:ui && pnpm check:rtl",
