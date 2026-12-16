@@ -9,6 +9,7 @@ import {
   SubmissionDraft,
 } from "../assignments.ts";
 import { apiErrors } from "../errors.ts";
+import { IsoDateTime } from "../record.ts";
 import { BySection, ByStudent, api, id } from "../procedure.ts";
 import { Category, LineItem, Result } from "./gradebook.ts";
 import { PersonId, Section, SectionId } from "../schemas.ts";
@@ -118,7 +119,7 @@ export const assignmentsProcedures = {
     })
     .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
     .input(DueDateInput)
-    .output(z.object({ dueAt: z.string().describe("ISO 8601 date and time") })),
+    .output(z.object({ dueAt: IsoDateTime })),
   setPosted: api
     .route({
       method: "PUT",

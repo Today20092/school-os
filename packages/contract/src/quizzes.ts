@@ -1,6 +1,7 @@
 // Quizzes (issue 194): a quiz is an assignment handed in as "quiz". The questions live here; the
 // score lands on the assignment's result, so posting, the gradebook and the to-do list work unchanged.
 import * as z from "zod";
+import { IsoDateTime } from "./record.ts";
 import { PersonId } from "./schemas.ts";
 
 const prompt = z.string().trim().min(1).max(2000);
@@ -149,10 +150,7 @@ export const QuizAccommodation = z.object({
   extraMinutes: z.number().int().min(0).max(600),
   extraAttempts: z.number().int().min(0).max(10),
   /** This student's own due date, or null to keep the assignment's. Late marking uses it. */
-  dueAt: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)
-    .nullable(),
+  dueAt: IsoDateTime.nullable(),
 });
 
 export const QuizDraft = z

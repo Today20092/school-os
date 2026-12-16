@@ -2,10 +2,10 @@
 // assignment is a gradebook line item (ADR 0005); its results are the gradebook's results.
 import * as z from "zod";
 import { type DueDate, LineItem, Result, ResultStatus } from "./modules/gradebook.ts";
+import { IsoDateTime } from "./record.ts";
 import { Person, PersonId, SectionId, WorkKind } from "./schemas.ts";
 
 const id = z.string().min(1);
-const IsoDateTime = z.string().describe("ISO 8601 date and time");
 
 /** A file in the school's file storage (POST /files gives the key), or a web link. */
 export const WorkAttachment = z.discriminatedUnion("kind", [

@@ -94,7 +94,7 @@ export const discussionsProcedures = {
           .object({
             categoryId: id,
             pointsPossible: z.number().positive().max(10_000),
-            dueAt: z.string().describe("ISO 8601 date and time"),
+            dueAt: IsoDateTime,
           })
           .nullable(),
       }),
