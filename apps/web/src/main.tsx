@@ -45,7 +45,8 @@ const { client, queue } = createServerClient({
   storage: browserStorage,
   onSignedOut: () => sessionEnded(queryClient),
   // Screens then show what the server saved before the change leaves the queue.
-  onSent: (change) => refresh(queryClient, changedBy(change.path)),
+  onSent: (changes) =>
+    refresh(queryClient, [...new Set(changes.flatMap((c) => changedBy(c.path)))]),
 });
 startOfflineQueue(queue);
 // The server's file storage.

@@ -27,7 +27,9 @@ export function useSetLanguage() {
   const queryClient = useQueryClient();
   return useMutation(
     api.core.setLanguage.mutationOptions({
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.core.me.key() }),
+      // A queued change resolves to undefined: refreshing now would show the old language.
+      onSuccess: (result) =>
+        result && queryClient.invalidateQueries({ queryKey: api.core.me.key() }),
     }),
   );
 }

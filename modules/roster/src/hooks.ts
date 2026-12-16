@@ -91,7 +91,11 @@ export function useSaveAssignment() {
 
 export function useGrade() {
   const api = useApi();
-  return useMutation(api.assignments.grade.mutationOptions({ onSuccess: useRefreshWork() }));
+  const refresh = useRefreshWork();
+  // A queued grade resolves to undefined: refreshing now would show the server without it.
+  return useMutation(
+    api.assignments.grade.mutationOptions({ onSuccess: (result) => result && refresh() }),
+  );
 }
 
 export function useSetPosted() {

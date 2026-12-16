@@ -36,8 +36,8 @@ export function createServerClient(options: {
   storage: Storage;
   /** The server answered 401 to any call: the session ended or was revoked. */
   onSignedOut?: (() => void) | undefined;
-  /** A queued change was saved: refresh what screens show. */
-  onSent?: ((change: QueuedChange) => Promise<unknown>) | undefined;
+  /** Queued changes were saved: refresh what screens show (once per flush). */
+  onSent?: ((changes: readonly QueuedChange[]) => Promise<unknown>) | undefined;
   /** Defaults to CALL_TIMEOUT_MS. */
   timeoutMs?: number | undefined;
   /** Defaults to the browser's fetch; the screen tests send to the server in their own process. */

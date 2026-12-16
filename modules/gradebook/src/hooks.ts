@@ -41,7 +41,9 @@ export function useSetResult({ onError }: { onError: () => void }) {
   return useMutation(
     api.gradebook.setResult.mutationOptions({
       onError,
-      onSuccess: () =>
+      // A queued score resolves to undefined: refreshing now would show the server without it.
+      onSuccess: (result) =>
+        result &&
         Promise.all([
           queryClient.invalidateQueries({ queryKey: api.gradebook.key() }),
           queryClient.invalidateQueries({ queryKey: api.assignments.key() }),

@@ -109,8 +109,8 @@ function storedList<T>(storage: Storage, key: string, schema: z.ZodType<T>) {
 export function createOfflineQueue(options: {
   storage: Storage;
   send: (change: QueuedChange) => Promise<unknown>;
-  /** After a queued change is saved, before it leaves the queue: refresh what screens show. */
-  onSent?: ((change: QueuedChange) => Promise<unknown>) | undefined;
+  /** Once per flush that saved changes, before they leave the queue: refresh what screens show. */
+  onSent?: ((changes: readonly QueuedChange[]) => Promise<unknown>) | undefined;
   lock?: Lock | undefined;
 }) {
   const { storage, send, onSent, lock = browserLock } = options;
@@ -153,18 +153,32 @@ export function createOfflineQueue(options: {
   };
 
   const sendAll = async () => {
-    // Reads the queue afresh each time, so a change added during the flush (here or in another tab)
-    // is sent too.
-    for (let change = mine()[0]; change; change = mine()[0]) {
-      try {
-        await send(change);
-        await onSent?.(change).catch(() => undefined);
-      } catch (error) {
-        if (worthRetrying(error) || isUnauthorized(error)) return;
-        // The screen said it was saved, so the refusal must not vanish silently.
-        refuse(change, error);
+    // Saved changes stay queued until one refresh after the whole flush, so screens never show the
+    // server's value without them, and 30 queued scores mean one refresh, not 30 (issue 528).
+    const saved = new Set<string>();
+    const sent: QueuedChange[] = [];
+    const next = () => mine().find((c) => !saved.has(c.key));
+    try {
+      // Reads the queue afresh each time, so a change added during the flush (here or in another
+      // tab) is sent too.
+      for (let change = next(); change; change = next()) {
+        try {
+          await send(change);
+          saved.add(change.key);
+          sent.push(change);
+        } catch (error) {
+          if (worthRetrying(error) || isUnauthorized(error)) return;
+          // The screen said it was saved, so the refusal must not vanish silently.
+          refuse(change, error);
+          drop(change.key);
+        }
       }
-      drop(change.key);
+    } finally {
+      if (saved.size) {
+        await onSent?.(sent).catch(() => undefined);
+        queue.update((list) => list.filter((c) => !saved.has(c.key)));
+        notify();
+      }
     }
   };
   let flushing: Promise<void> | undefined;
