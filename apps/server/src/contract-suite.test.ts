@@ -271,6 +271,26 @@ describePostgres("core contract and refusals", () => {
     expect(await ids(teacher)).not.toContain(b!.id);
   });
 
+  it("conferences: a time already gone today can't be offered or booked (issue 525)", async () => {
+    const { setNow } = await import("./clock.ts");
+    const date = await today(); // 10:00 at the school, on FAKE_SCHOOL_NOW.
+    const teacher = as(DEMO.teacher);
+    const run = { date, time: "09:00", minutes: 15, count: 1 };
+    expect(await code(teacher.conferences.offer(run))).toBe("BAD_REQUEST");
+    const [slot] = await teacher.conferences.offer({ ...run, time: "11:00" });
+    try {
+      setNow(`${date}T20:00:00Z`); // 15:00 at the school: the 11:00 slot has gone.
+      expect(
+        await code(
+          as(DEMO.parent).conferences.book({ slotId: slot!.id, studentId: DEMO.student612 }),
+        ),
+      ).toBe("BAD_REQUEST");
+    } finally {
+      setNow(FAKE_SCHOOL_NOW);
+    }
+    await teacher.conferences.cancel({ slotId: slot!.id });
+  });
+
   it("projects are staff work; alerts and webhooks are the Principal's", async () => {
     expect(await code(as(DEMO.parent).projects.list())).toBe("FORBIDDEN");
     expect(await code(as(DEMO.student612).projects.list())).toBe("FORBIDDEN");

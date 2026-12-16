@@ -167,7 +167,7 @@ export const conferences = {
   list: os.conferences.list.handler(({ context }) => visibleSlots(context)),
 
   offer: os.conferences.offer.handler(async ({ context, input }) => {
-    const { db, schoolId, viewer: me, today } = context;
+    const { db, schoolId, viewer: me } = context;
     can.offerConferences(me);
     const first = `${input.date}T${input.time.slice(0, 5)}:00`;
     const slots = Array.from({ length: input.count }, (_, i) => {
@@ -181,8 +181,9 @@ export const conferences = {
       };
     });
     const end = addMinutes(first, input.count * input.minutes);
-    // Past dates, and a run that spills past midnight, are mistakes.
-    if (input.date < today || end.slice(0, 10) !== input.date) throw new ORPCError("BAD_REQUEST");
+    // A start already gone, and a run that spills past midnight, are mistakes.
+    if (first < (await schoolNow(db)) || end.slice(0, 10) !== input.date)
+      throw new ORPCError("BAD_REQUEST");
     await db.transaction(async (tx) => {
       await lock(tx, `conference-teacher:${me.id}`);
       // The run is back to back, so it overlaps a slot exactly when its whole span does.
@@ -203,6 +204,8 @@ export const conferences = {
     const [slot] = await visibleSlots(context, input.slotId);
     if (!slot) throw new ORPCError("NOT_FOUND");
     if (!slot.studentIds.includes(input.studentId)) throw new ORPCError("FORBIDDEN");
+    // The list keeps all of today's slots, so one that has already started is refused here.
+    if (slot.startsAt < (await schoolNow(db))) throw new ORPCError("BAD_REQUEST");
     // A parent can't be in two meetings at once: any of their children counts. A half-sibling in
     // the child's other home isn't theirs, so that booking neither blocks nor shows (issue 281).
     const family = [

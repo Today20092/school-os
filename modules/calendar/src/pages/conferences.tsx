@@ -90,13 +90,20 @@ export function ConferencesPage() {
   );
 }
 
-function FamilySection({ students, slots }: { students: Person[]; slots: ConferenceSlot[] }) {
+export function FamilySection({
+  students,
+  slots,
+}: {
+  students: Person[];
+  slots: ConferenceSlot[];
+}) {
   const { t } = useTranslation();
   const fmt = useFormat();
   const { book, cancel } = useConferenceChange();
   const busy = book.isPending || cancel.isPending;
+  const bookKind = errorKind(book.error);
   // Another family may have taken the time a moment ago.
-  const taken = ["conflict", "notFound"].includes(errorKind(book.error));
+  const taken = ["conflict", "notFound"].includes(bookKind);
   // Or the family already has a meeting then; the server names which one.
   const clashWith = ConferenceClash.safeParse(
     book.error && "data" in book.error ? book.error.data : undefined,
@@ -125,7 +132,14 @@ function FamilySection({ students, slots }: { students: Person[]; slots: Confere
                 day: fmt.day(clash),
                 time: fmt.time(clash),
               })
-            : t(taken ? "conferences.family.taken" : "conferences.failed")}
+            : t(
+                taken
+                  ? "conferences.family.taken"
+                  : // The time started while the page was open (issue 525).
+                    bookKind === "badRequest"
+                    ? "conferences.family.passed"
+                    : "conferences.failed",
+              )}
         </ErrorText>
       )}
       {!rows.length ? (
