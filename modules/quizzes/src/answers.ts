@@ -1,4 +1,4 @@
-import { blankParts, type QuizAnswer, type QuizQuestionForStudent } from "@school-os/contract";
+import { blankParts, QuizAnswer, type QuizQuestionForStudent } from "@school-os/contract";
 
 /** A question's answer before the student touches it. */
 export function emptyAnswer(q: QuizQuestionForStudent): QuizAnswer {
@@ -24,6 +24,25 @@ export function emptyAnswer(q: QuizQuestionForStudent): QuizAnswer {
     default:
       return q satisfies never;
   }
+}
+
+/**
+ * The answers saved on this device before a reload, as `saveDraft` text. A saved answer is used
+ * only where it still fits its question; anything unreadable starts that question blank.
+ */
+export function restoreAnswers(questions: QuizQuestionForStudent[], saved: string): QuizAnswer[] {
+  let raw: unknown = [];
+  try {
+    raw = saved ? JSON.parse(saved) : [];
+  } catch {
+    // A damaged draft: start blank.
+  }
+  const list = Array.isArray(raw) ? raw : [];
+  return questions.map((q, i) => {
+    const empty = emptyAnswer(q);
+    const a = QuizAnswer.safeParse(list[i]);
+    return a.success && a.data.kind === empty.kind ? a.data : empty;
+  });
 }
 
 /** Fully answered: a partly matched or partly filled question still counts as blank. */

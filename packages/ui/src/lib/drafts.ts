@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 const PREFIX = "school-os:draft:";
-type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
 let owner = "";
 /**
@@ -26,11 +26,12 @@ function safely<T>(run: () => T): T | undefined {
   }
 }
 
-export const readDraft = (storage: DraftStorage, key: string) =>
-  (owner && safely(() => storage.getItem(stored(key)))) || "";
+// `storage` is undefined where the browser blocks site data: nothing is kept then.
+export const readDraft = (storage: DraftStorage | undefined, key: string) =>
+  (owner && storage && safely(() => storage.getItem(stored(key)))) || "";
 
-export function saveDraft(storage: DraftStorage, key: string, text: string) {
-  if (!owner) return;
+export function saveDraft(storage: DraftStorage | undefined, key: string, text: string) {
+  if (!owner || !storage) return;
   safely(() => (text ? storage.setItem(stored(key), text) : storage.removeItem(stored(key))));
 }
 
@@ -41,7 +42,8 @@ export function clearDrafts(storage: DraftStorage) {
   });
 }
 
-const browser = (): DraftStorage | undefined => safely(() => globalThis.localStorage);
+/** The browser's localStorage, or undefined where even reaching it throws (blocked site data). */
+export const deviceStorage = (): DraftStorage | undefined => safely(() => globalThis.localStorage);
 
 /**
  * A text field's value, saved on the device as the person types. Call `set("")` once it is sent.
@@ -51,20 +53,13 @@ const browser = (): DraftStorage | undefined => safely(() => globalThis.localSto
  * key's draft, never the last one's text.
  */
 export function useDraft(key: string, initial = "") {
-  const load = () => {
-    const storage = browser();
-    return (storage && readDraft(storage, key)) || initial;
-  };
+  const load = () => readDraft(deviceStorage(), key) || initial;
   const [state, setState] = useState(() => ({ key, text: load() }));
   const text = state.key === key ? state.text : load();
   const set = (next: string) => {
     setState({ key, text: next });
-    const storage = browser();
-    if (storage) saveDraft(storage, key, next);
+    saveDraft(deviceStorage(), key, next);
   };
-  const forget = () => {
-    const storage = browser();
-    if (storage) saveDraft(storage, key, "");
-  };
+  const forget = () => saveDraft(deviceStorage(), key, "");
   return [text, set, forget] as const;
 }

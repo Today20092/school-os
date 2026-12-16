@@ -9,7 +9,7 @@ import {
   type SectionId,
 } from "@school-os/contract";
 import { useApi } from "@school-os/contract/react";
-import { readDraft, saveDraft } from "@school-os/ui/lib/drafts";
+import { deviceStorage, readDraft, saveDraft, type DraftStorage } from "@school-os/ui/lib/drafts";
 
 /** The quiz with its answers, for the class's staff. Null before it has questions. */
 export function useQuiz(assignmentId: string) {
@@ -83,7 +83,7 @@ export function useMarkQuiz() {
 }
 
 /** Entries waiting on this device for the server. Anything unreadable counts as none. */
-export function readUnsent(storage: Storage, key: string): QuizLogEvent[] {
+export function readUnsent(storage: DraftStorage | undefined, key: string): QuizLogEvent[] {
   const text = readDraft(storage, key);
   if (!text) return [];
   try {
@@ -95,8 +95,11 @@ export function readUnsent(storage: Storage, key: string): QuizLogEvent[] {
   }
 }
 
-const writeUnsent = (storage: Storage, key: string, events: readonly QuizLogEvent[]) =>
-  saveDraft(storage, key, events.length > 0 ? JSON.stringify(events) : "");
+const writeUnsent = (
+  storage: DraftStorage | undefined,
+  key: string,
+  events: readonly QuizLogEvent[],
+) => saveDraft(storage, key, events.length > 0 ? JSON.stringify(events) : "");
 
 /**
  * A started attempt's leave-tab log (issue 308). Each entry waits on the device, scoped to this
@@ -109,16 +112,16 @@ export function useQuizLeaveLog(assignmentId: string, startedAt: string) {
   const key = `quiz-log:${assignmentId}:${startedAt}`;
 
   const flush = useCallback(() => {
-    const sending = readUnsent(localStorage, key).slice(0, QUIZ_LOG_LIMIT);
+    const sending = readUnsent(deviceStorage(), key).slice(0, QUIZ_LOG_LIMIT);
     if (sending.length === 0) return;
     const sent = new Set(sending.map((e) => e.id));
     // A failed send leaves the entries on the device for the next try; the server keeps each id once.
     mutateAsync({ assignmentId, events: sending }).then(
       () =>
         writeUnsent(
-          localStorage,
+          deviceStorage(),
           key,
-          readUnsent(localStorage, key).filter((e) => !sent.has(e.id)),
+          readUnsent(deviceStorage(), key).filter((e) => !sent.has(e.id)),
         ),
       () => {},
     );
@@ -133,16 +136,16 @@ export function useQuizLeaveLog(assignmentId: string, startedAt: string) {
   const note = useCallback(
     (kind: QuizLogEvent["kind"]) => {
       const event = { id: crypto.randomUUID(), kind, at: new Date().toISOString() };
-      writeUnsent(localStorage, key, [...readUnsent(localStorage, key), event]);
+      writeUnsent(deviceStorage(), key, [...readUnsent(deviceStorage(), key), event]);
       flush();
     },
     [key, flush],
   );
   return {
     note,
-    unsent: () => readUnsent(localStorage, key),
+    unsent: () => readUnsent(deviceStorage(), key),
     /** After the hand-in: the server has every entry. */
-    clear: () => writeUnsent(localStorage, key, []),
+    clear: () => writeUnsent(deviceStorage(), key, []),
   };
 }
 

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDrafts, readDraft, saveDraft, setDraftOwner, useDraft } from "./drafts.ts";
+import {
+  clearDrafts,
+  deviceStorage,
+  readDraft,
+  saveDraft,
+  setDraftOwner,
+  useDraft,
+} from "./drafts.ts";
 
 // One component's single state slot, kept across "renders", so useDraft runs without a DOM.
 type Slot = { key: string; text: string };
@@ -140,5 +147,19 @@ describe("useDraft", () => {
     expect(() => set("Hello")).not.toThrow();
     expect(useDraft("message:t1")[0]).toBe("Hello");
     expect(() => forget()).not.toThrow();
+  });
+
+  it("keeps nothing, and never throws, where even reaching storage throws (blocked site data)", () => {
+    setDraftOwner("student-a");
+    vi.stubGlobal("localStorage", undefined);
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+    expect(deviceStorage()).toBeUndefined();
+    expect(() => saveDraft(deviceStorage(), "quiz-log:a", "[]")).not.toThrow();
+    expect(readDraft(deviceStorage(), "quiz-log:a")).toBe("");
   });
 });
