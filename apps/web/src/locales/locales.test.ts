@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ErrorKind } from "@school-os/contract";
+import { ErrorKind, smsSegments } from "@school-os/contract";
 
 import { ar } from "./ar.ts";
 import { en } from "./en.ts";
@@ -23,6 +23,18 @@ describe("translations", () => {
     const kinds = [...ErrorKind.options].sort();
     expect(Object.keys(en.errors).sort()).toEqual(kinds);
     expect(Object.keys(ar.errors).sort()).toEqual(kinds);
+  });
+
+  it("fits every default emergency alert text in one SMS", () => {
+    // The fake school's short name; a longer real one eats into the margin.
+    const school = "Cedar Hill";
+    const over = [en, ar].flatMap((lang) =>
+      Object.entries(lang.alerts.text)
+        .map(([tpl, text]) => [tpl, smsSegments(text.replace("{{school}}", school))] as const)
+        .filter(([, sms]) => sms.segments > 1)
+        .map(([tpl, sms]) => `${lang === en ? "en" : "ar"} ${tpl}: ${sms.length}/${sms.single}`),
+    );
+    expect(over).toEqual([]);
   });
 
   it("gives Arabic plurals all six forms", () => {
