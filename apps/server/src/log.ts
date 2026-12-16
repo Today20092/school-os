@@ -5,14 +5,15 @@ import { config } from "./config.ts";
 
 type Level = "info" | "warn" | "error";
 
-/** One log line. An error in the fields keeps only its name, message and stack. */
+/**
+ * One log line. An error in the fields keeps only its kind: its message (and the stack, which
+ * starts with it) can carry query values such as a parent's email address.
+ */
 export function format(level: Level, message: string, fields: Record<string, unknown> = {}) {
   const reduced = Object.fromEntries(
     Object.entries(fields).map(([key, value]) => [
       key,
-      value instanceof Error
-        ? { name: value.name, message: value.message, stack: value.stack }
-        : value,
+      value instanceof Error ? errorKind(value) : value,
     ]),
   );
   return JSON.stringify({ level, message, ...reduced });

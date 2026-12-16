@@ -34,15 +34,13 @@ if (problems.length) {
 // A real school's clock is the real time, whatever CLOCK_START says.
 if (config.dev && config.CLOCK_START) startClockAt(config.CLOCK_START);
 
-// Last resort: log the error (name, message and stack, never request data) and let Docker restart us.
+// Last resort: log the error's kind (never its message) and let Docker restart us.
 process.on("uncaughtException", (error) => {
-  log.error("uncaught exception", { error });
+  log.error("uncaught exception", { error: errorKind(error) });
   process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
-  log.error("unhandled rejection", {
-    error: reason instanceof Error ? reason : new Error("non-Error rejection"),
-  });
+  log.error("unhandled rejection", { error: errorKind(reason) });
   process.exit(1);
 });
 
