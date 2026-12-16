@@ -82,9 +82,13 @@ headers=$(req -I "$base/")
 grep -qi 'x-content-type-options: nosniff' <<<"$headers" || fail "security headers"
 ok "web app, deep links, asset caching and security headers"
 
+# Strings only the fake school has (packages/fake-data); scripts/smoke-markers.test.ts keeps them true.
+fake_markers=(school-cedar-hill Abdullah-Rahman)
 for js in $(grep -o '/assets/[^"]*\.js' <<<"$html"); do
   body=$(req "$base$js")
-  [[ $body != *faker* ]] || fail "fake data in the production bundle: $js"
+  for marker in "${fake_markers[@]}"; do
+    [[ $body != *"$marker"* ]] || fail "fake data ($marker) in the production bundle: $js"
+  done
 done
 ok "the production bundle carries no fake data"
 
