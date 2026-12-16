@@ -53,8 +53,14 @@ export type ProcedurePath<T = Contract, P extends string = ""> = {
     ? `${P}${K}`
     : ProcedurePath<T[K], `${P}${K}.`>;
 }[keyof T & string];
-export type { ModuleManifest, ModuleNavItem } from "./module.ts";
-export { navFor } from "./module.ts";
+export type {
+  HomeKind,
+  ModuleManifest,
+  ModuleNavItem,
+  ModuleWidget,
+  SavedHomeLayout,
+} from "./module.ts";
+export { homeLayout, navFor, widgetsFor } from "./module.ts";
 export * from "./schemas.ts";
 export * from "./audit-entry.ts";
 export { isPrivateEndpoint, SafePath } from "./endpoints.ts";
