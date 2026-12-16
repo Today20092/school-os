@@ -23,6 +23,7 @@
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.7",
+    "i18next": "^27.2.11",
     "react": "^19.3.1"
   }
 }

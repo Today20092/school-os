@@ -1,3 +1,4 @@
+import type { ParseKeys } from "i18next";
 import type { ComponentType } from "react";
 import type { Person, Role } from "./schemas.ts";
 
@@ -5,7 +6,7 @@ import type { Person, Role } from "./schemas.ts";
 export type ModuleNavItem = {
   to: string;
   /** Translation key for the label, for example "nav.calendar". */
-  labelKey: string;
+  labelKey: ParseKeys;
   icon: ComponentType<{ className?: string }>;
   /** The help page for this screen: apps/help/src/content/docs/<helpSlug>.md (#29). */
   helpSlug: string;

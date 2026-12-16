@@ -1,6 +1,13 @@
 // What every import on the screen shares (#22): reading the chosen file, the preview of what a run
 // will do, and the download of the rows it left out.
-import { MAX_IMPORT_BYTES, parseCsv, type SkippedRow } from "@school-os/contract";
+import {
+  type ImportChange,
+  type ImportReason,
+  MAX_IMPORT_BYTES,
+  parseCsv,
+  type RecordChange,
+  type SkippedRow,
+} from "@school-os/contract";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert as Callout, AlertDescription, AlertTitle } from "@school-os/ui/components/alert";
@@ -18,10 +25,10 @@ import { FileUpIcon } from "lucide-react";
 
 export type Change = {
   line: number;
-  record: string;
+  record: RecordChange["record"] | ImportChange["record"];
   action: "create" | "update" | "skip";
   name: string;
-  reason?: string | undefined;
+  reason?: ImportReason | undefined;
   flag?: "editedSinceImport" | "readOnly" | undefined;
 };
 
@@ -97,9 +104,15 @@ export function FileChooser({
 const ACTIONS = ["create", "update", "skip"] as const;
 
 /** What the import will do: counts per record and action, then each list. Nothing is saved yet. */
-export function PlanTable({ changes, records }: { changes: Change[]; records: readonly string[] }) {
+export function PlanTable({
+  changes,
+  records,
+}: {
+  changes: Change[];
+  records: readonly Change["record"][];
+}) {
   const { t } = useTranslation();
-  const count = (record: string, action: Change["action"]) =>
+  const count = (record: Change["record"], action: Change["action"]) =>
     changes.filter((c) => c.record === record && c.action === action).length;
   const flagged = changes.flatMap((c) => (c.flag ? [{ ...c, flag: c.flag }] : []));
   return (

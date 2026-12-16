@@ -3,7 +3,7 @@
 // development and tests) and plans the run here, so both servers import the same way. A run only
 // writes `RecordOp`s, the same ones the CSV grades import uses.
 import * as z from "zod";
-import { normalizeEmail } from "./import.ts";
+import { type ImportProblem, normalizeEmail } from "./import.ts";
 import {
   gradeWindow,
   keptScore,
@@ -130,7 +130,8 @@ export function planClassroom(
   const refOf = (kind: "person" | "lineItem", sourceId: string) =>
     state.refs.find((r) => r.kind === kind && r.source === "classroom" && r.sourceId === sourceId)
       ?.recordId;
-  const skip = (code: string, detail: string) => plan.rowsSkipped.push({ line: 0, code, detail });
+  const skip = (code: ImportProblem, detail: string) =>
+    plan.rowsSkipped.push({ line: 0, code, detail });
   const change = (c: Omit<RecordsPlan["changes"][number], "line">) =>
     plan.changes.push({ line: 0, ...c });
   const studentChoice = new Map<string, "create" | "skip">();

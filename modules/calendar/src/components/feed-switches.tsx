@@ -8,7 +8,7 @@ import { PageSection } from "@school-os/ui/components/page";
 import { Skeleton } from "@school-os/ui/components/skeleton";
 import { useFeedSettings, useSetFeedSettings } from "../hooks.ts";
 
-const FEED_ROLES: Role[] = ["parent", "student", "teacher"];
+const FEED_ROLES = ["parent", "student", "teacher"] as const satisfies Role[];
 
 /** The principal's feed switches (#36): private feeds on or off, off by role, and the public feed. */
 export function FeedSwitches() {

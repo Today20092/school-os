@@ -87,3 +87,12 @@ describeServer("importing students and families", () => {
     expect(queryText("Match the columns")).toBe(false);
   });
 });
+
+describeServer("importing records", () => {
+  it("names an empty required column by its label", async () => {
+    await renderApp("/import", DEMO.principal);
+    await click(await findButton("Staff"));
+    await upload("staff_id,given_name,family_name,email", ["T-9,Adam,Haddad,"]);
+    expect(await findText("The “Email” column is empty.")).toBeTruthy();
+  });
+});

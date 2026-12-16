@@ -46,10 +46,12 @@ export function RecordsImport({ kind }: { kind: RecordKind }) {
     guess: Mapping;
   }>();
   // An empty required column is named by its label, not the template's column name.
-  const why = (s: SkippedRow) =>
-    t(`import.problem.${s.code}`, {
-      detail: s.code === "required" ? t(`import.field.${s.detail}`) : (s.detail ?? ""),
+  const why = (s: SkippedRow) => {
+    const blank = s.code === "required" && fields.find((f) => f.name === s.detail);
+    return t(`import.problem.${s.code}`, {
+      detail: blank ? t(`import.field.${blank.name}`) : (s.detail ?? ""),
     });
+  };
 
   const start = (csv: string, name: string, mapping: Mapping) => {
     setToMap(undefined);

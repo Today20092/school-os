@@ -22,6 +22,46 @@ export const IMPORT_COLUMNS = [
 /** Optional columns: the school's own student number, so a re-run updates instead of adding again. */
 export const IMPORT_OPTIONAL_COLUMNS = ["student_id"] as const;
 
+/** Why a file or a row can't import. Each has its text in the app's `import.problem`. */
+export const IMPORT_PROBLEMS = [
+  "empty",
+  "missingColumns",
+  "noStudentName",
+  "badGrade",
+  "badEmail",
+  "badPhone",
+  "noContact",
+  "decidedSkip",
+  "required",
+  "badDays",
+  "badTime",
+  "unknownTeacher",
+  "noTeacherRole",
+  "unknownSection",
+  "unknownStudent",
+  "noCategory",
+  "badPoints",
+  "badDate",
+  "outsideYear",
+  "readOnly",
+  "badScore",
+  "emailTaken",
+  "ungraded",
+  "categorySkipped",
+] as const;
+export type ImportProblem = (typeof IMPORT_PROBLEMS)[number];
+
+/** Why a run leaves a record as it is. Each has its text in the app's `import.reason`. */
+export const IMPORT_REASONS = [
+  "unchanged",
+  "editedHere",
+  "alreadyHere",
+  "alreadyEnrolled",
+  "notInSchool",
+  "askOffice",
+] as const;
+export type ImportReason = (typeof IMPORT_REASONS)[number];
+
 /** Where an imported record came from (#22): a re-run finds the record by its source and source ID. */
 export type ImportRef = {
   kind: "person" | "section" | "lineItem";
@@ -36,7 +76,7 @@ export type ImportChange = {
   record: "student" | "guardian" | "family";
   action: "create" | "update" | "skip";
   name: string;
-  reason?: string | undefined;
+  reason?: ImportReason | undefined;
   flag?: ImportFlag | undefined;
 };
 
@@ -44,7 +84,7 @@ export type ImportChange = {
 export type ImportFlag = "editedSinceImport" | "readOnly";
 
 /** A file row that can't import, with its problem code or "decidedSkip". */
-export type SkippedRow = { line: number; code: string; detail?: string | undefined };
+export type SkippedRow = { line: number; code: ImportProblem; detail?: string | undefined };
 
 export type ImportRow = {
   line: number;
@@ -65,7 +105,7 @@ export type ImportRow = {
 export type RowProblem = {
   line: number;
   level: "error" | "warning";
-  code: string;
+  code: ImportProblem;
   detail?: string | undefined;
 };
 
@@ -614,7 +654,7 @@ export function planImport(
   }
   const rowsSkipped = [...skipLines]
     .sort((a, b) => a - b)
-    .map((line) => ({ line, code: "decidedSkip" }));
+    .map((line) => ({ line, code: "decidedSkip" as const }));
   return { families: planned, rowsSkipped, changes };
 }
 

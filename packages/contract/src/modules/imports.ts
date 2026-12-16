@@ -2,7 +2,7 @@ import * as z from "zod";
 import { SafePath } from "../endpoints.ts";
 import { apiErrors } from "../errors.ts";
 import { ClassroomDecisions } from "../classroom.ts";
-import { DECISIONS } from "../import.ts";
+import { DECISIONS, IMPORT_PROBLEMS, IMPORT_REASONS } from "../import.ts";
 import { api } from "../procedure.ts";
 import { SectionId } from "../schemas.ts";
 
@@ -26,10 +26,14 @@ const Change = z.object({
   record: z.enum(["student", "guardian", "family"]),
   action: z.enum(["create", "update", "skip"]),
   name: z.string(),
-  reason: z.string().optional(),
+  reason: z.enum(IMPORT_REASONS).optional(),
   flag: Flag,
 });
-const SkippedRow = z.object({ line: z.number(), code: z.string(), detail: z.string().optional() });
+const SkippedRow = z.object({
+  line: z.number(),
+  code: z.enum(IMPORT_PROBLEMS),
+  detail: z.string().optional(),
+});
 const Contact = z.string().optional();
 export const ImportPreview = z.object({
   rows: z.array(
@@ -48,7 +52,7 @@ export const ImportPreview = z.object({
     z.object({
       line: z.number(),
       level: z.enum(["error", "warning"]),
-      code: z.string(),
+      code: z.enum(IMPORT_PROBLEMS),
       detail: z.string().optional(),
     }),
   ),
@@ -92,7 +96,7 @@ export const RecordsPreview = z.object({
       record: z.enum(["staff", "section", "enrolment", "lineItem", "result", "student"]),
       action: z.enum(["create", "update", "skip"]),
       name: z.string(),
-      reason: z.string().optional(),
+      reason: z.enum(IMPORT_REASONS).optional(),
       flag: Flag,
     }),
   ),

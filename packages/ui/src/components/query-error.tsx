@@ -1,7 +1,11 @@
+import type { ParseKeys } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@school-os/ui/components/button";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { cn } from "@school-os/ui/lib/utils";
+
+/** The kinds with a message: "network" for the key "errors.network". */
+type KindOf<Key> = Key extends `errors.${infer Kind}` ? Kind : never;
 
 /**
  * Data that didn't load: the reason in the reader's language and a way to try again, in place of the
@@ -12,7 +16,7 @@ export function QueryError({
   onRetry,
   className,
 }: {
-  kind: string;
+  kind: KindOf<ParseKeys>;
   onRetry: () => unknown;
   className?: string;
 }) {

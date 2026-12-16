@@ -4,6 +4,8 @@
 import {
   type ColumnMapping,
   type ImportFlag,
+  type ImportProblem,
+  type ImportReason,
   type ImportRef,
   normalizeEmail,
   normalizePhone,
@@ -61,7 +63,7 @@ export type RecordChange = {
   record: "staff" | "section" | "enrolment" | "lineItem" | "result" | "student";
   action: "create" | "update" | "skip";
   name: string;
-  reason?: string | undefined;
+  reason?: ImportReason | undefined;
   flag?: ImportFlag | undefined;
 };
 
@@ -161,13 +163,13 @@ const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Dat
 /** Rows read through the mapping: `get(field)` is the trimmed cell, "" if absent. */
 function readTable(text: string, kind: RecordKind, mapping: ColumnMapping) {
   const [header, ...body] = parseCsv(text);
-  if (!header) return { fileProblem: { line: 1, code: "empty" }, rows: [] };
+  if (!header) return { fileProblem: { line: 1, code: "empty" as const }, rows: [] };
   const headers = Object.fromEntries(header.map((h, i) => [h.trim().toLowerCase(), i]));
   const at = (field: string) => headers[(mapping[field] ?? field).trim().toLowerCase()];
   const missing = RECORD_TEMPLATES[kind].required.filter((c) => at(c) === undefined);
   if (missing.length)
     return {
-      fileProblem: { line: 1, code: "missingColumns", detail: missing.join(", ") },
+      fileProblem: { line: 1, code: "missingColumns" as const, detail: missing.join(", ") },
       rows: [],
     };
   const rows = body.map((cells, i) => ({
@@ -226,7 +228,7 @@ export function keptScore(
   before: Result | undefined,
   next: { score: number; comment?: string | undefined },
   closed: boolean,
-): { reason: "unchanged" | "readOnly" | "editedHere"; flag?: ImportFlag } | undefined {
+): { reason: "readOnly" } | { reason: "unchanged" | "editedHere"; flag?: ImportFlag } | undefined {
   if (before?.score === next.score && (!next.comment || before.comment === next.comment))
     return { reason: "unchanged" };
   if (before && (before.readOnly || closed)) return { reason: "readOnly" };
@@ -244,7 +246,7 @@ export function planRecords(
   const plan: RecordsPlan = { changes: [], rowsSkipped: [], ops: [] };
   const { fileProblem, rows } = readTable(text, kind, mapping);
   if (fileProblem) return { ...plan, fileProblem };
-  const skip = (line: number, code: string, detail?: string) =>
+  const skip = (line: number, code: ImportProblem, detail?: string) =>
     plan.rowsSkipped.push({ line, code, ...(detail ? { detail } : {}) });
   const refOf = (refKind: ImportRef["kind"], sourceId: string) =>
     state.refs.find((r) => r.kind === refKind && r.source === "csv" && r.sourceId === sourceId)
