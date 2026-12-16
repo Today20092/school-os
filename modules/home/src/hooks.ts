@@ -1,12 +1,6 @@
 // The only file in this module that talks to the API (ADR 0002).
 // shortcut: home reads every area's procedures from here; move each area's hooks to its module when that module is ported.
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import type { Audience } from "@school-os/contract";
 import { useApi } from "@school-os/contract/react";
 
@@ -31,24 +25,21 @@ export function useTodo(studentId: string) {
   return useQuery(api.assignments.todo.queryOptions({ input: { studentId } }));
 }
 
-export function useToGrade() {
+/** Everything the student home shows, in one request. */
+export function useStudentHome() {
   const api = useApi();
-  return useQuery(api.assignments.toGrade.queryOptions());
+  return useQuery(api.home.student.queryOptions());
+}
+
+/** Everything the teacher home shows, in one request. */
+export function useTeacherHome() {
+  const api = useApi();
+  return useQuery(api.home.teacher.queryOptions());
 }
 
 export function useStudentAttendance(studentId: string) {
   const api = useApi();
   return useQuery(api.attendance.forStudent.queryOptions({ input: { studentId } }));
-}
-
-/** Today's attendance for several classes at once, in the same order. */
-export function useSectionsAttendance(sectionIds: string[]) {
-  const api = useApi();
-  return useQueries({
-    queries: sectionIds.map((sectionId) =>
-      api.attendance.sectionToday.queryOptions({ input: { sectionId } }),
-    ),
-  });
 }
 
 export function useAbsencesToday() {
@@ -86,7 +77,11 @@ export function useAnnouncementReach(audience: Audience | null) {
 function useRefreshAnnouncements() {
   const api = useApi();
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: api.announcements.list.key() });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: api.announcements.list.key() }),
+      queryClient.invalidateQueries({ queryKey: api.home.key() }),
+    ]);
 }
 
 export function useCreateAnnouncement() {
@@ -124,7 +119,11 @@ export function useSubmitWork() {
   const queryClient = useQueryClient();
   return useMutation(
     api.assignments.submit.mutationOptions({
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: api.assignments.key() }),
+      onSuccess: () =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: api.assignments.key() }),
+          queryClient.invalidateQueries({ queryKey: api.home.key() }),
+        ]),
     }),
   );
 }

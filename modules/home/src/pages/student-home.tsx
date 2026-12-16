@@ -6,13 +6,13 @@ import { WorkKindIcon } from "@school-os/ui/components/work-kind";
 import { Badge } from "@school-os/ui/components/badge";
 import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
 
-import { addDays, firstName, greetingKey, longDate, relativeDay } from "@school-os/ui/lib/format";
+import { firstName, greetingKey, longDate, relativeDay } from "@school-os/ui/lib/format";
 import { AnnouncementList } from "../widgets/announcement-list.tsx";
 import { TodoList } from "../widgets/todo-list.tsx";
 import { UpcomingEvents } from "../widgets/upcoming-events.tsx";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { QueryError } from "@school-os/ui/components/query-error";
-import { useAnnouncements, useEvents, useMe, useStudentGrades, useTodo } from "../hooks.ts";
+import { useMe, useStudentHome } from "../hooks.ts";
 
 /**
  * Grades 6–12. Students told us they don't know what's due, so the to-do list is
@@ -21,44 +21,32 @@ import { useAnnouncements, useEvents, useMe, useStudentGrades, useTodo } from ".
 export function StudentHome() {
   const { t } = useTranslation();
   const me = useMe();
-  const id = me.person.id;
-  const todo = useTodo(id);
-  const grades = useStudentGrades(id);
-  const announcements = useAnnouncements(id);
-  const events = useEvents(me.today, addDays(me.today, 21), id);
+  const home = useStudentHome();
+  const data = home.data;
+  const error = home.isError && <QueryError kind={errorKind(home.error)} onRetry={home.refetch} />;
 
-  const overdue = todo.data?.filter((x) => x.state === "overdue").length ?? 0;
-  const dueToday = todo.data?.filter((x) => x.state === "dueToday").length ?? 0;
-  const recent = (grades.data ?? [])
-    .flatMap((g) =>
-      g.recent.map((r) => ({ ...r, course: g.section.courseName, sectionId: g.section.id })),
-    )
-    .sort((a, b) => (b.result.gradedAt ?? "").localeCompare(a.result.gradedAt ?? ""))
-    .slice(0, 5);
+  const overdue = data?.todo.filter((x) => x.state === "overdue").length ?? 0;
+  const dueToday = data?.todo.filter((x) => x.state === "dueToday").length ?? 0;
 
   return (
     <Page>
       <PageHeader
         title={t(greetingKey(), { name: firstName(me.person) })}
-        description={
-          todo.data ? t("home.student.summary", { overdue, dueToday }) : longDate(me.today)
-        }
+        description={data ? t("home.student.summary", { overdue, dueToday }) : longDate(me.today)}
       />
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <PageSection title={t("home.student.todo")}>
-          {todo.data ? (
-            <TodoList items={todo.data} today={me.today} />
-          ) : todo.isError ? (
-            <QueryError kind={errorKind(todo.error)} onRetry={todo.refetch} />
+          {data ? (
+            <TodoList items={data.todo} today={me.today} />
           ) : (
-            <ListSkeleton rows={5} />
+            error || <ListSkeleton rows={5} />
           )}
         </PageSection>
         <div className="flex flex-col gap-8">
           <PageSection title={t("home.student.recentGrades")}>
-            {grades.data ? (
+            {data ? (
               <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
-                {recent.map(({ lineItem, result, course, sectionId }) => (
+                {data.recentGrades.map(({ lineItem, result, course, sectionId }) => (
                   <li key={result.id}>
                     <Link
                       to="/grades"
@@ -87,29 +75,19 @@ export function StudentHome() {
                   </li>
                 ))}
               </ul>
-            ) : grades.isError ? (
-              <QueryError kind={errorKind(grades.error)} onRetry={grades.refetch} />
             ) : (
-              <ListSkeleton />
+              error || <ListSkeleton />
             )}
           </PageSection>
           <PageSection title={t("home.announcements")}>
-            {announcements.data ? (
-              <AnnouncementList items={announcements.data} today={me.today} />
-            ) : announcements.isError ? (
-              <QueryError kind={errorKind(announcements.error)} onRetry={announcements.refetch} />
+            {data ? (
+              <AnnouncementList items={data.announcements} today={me.today} />
             ) : (
-              <ListSkeleton />
+              error || <ListSkeleton />
             )}
           </PageSection>
           <PageSection title={t("home.comingUp")}>
-            {events.data ? (
-              <UpcomingEvents events={events.data} />
-            ) : events.isError ? (
-              <QueryError kind={errorKind(events.error)} onRetry={events.refetch} />
-            ) : (
-              <ListSkeleton />
-            )}
+            {data ? <UpcomingEvents events={data.events} /> : error || <ListSkeleton />}
           </PageSection>
         </div>
       </div>

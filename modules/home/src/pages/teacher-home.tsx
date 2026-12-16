@@ -8,25 +8,11 @@ import { Button } from "@school-os/ui/components/button";
 import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
 import { statusIcon } from "@school-os/ui/lib/icons";
 
-import {
-  addDays,
-  clock,
-  firstName,
-  greetingKey,
-  longDate,
-  relativeDay,
-} from "@school-os/ui/lib/format";
+import { clock, firstName, greetingKey, longDate, relativeDay } from "@school-os/ui/lib/format";
 import { UpcomingEvents } from "../widgets/upcoming-events.tsx";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { QueryError } from "@school-os/ui/components/query-error";
-import {
-  useEvents,
-  useMe,
-  useSectionsAttendance,
-  useSections,
-  useThreads,
-  useToGrade,
-} from "../hooks.ts";
+import { useMe, useTeacherHome } from "../hooks.ts";
 
 /**
  * A teacher's day starts with attendance, then grading. Today's classes come
@@ -35,19 +21,12 @@ import {
 export function TeacherHome() {
   const { t } = useTranslation();
   const me = useMe();
-  const sections = useSections();
-  const toGrade = useToGrade();
-  const threads = useThreads();
-  const events = useEvents(me.today, addDays(me.today, 14));
-  const weekday = new Date(`${me.today}T00:00:00`).getDay() || 7;
-  const today = (sections.data ?? [])
-    .filter((s) => s.days.includes(weekday))
-    .sort((a, b) => a.startsAt - b.startsAt);
-  const attendance = useSectionsAttendance(today.map((s) => s.id));
+  const home = useTeacherHome();
+  const data = home.data;
+  const error = home.isError && <QueryError kind={errorKind(home.error)} onRetry={home.refetch} />;
   // Only the first class still waiting for attendance gets the loud status.
   const mayTake = (s: Section) => mayInClass(me.person, s, "takeAttendance");
-  const nextToTake = today.find((s, i) => attendance[i]?.data?.taken === false && mayTake(s));
-  const unread = (threads.data ?? []).filter((th) => th.unread && !th.archived);
+  const nextToTake = data?.today.find((c) => !c.taken && mayTake(c.section))?.section;
 
   return (
     <Page>
@@ -58,36 +37,30 @@ export function TeacherHome() {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-8">
           <PageSection title={t("home.teacher.today")}>
-            {sections.data ? (
+            {data ? (
               <ul className="flex flex-col divide-y rounded-xl border bg-card">
-                {today.map((s, i) => (
+                {data.today.map(({ section: s, taken }) => (
                   <TodayClass
                     key={s.id}
                     section={s}
-                    taken={attendance[i]?.data?.taken}
+                    taken={taken}
                     isNext={s.id === nextToTake?.id}
                     mayTake={mayTake(s)}
                   />
                 ))}
               </ul>
-            ) : sections.isError ? (
-              <QueryError kind={errorKind(sections.error)} onRetry={sections.refetch} />
             ) : (
-              <ListSkeleton rows={4} />
+              error || <ListSkeleton rows={4} />
             )}
           </PageSection>
           <PageSection title={t("home.teacher.toGrade")}>
-            {!toGrade.data ? (
-              toGrade.isError ? (
-                <QueryError kind={errorKind(toGrade.error)} onRetry={toGrade.refetch} />
-              ) : (
-                <ListSkeleton />
-              )
-            ) : toGrade.data.length === 0 ? (
+            {!data ? (
+              error || <ListSkeleton />
+            ) : data.toGrade.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("home.teacher.nothingToGrade")}</p>
             ) : (
               <ul className="flex flex-col divide-y rounded-xl border bg-card">
-                {toGrade.data.slice(0, 6).map(({ lineItem, section, waiting }) => (
+                {data.toGrade.map(({ lineItem, section, waiting }) => (
                   <li key={lineItem.id}>
                     <Link
                       to="/classes/$sectionId/grades"
@@ -120,17 +93,13 @@ export function TeacherHome() {
         </div>
         <div className="flex flex-col gap-8">
           <PageSection title={t("home.teacher.messages")}>
-            {!threads.data ? (
-              threads.isError ? (
-                <QueryError kind={errorKind(threads.error)} onRetry={threads.refetch} />
-              ) : (
-                <ListSkeleton rows={2} />
-              )
-            ) : unread.length === 0 ? (
+            {!data ? (
+              error || <ListSkeleton rows={2} />
+            ) : data.unread.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("home.teacher.noNewMessages")}</p>
             ) : (
               <ul className="flex flex-col gap-2">
-                {unread.map((th) => (
+                {data.unread.map((th) => (
                   <li key={th.id}>
                     <Link
                       to="/inbox"
@@ -141,7 +110,7 @@ export function TeacherHome() {
                         {th.subject}
                       </span>
                       <span dir="auto" className="line-clamp-2 text-sm text-muted-foreground">
-                        {th.messages.at(-1)?.body}
+                        {th.last}
                       </span>
                     </Link>
                   </li>
@@ -150,13 +119,7 @@ export function TeacherHome() {
             )}
           </PageSection>
           <PageSection title={t("home.comingUp")}>
-            {events.data ? (
-              <UpcomingEvents events={events.data} />
-            ) : events.isError ? (
-              <QueryError kind={errorKind(events.error)} onRetry={events.refetch} />
-            ) : (
-              <ListSkeleton />
-            )}
+            {data ? <UpcomingEvents events={data.events} /> : error || <ListSkeleton />}
           </PageSection>
         </div>
       </div>

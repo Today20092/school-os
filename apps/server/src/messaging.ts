@@ -3,7 +3,7 @@
 import { ORPCError } from "@orpc/server";
 import { type PersonId, type ThreadWithPeople } from "@school-os/contract";
 import { and, asc, desc, eq, getTableColumns, inArray, lte, sql } from "drizzle-orm";
-import { can, mustExist, authed, type Viewer } from "./access.ts";
+import { can, mustExist, authed, type SignedIn, type Viewer } from "./access.ts";
 import * as audit from "./audit.ts";
 import { schoolNow as stamp } from "./clock.ts";
 import { peopleById, sectionsWhere, toPerson } from "./core.ts";
@@ -200,25 +200,28 @@ async function recipients(db: SchoolDb, person: Viewer) {
   }));
 }
 
+/** The viewer's conversations, newest first (messaging.threads, home.teacher). */
+export async function threadsOf(context: SignedIn) {
+  const { db } = context;
+  const me = context.viewer;
+  const rows = await db
+    .select({ id: t.threadParticipant.threadId, last: sql<string>`max(${t.message.sentAt})` })
+    .from(t.threadParticipant)
+    .innerJoin(t.message, eq(t.message.threadId, t.threadParticipant.threadId))
+    .where(eq(t.threadParticipant.personId, me.id))
+    .groupBy(t.threadParticipant.threadId)
+    .orderBy(sql`max(${t.message.sentAt}) desc`, asc(t.threadParticipant.threadId))
+    // shortcut: older conversations can't be reached; add paging when a school needs them.
+    .limit(THREAD_LIMIT);
+  return threadViews(
+    db,
+    rows.map((r) => r.id),
+    me.id,
+  );
+}
+
 export const messaging = {
-  threads: os.messaging.threads.handler(async ({ context }) => {
-    const { db } = context;
-    const me = context.viewer;
-    const rows = await db
-      .select({ id: t.threadParticipant.threadId, last: sql<string>`max(${t.message.sentAt})` })
-      .from(t.threadParticipant)
-      .innerJoin(t.message, eq(t.message.threadId, t.threadParticipant.threadId))
-      .where(eq(t.threadParticipant.personId, me.id))
-      .groupBy(t.threadParticipant.threadId)
-      .orderBy(sql`max(${t.message.sentAt}) desc`, asc(t.threadParticipant.threadId))
-      // shortcut: older conversations can't be reached; add paging when a school needs them.
-      .limit(THREAD_LIMIT);
-    return threadViews(
-      db,
-      rows.map((r) => r.id),
-      me.id,
-    );
-  }),
+  threads: os.messaging.threads.handler(({ context }) => threadsOf(context)),
   recipients: os.messaging.recipients.handler(async ({ context }) =>
     recipients(context.db, context.viewer),
   ),

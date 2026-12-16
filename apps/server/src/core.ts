@@ -12,6 +12,7 @@ import {
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   type Context,
+  type SignedIn,
   can,
   coveredSectionIds,
   inForceOn,
@@ -87,6 +88,30 @@ export async function schoolRecord(db: SchoolDb, schoolId: string): Promise<Scho
   return { ...school, ...(billingTool && { billingTool }), gradingPeriods };
 }
 
+/** The classes a person sees: a student's when asked about one, else the viewer's own (core.sections, home.teacher). */
+export async function sectionsFor(context: SignedIn, input: { studentId?: PersonId | undefined }) {
+  const { db } = context;
+  const viewing = context.viewer;
+  const { studentId } = input;
+  if (studentId) {
+    await can.seeStudent(context, studentId);
+    return sectionsWhere(db, await sectionIdsOf(db, studentId, "student"));
+  }
+  const today = context.today;
+  const covered = can.cover(viewing) ? await coveredSectionIds(db, viewing.id, today) : [];
+  // Billing sees no class lists (docs/privacy.md); a limited role shows the classes it covers.
+  const ids = can.seeAllSections(viewing)
+    ? undefined
+    : [
+        ...(await sectionIdsOf(db, viewing.id, undefined, today)),
+        ...covered,
+        ...can.limitedSections(viewing),
+      ];
+  return (await sectionsWhere(db, ids)).map((s) =>
+    covered.includes(s.id) ? { ...s, covering: true as const } : s,
+  );
+}
+
 export const core = {
   me: os.core.me.handler(async ({ context }) => {
     const { db, schoolId } = context;
@@ -132,28 +157,7 @@ export const core = {
     return { ok: true };
   }),
 
-  sections: os.core.sections.handler(async ({ context, input }) => {
-    const { db } = context;
-    const viewing = context.viewer;
-    const { studentId } = input;
-    if (studentId) {
-      await can.seeStudent(context, studentId);
-      return sectionsWhere(db, await sectionIdsOf(db, studentId, "student"));
-    }
-    const today = context.today;
-    const covered = can.cover(viewing) ? await coveredSectionIds(db, viewing.id, today) : [];
-    // Billing sees no class lists (docs/privacy.md); a limited role shows the classes it covers.
-    const ids = can.seeAllSections(viewing)
-      ? undefined
-      : [
-          ...(await sectionIdsOf(db, viewing.id, undefined, today)),
-          ...covered,
-          ...can.limitedSections(viewing),
-        ];
-    return (await sectionsWhere(db, ids)).map((s) =>
-      covered.includes(s.id) ? { ...s, covering: true as const } : s,
-    );
-  }),
+  sections: os.core.sections.handler(({ context, input }) => sectionsFor(context, input)),
 
   roster: os.core.roster.handler(async ({ context, input }) => {
     const { db } = context;

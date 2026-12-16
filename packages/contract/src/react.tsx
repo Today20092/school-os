@@ -82,3 +82,5 @@ export function usePendingChanges(path: string): readonly unknown[] {
   const changes = useSyncExternalStore(pending.subscribe, pending.get, pending.get);
   return changes.flatMap((c) => (c.path === path ? [c.input] : []));
 }
+
+export { FRESH_FOR, type QueryScope, refresh, setFreshness } from "./freshness.ts";

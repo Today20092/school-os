@@ -19,7 +19,7 @@ import {
   TURNED_IN,
 } from "@school-os/contract";
 import { and, asc, desc, eq, gte, inArray, lt, or, type SQL, sql } from "drizzle-orm";
-import { can, inForceOn, ownStudentId, sectionIdsOf, authed } from "./access.ts";
+import { can, inForceOn, ownStudentId, sectionIdsOf, authed, type SignedIn } from "./access.ts";
 import { addDays, schoolNow } from "./clock.ts";
 import { present, sectionOf, sectionsWhere, studentsOn, wasStudentOf } from "./core.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
@@ -114,6 +114,102 @@ export async function handIn(
     dueAt,
   });
   return { submission: toSubmission(submission), result };
+}
+
+/** A student's due and overdue work, soonest first (assignments.todo, home.student). */
+export async function todoFor(context: SignedIn, input: { studentId: PersonId }) {
+  const { db } = context;
+  const view = await can.studentWork(context, input.studentId);
+  const today = context.today;
+  const horizon = addDays(today, 14);
+  const own = await dueDatesWhere(db, eq(t.dueDate.studentId, input.studentId));
+  // From the work itself: a student has no result row until they hand in or are graded.
+  const rows = await db
+    .select({ result: t.result, item: t.lineItem })
+    .from(t.lineItem)
+    .leftJoin(
+      t.result,
+      and(eq(t.result.lineItemId, t.lineItem.id), eq(t.result.studentId, input.studentId)),
+    )
+    .where(
+      and(
+        inArray(t.lineItem.sectionId, view.sectionIds),
+        // Work scheduled for a later day stays off the to-do list until then (issue 198).
+        view.seesHeld ? undefined : lt(t.lineItem.assignedAt, addDays(today, 1)),
+        // Only work the filter below can keep: due in the window, or overdue and marked missing.
+        or(
+          and(gte(t.lineItem.dueAt, today), lt(t.lineItem.dueAt, addDays(horizon, 1))),
+          and(lt(t.lineItem.dueAt, today), eq(t.result.status, "missing")),
+          // Work this student has their own date for; the filter below reads that date.
+          own.length
+            ? inArray(
+                t.lineItem.id,
+                own.map((d) => d.lineItemId),
+              )
+            : undefined,
+        ),
+      ),
+    );
+  const items = rows
+    .map(({ result: r, item: row }) => {
+      const item = { ...row, dueAt: dueAtFor(row, input.studentId, own) };
+      const due = item.dueAt.slice(0, 10);
+      const result = r && toResult(r);
+      const state = todoState(result, due, today);
+      return {
+        item,
+        result: !result || view.seesHeld || item.posted ? result : heldResult(result),
+        state,
+        due,
+      };
+    })
+    // Overdue work only when marked missing; otherwise what is due in the next two weeks.
+    .filter((x) => onTodoList(x.state, x.result, x.due, today, horizon))
+    .sort((a, b) => a.item.dueAt.localeCompare(b.item.dueAt) || a.item.id.localeCompare(b.item.id));
+  if (!items.length) return [];
+  const sections = new Map(
+    (await sectionsWhere(db, [...new Set(items.map((x) => x.item.sectionId))])).map((s) => [
+      s.id,
+      s,
+    ]),
+  );
+  return items.flatMap(({ item, result, state }) => {
+    const section = sections.get(item.sectionId);
+    return section ? [{ lineItem: toAssignment(item).lineItem, section, result, state }] : [];
+  });
+}
+
+/** Work in the viewer's classes waiting to be graded (assignments.toGrade, home.teacher). */
+export async function toGradeFor(context: SignedIn) {
+  const { db } = context;
+  const viewing = context.viewer;
+  const today = context.today;
+  const ids = await sectionIdsOf(db, viewing.id, "teacher", today);
+  if (!ids.length) return [];
+  const rows = await db
+    .select({ item: t.lineItem, n: sql<number>`count(*)::int` })
+    .from(t.lineItem)
+    .innerJoin(t.result, eq(t.result.lineItemId, t.lineItem.id))
+    .leftJoin(
+      t.dueDate,
+      and(eq(t.dueDate.lineItemId, t.lineItem.id), eq(t.dueDate.studentId, t.result.studentId)),
+    )
+    .where(
+      and(
+        inArray(t.lineItem.sectionId, ids),
+        eq(t.result.status, "submitted"),
+        // dueAtFor in SQL: each student's own date, or the class's (issue 197).
+        sql`left(coalesce(${t.dueDate.dueAt}, ${t.lineItem.dueAt}), 10) <= ${today}`,
+      ),
+    )
+    .groupBy(t.lineItem.id);
+  const sections = new Map((await sectionsWhere(db, ids)).map((s) => [s.id, s]));
+  return rows
+    .sort((a, b) => a.item.dueAt.localeCompare(b.item.dueAt) || a.item.id.localeCompare(b.item.id))
+    .flatMap(({ item, n }) => {
+      const section = sections.get(item.sectionId);
+      return section ? [{ lineItem: toAssignment(item).lineItem, section, waiting: n }] : [];
+    });
 }
 
 export const assignments = {
@@ -265,103 +361,9 @@ export const assignments = {
     return grade(db, { schoolId, actorId: viewing.id, lineItemId: row.id, studentId, edit });
   }),
 
-  todo: os.assignments.todo.handler(async ({ context, input }) => {
-    const { db } = context;
-    const view = await can.studentWork(context, input.studentId);
-    const today = context.today;
-    const horizon = addDays(today, 14);
-    const own = await dueDatesWhere(db, eq(t.dueDate.studentId, input.studentId));
-    // From the work itself: a student has no result row until they hand in or are graded.
-    const rows = await db
-      .select({ result: t.result, item: t.lineItem })
-      .from(t.lineItem)
-      .leftJoin(
-        t.result,
-        and(eq(t.result.lineItemId, t.lineItem.id), eq(t.result.studentId, input.studentId)),
-      )
-      .where(
-        and(
-          inArray(t.lineItem.sectionId, view.sectionIds),
-          // Work scheduled for a later day stays off the to-do list until then (issue 198).
-          view.seesHeld ? undefined : lt(t.lineItem.assignedAt, addDays(today, 1)),
-          // Only work the filter below can keep: due in the window, or overdue and marked missing.
-          or(
-            and(gte(t.lineItem.dueAt, today), lt(t.lineItem.dueAt, addDays(horizon, 1))),
-            and(lt(t.lineItem.dueAt, today), eq(t.result.status, "missing")),
-            // Work this student has their own date for; the filter below reads that date.
-            own.length
-              ? inArray(
-                  t.lineItem.id,
-                  own.map((d) => d.lineItemId),
-                )
-              : undefined,
-          ),
-        ),
-      );
-    const items = rows
-      .map(({ result: r, item: row }) => {
-        const item = { ...row, dueAt: dueAtFor(row, input.studentId, own) };
-        const due = item.dueAt.slice(0, 10);
-        const result = r && toResult(r);
-        const state = todoState(result, due, today);
-        return {
-          item,
-          result: !result || view.seesHeld || item.posted ? result : heldResult(result),
-          state,
-          due,
-        };
-      })
-      // Overdue work only when marked missing; otherwise what is due in the next two weeks.
-      .filter((x) => onTodoList(x.state, x.result, x.due, today, horizon))
-      .sort(
-        (a, b) => a.item.dueAt.localeCompare(b.item.dueAt) || a.item.id.localeCompare(b.item.id),
-      );
-    if (!items.length) return [];
-    const sections = new Map(
-      (await sectionsWhere(db, [...new Set(items.map((x) => x.item.sectionId))])).map((s) => [
-        s.id,
-        s,
-      ]),
-    );
-    return items.flatMap(({ item, result, state }) => {
-      const section = sections.get(item.sectionId);
-      return section ? [{ lineItem: toAssignment(item).lineItem, section, result, state }] : [];
-    });
-  }),
+  todo: os.assignments.todo.handler(({ context, input }) => todoFor(context, input)),
 
-  toGrade: os.assignments.toGrade.handler(async ({ context }) => {
-    const { db } = context;
-    const viewing = context.viewer;
-    const today = context.today;
-    const ids = await sectionIdsOf(db, viewing.id, "teacher", today);
-    if (!ids.length) return [];
-    const rows = await db
-      .select({ item: t.lineItem, n: sql<number>`count(*)::int` })
-      .from(t.lineItem)
-      .innerJoin(t.result, eq(t.result.lineItemId, t.lineItem.id))
-      .leftJoin(
-        t.dueDate,
-        and(eq(t.dueDate.lineItemId, t.lineItem.id), eq(t.dueDate.studentId, t.result.studentId)),
-      )
-      .where(
-        and(
-          inArray(t.lineItem.sectionId, ids),
-          eq(t.result.status, "submitted"),
-          // dueAtFor in SQL: each student's own date, or the class's (issue 197).
-          sql`left(coalesce(${t.dueDate.dueAt}, ${t.lineItem.dueAt}), 10) <= ${today}`,
-        ),
-      )
-      .groupBy(t.lineItem.id);
-    const sections = new Map((await sectionsWhere(db, ids)).map((s) => [s.id, s]));
-    return rows
-      .sort(
-        (a, b) => a.item.dueAt.localeCompare(b.item.dueAt) || a.item.id.localeCompare(b.item.id),
-      )
-      .flatMap(({ item, n }) => {
-        const section = sections.get(item.sectionId);
-        return section ? [{ lineItem: toAssignment(item).lineItem, section, waiting: n }] : [];
-      });
-  }),
+  toGrade: os.assignments.toGrade.handler(({ context }) => toGradeFor(context)),
 
   setDueDate: os.assignments.setDueDate.handler(async ({ context, input }) => {
     const { db, schoolId } = context;

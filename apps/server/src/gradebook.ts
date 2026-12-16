@@ -497,44 +497,52 @@ async function readableSection(context: SignedIn, sectionId: SectionId) {
 
 // ---- Procedures
 
-export const gradebook = {
-  studentGrades: os.gradebook.studentGrades.handler(async ({ context, input }) => {
-    const { db } = context;
-    const view = await can.studentWork(context, input.studentId);
-    if (!view.sectionIds.length) return [];
-    const sections = await sectionsWhere(db, view.sectionIds);
-    const { scale, periodId } = await scaleAndPeriod(db, input.gradingPeriodId);
-    const sectionIds = sections.map((s) => s.id);
-    const [book, finals] = await Promise.all([
-      bookOf(db, sectionIds, periodId, input.studentId, view.seesHeld ? undefined : context.today),
-      finalGradesOf(db, sectionIds, periodId, input.studentId),
-    ]);
-    const teacherIds = [...new Set(sections.flatMap((s) => s.teacherIds))];
-    const teachers = await peopleById(db, teacherIds);
-    const nameOf = (id: PersonId) => {
-      const p = teachers.get(id);
-      return p ? `${p.givenName} ${p.familyName}` : "";
+/** A student's grade in each class (gradebook.studentGrades, home.student). */
+export async function studentGradesFor(
+  context: SignedIn,
+  input: { studentId: PersonId; gradingPeriodId?: string | undefined },
+) {
+  const { db } = context;
+  const view = await can.studentWork(context, input.studentId);
+  if (!view.sectionIds.length) return [];
+  const sections = await sectionsWhere(db, view.sectionIds);
+  const { scale, periodId } = await scaleAndPeriod(db, input.gradingPeriodId);
+  const sectionIds = sections.map((s) => s.id);
+  const [book, finals] = await Promise.all([
+    bookOf(db, sectionIds, periodId, input.studentId, view.seesHeld ? undefined : context.today),
+    finalGradesOf(db, sectionIds, periodId, input.studentId),
+  ]);
+  const teacherIds = [...new Set(sections.flatMap((s) => s.teacherIds))];
+  const teachers = await peopleById(db, teacherIds);
+  const nameOf = (id: PersonId) => {
+    const p = teachers.get(id);
+    return p ? `${p.givenName} ${p.familyName}` : "";
+  };
+  return sections.map((section) => {
+    const { categories, rules, lineItems, results, dueDates } = forSection(book, section.id);
+    // Students and parents see held work only once the teacher posts it; missing work still shows.
+    const shown = view.seesHeld ? results : results.filter((r) => book.posted.has(r.lineItemId));
+    // A teacher's final grade replaces the calculated one, with no sign that it did.
+    const percent =
+      finals(section.id, input.studentId) ??
+      weightedPercent(categories, lineItems, shown, rules, dueDates);
+    return {
+      section,
+      teacherNames: section.teacherIds.map(nameOf),
+      percent,
+      letter: letterFor(percent, scale),
+      missingCount: results.filter((r) => r.status === "missing").length,
+      rules,
+      dueDates,
+      recent: recentGrades(shown, lineItems),
     };
-    return sections.map((section) => {
-      const { categories, rules, lineItems, results, dueDates } = forSection(book, section.id);
-      // Students and parents see held work only once the teacher posts it; missing work still shows.
-      const shown = view.seesHeld ? results : results.filter((r) => book.posted.has(r.lineItemId));
-      // A teacher's final grade replaces the calculated one, with no sign that it did.
-      const percent =
-        finals(section.id, input.studentId) ??
-        weightedPercent(categories, lineItems, shown, rules, dueDates);
-      return {
-        section,
-        teacherNames: section.teacherIds.map(nameOf),
-        percent,
-        letter: letterFor(percent, scale),
-        missingCount: results.filter((r) => r.status === "missing").length,
-        rules,
-        dueDates,
-        recent: recentGrades(shown, lineItems),
-      };
-    });
-  }),
+  });
+}
+
+export const gradebook = {
+  studentGrades: os.gradebook.studentGrades.handler(({ context, input }) =>
+    studentGradesFor(context, input),
+  ),
 
   section: os.gradebook.section.handler(async ({ context, input }) => {
     const { db } = context;

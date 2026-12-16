@@ -3,6 +3,7 @@
 import { ORPCError } from "@orpc/server";
 import {
   type AnnouncementCard,
+  type PersonId,
   type Audience,
   canAnnounce,
   canChangeAnnouncement,
@@ -79,36 +80,42 @@ async function cards(db: SchoolDb, rows: (typeof t.announcement.$inferSelect)[])
   });
 }
 
+/** Announcements the viewer, or one of their students, receives, newest first. */
+export async function announcementsFor(
+  context: SignedIn,
+  input: { studentId?: PersonId | undefined },
+) {
+  const { db } = context;
+  const reach = await reachOf(context, input.studentId);
+  const a = t.announcement.audience;
+  // The same rule as audienceIncludes, in SQL, so the database returns only what this person gets.
+  const reaches = reach.everything
+    ? undefined
+    : or(
+        sql`${a}->>'scope' = 'school'`,
+        and(
+          sql`${a}->>'scope' = 'grade'`,
+          inArray(sql`(${a}->>'gradeLevel')::int`, [
+            ...new Set(reach.students.flatMap((s) => s.gradeLevel ?? [])),
+          ]),
+        ),
+        and(
+          sql`${a}->>'scope' = 'section'`,
+          inArray(sql`${a}->>'sectionId'`, [...reach.sectionIds]),
+        ),
+      );
+  const rows = await db
+    .select()
+    .from(t.announcement)
+    .where(reaches)
+    .orderBy(desc(t.announcement.publishedAt), desc(t.announcement.id))
+    // shortcut: older announcements can't be reached; add paging when a school needs them.
+    .limit(ANNOUNCEMENT_LIMIT);
+  return cards(db, rows);
+}
+
 export const announcements = {
-  list: os.announcements.list.handler(async ({ context, input }) => {
-    const { db } = context;
-    const reach = await reachOf(context, input.studentId);
-    const a = t.announcement.audience;
-    // The same rule as audienceIncludes, in SQL, so the database returns only what this person gets.
-    const reaches = reach.everything
-      ? undefined
-      : or(
-          sql`${a}->>'scope' = 'school'`,
-          and(
-            sql`${a}->>'scope' = 'grade'`,
-            inArray(sql`(${a}->>'gradeLevel')::int`, [
-              ...new Set(reach.students.flatMap((s) => s.gradeLevel ?? [])),
-            ]),
-          ),
-          and(
-            sql`${a}->>'scope' = 'section'`,
-            inArray(sql`${a}->>'sectionId'`, [...reach.sectionIds]),
-          ),
-        );
-    const rows = await db
-      .select()
-      .from(t.announcement)
-      .where(reaches)
-      .orderBy(desc(t.announcement.publishedAt), desc(t.announcement.id))
-      // shortcut: older announcements can't be reached; add paging when a school needs them.
-      .limit(ANNOUNCEMENT_LIMIT);
-    return cards(db, rows);
-  }),
+  list: os.announcements.list.handler(({ context, input }) => announcementsFor(context, input)),
   reach: os.announcements.reach.handler(async ({ context, input }) => {
     const { db } = context;
     await postable(db, context.viewer, input.audience);

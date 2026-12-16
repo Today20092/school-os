@@ -3,7 +3,7 @@
 // recorded when the server still matched the old in-browser fake school (issue 305); after an
 // intended change, check the diff and re-record them with `vitest -u`.
 import { ORPCError } from "@orpc/client";
-import { hasRole, PersonId, starterAccess } from "@school-os/contract";
+import { hasRole, HOME_LIMITS, PersonId, starterAccess } from "@school-os/contract";
 import type { ApiClient, Section } from "@school-os/contract";
 import { DEMO } from "@school-os/fake-data";
 import { and, eq } from "drizzle-orm";
@@ -269,6 +269,37 @@ describePostgres("server on PostgreSQL", () => {
       );
     expect(reached).toBe("FORBIDDEN");
     expect((await post("/rpc/core/me", { padding: csv })).status).toBe(413);
+  });
+
+  it("each home screen's one call shows what the separate calls do, cut to what it shows (issue 445)", async () => {
+    const student = server(DEMO.student612);
+    const studentId = DEMO.student612;
+    const home = await student.home.student();
+    expect(home.todo).toEqual(await student.assignments.todo({ studentId }));
+    const announcements = await student.announcements.list({ studentId });
+    expect(home.announcements).toEqual(announcements.slice(0, HOME_LIMITS.announcements));
+    const recent = (await student.gradebook.studentGrades({ studentId })).flatMap((g) => g.recent);
+    expect(recent.length).toBeGreaterThan(HOME_LIMITS.grades);
+    expect(home.recentGrades).toHaveLength(HOME_LIMITS.grades);
+
+    const teacher = server(DEMO.teacher);
+    const day = await teacher.home.teacher();
+    expect(day.today.length).toBeGreaterThan(0);
+    for (const { section, taken } of day.today)
+      expect(taken).toBe((await teacher.attendance.sectionToday({ sectionId: section.id })).taken);
+    expect(day.toGrade).toEqual(
+      (await teacher.assignments.toGrade()).slice(0, HOME_LIMITS.toGrade),
+    );
+    const threads = await teacher.messaging.threads();
+    expect(day.unread.map((th) => th.id)).toEqual(
+      threads.filter((th) => th.unread && !th.archived).map((th) => th.id),
+    );
+    // The student home is only the student's own.
+    const refused = await teacher.home.student().then(
+      () => "ok",
+      (e: unknown) => (e instanceof ORPCError ? e.code : String(e)),
+    );
+    expect(refused).toBe("FORBIDDEN");
   });
 
   it("saves the viewer's language, only one the school offers", async () => {

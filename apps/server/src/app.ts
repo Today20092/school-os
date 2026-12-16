@@ -31,6 +31,7 @@ import { alerts } from "./alerts.ts";
 import { webhooks } from "./webhooks.ts";
 import { rubrics } from "./rubrics.ts";
 import { units } from "./units.ts";
+import { home } from "./home.ts";
 import { core, type Context } from "./core.ts";
 import type { NewNotice, Notifications } from "./notifications.ts";
 
@@ -74,6 +75,7 @@ export const router = {
   projects,
   alerts,
   webhooks,
+  home,
 };
 
 let notifications: Notifications | undefined;

@@ -258,6 +258,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
         errorName: "Error",
         appVersion: "1",
       }),
+    "home.student": (c) => c.home.student(),
+    "home.teacher": (c) => c.home.teacher(),
     "units.list": (c) => c.units.list({ sectionId: "any" }),
     "units.save": (c) => c.units.save({ sectionId: "any", title: "x", hidden: false, items: [] }),
     "units.move": (c) => c.units.move({ id: "any", direction: "up" }),
@@ -1376,6 +1378,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "feedback.setStatus": () =>
       as(DEMO.teacher).feedback.setStatus({ id: "x", status: "resolved" }),
     "incidents.reportClient": "self-scoped",
+    "home.student": "self-scoped",
+    "home.teacher": "self-scoped",
     "units.list": (f) => as(DEMO.parent).units.list({ sectionId: f.notTaught.id }),
     "units.save": (f) =>
       as(DEMO.teacher).units.save({
@@ -1575,6 +1579,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "feedback.list": "read",
     "feedback.setStatus": "not-logged",
     "incidents.reportClient": "not-logged", // Holds nothing about a person.
+    "home.student": "read",
+    "home.teacher": "read",
     "units.list": "read",
     "units.save": "not-logged", // Like creating an assignment.
     "units.move": "not-logged",

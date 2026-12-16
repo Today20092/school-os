@@ -129,7 +129,7 @@ async function datedFor(
     .sort((a, b) => a.event.startsAt.localeCompare(b.event.startsAt));
 }
 
-const eventsFor = async (
+export const eventsFor = async (
   v: Viewing,
   from: string,
   to: string,

@@ -4,13 +4,13 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
-import { ApiProvider } from "@school-os/contract/react";
+import { ApiProvider, FRESH_FOR, refresh, setFreshness } from "@school-os/contract/react";
 import { Toaster, toast } from "@school-os/ui/components/toast";
 import { isChunkLoadError, RootErrorBoundary } from "./components/app-error.tsx";
 import { forgetViewerId, storedViewerId, storeViewerId, viewerFromUrl } from "./core/hooks.ts";
 import { offerReport, reportCrash } from "./lib/error-report.ts";
 import { retryQuery } from "@school-os/contract";
-import { createServerClient, isSignedOut } from "./lib/api-client.ts";
+import { changedBy, createServerClient, isSignedOut } from "./lib/api-client.ts";
 import { pendingChanges, sessionEnded, startOfflineQueue } from "./lib/device.ts";
 import { browserStorage } from "./lib/offline-queue.ts";
 import i18n from "./lib/i18n.ts";
@@ -30,13 +30,14 @@ const queryClient = new QueryClient({
   }),
   defaultOptions: {
     // Only a network or server failure is worth retrying; signed out, forbidden or not found is final.
-    queries: { staleTime: 30_000, retry: retryQuery },
+    queries: { staleTime: FRESH_FOR.changing, retry: retryQuery },
     // Run changes even when the browser says it is offline: a queueable change then waits in the
     // offline queue and the screen says so, and any other change fails with a message. By default
     // TanStack Query pauses them, leaving the button busy and the change only in memory.
     mutations: { networkMode: "always" },
   },
 });
+setFreshness(queryClient);
 const { client, queue } = createServerClient({
   url: `${location.origin}/rpc`,
   getViewerId: viewer,
@@ -44,7 +45,7 @@ const { client, queue } = createServerClient({
   storage: browserStorage,
   onSignedOut: () => sessionEnded(queryClient),
   // Screens then show what the server saved before the change leaves the queue.
-  onSent: () => queryClient.invalidateQueries(),
+  onSent: (change) => refresh(queryClient, changedBy(change.path)),
 });
 startOfflineQueue(queue);
 // The server's file storage.
