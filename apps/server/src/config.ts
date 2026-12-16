@@ -24,6 +24,8 @@ const Env = z.object({
   GOOGLE_CLIENT_SECRET: text,
   // "on" lets teachers import their own Google Classroom class (#22), through Google sign-in's client.
   GOOGLE_CLASSROOM_IMPORT: text.pipe(z.enum(["on", "off"]).optional()),
+  // "on" lets a principal point a webhook at the host's own network (issue 527); link-local stays refused.
+  WEBHOOKS_ALLOW_PRIVATE: text.pipe(z.enum(["on", "off"]).optional()),
   SMTP_URL: text,
   MAIL_FROM: text,
   HOST_EMAIL: text,

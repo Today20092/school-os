@@ -5,7 +5,7 @@ import * as z from "zod";
 
 /** Why the server refused a request it understood. Each has an `errors.<reason>` translation. */
 export const ErrorReason = z.enum([
-  /** A webhook address on the school's own network, without allowPrivate. */
+  /** A webhook address on the school's own network that the endpoint or the host doesn't allow. */
   "privateEndpoint",
   /** Attendance taken outside the day it was for (an offline register sent too late). */
   "takeWindowClosed",

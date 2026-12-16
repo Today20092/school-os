@@ -96,6 +96,8 @@ On a start where a school has new migrations, the app first backs up each school
 
 Add its host name to `SCHOOL_HOSTNAMES` (comma-separated), run `docker compose up -d` so Caddy picks it up, then run `add-school` and `add-principal` for it.
 
+Webhooks never reach the host's own network unless `WEBHOOKS_ALLOW_PRIVATE=on`: then a principal may tick "This address is on the school's own network" for a system on it. Leave it off when the host runs more than one school, or anything a principal shouldn't reach. Link-local addresses (`169.254.0.0/16`, `fe80::/10`, where clouds serve instance metadata) are refused either way.
+
 ## Known gaps
 
 - Emergency alerts, webhooks, discussions and projects aren't on the server yet. In a production build they leave the menu, and their addresses show "Not available yet".

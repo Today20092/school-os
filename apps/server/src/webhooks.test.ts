@@ -72,6 +72,23 @@ describe("webhook sender", () => {
     expect(hits).toEqual([{ path: "/hook", body: '{"a":1}' }]);
   });
 
+  it("refuses link-local addresses, such as cloud metadata, even when private ones are allowed", async () => {
+    const urls = [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://2852039166/",
+      "http://[::ffff:169.254.169.254]/",
+      "http://[fe80::1]/",
+    ];
+    for (const url of urls)
+      expect(await post(url, "{}", {}, true)).toEqual({
+        code: null,
+        response: "Refused: a link-local address.",
+      });
+    // A name is resolved first, not read as an address: "feast." isn't fe80::/10.
+    const named = await post("http://feast.invalid/", "{}", {}, true);
+    expect(named.response).not.toContain("link-local");
+  });
+
   it("follows no redirect and keeps only the start of an answer", async () => {
     hits.length = 0;
     expect((await post(`${base}/redirect`, "{}", {}, true)).code).toBe(302);

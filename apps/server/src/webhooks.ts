@@ -1,7 +1,9 @@
 // Webhooks (#34): the school's events, signed and posted to outside systems.
 // Principal only (access.ts). Signatures follow Standard
 // Webhooks: HMAC-SHA256 over "id.timestamp.body". The sender refuses the school's own network after
-// DNS resolves the name (so a name can't be pointed there later), follows no redirects, gives up after
+// DNS resolves the name (so a name can't be pointed there later), unless both the endpoint and the
+// host (WEBHOOKS_ALLOW_PRIVATE=on) allow it, and refuses link-local addresses (cloud metadata) always.
+// It follows no redirects, gives up after
 // OUTSIDE_CALL_TIMEOUT_MS and keeps only the start of the answer. The signing secret is sealed, and
 // shown once, when it is created.
 import { ORPCError } from "@orpc/server";
@@ -15,12 +17,14 @@ import { createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { authed, can, mustExist } from "./access.ts";
 import { openSecret, sealSecret } from "./auth.ts";
 import { schoolNow } from "./clock.ts";
+import { config } from "./config.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
+import { errorKind, log } from "./log.ts";
 import { OUTSIDE_CALL_TIMEOUT_MS } from "./notifications.ts";
 
 const os = authed;
@@ -39,19 +43,36 @@ const toDelivery = ({ response: _response, ...delivery }: typeof d.$inferSelect)
 export const isPrivateAddress = (ip: string) =>
   isPrivateEndpoint(`http://${ip.includes(":") ? `[${ip}]` : ip}/`);
 
-/** Name lookup that refuses any private answer, at the moment the sender connects. */
-export const publicOnly: LookupFunction = (hostname, options, callback) =>
-  lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error, "");
-    const [first] = addresses;
-    if (!first || addresses.some((a) => isPrivateAddress(a.address)))
-      return callback(
-        Object.assign(new Error(`${hostname} is on a private network`), { code: "EPRIVATE" }),
-        "",
-      );
-    if (options.all) callback(null, addresses);
-    else callback(null, first.address, first.family);
-  });
+/** 169.254.0.0/16 and fe80::/10, also IPv4-mapped: where clouds serve instance metadata. */
+const isLinkLocal = (host: string) => /^(::ffff:)?169\.254\.|^::ffff:a9fe:|^fe[89ab]/i.test(host);
+const isLinkLocalUrl = (url: string) => {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  return isIP(host) !== 0 && isLinkLocal(host);
+};
+
+/** Name lookup that refuses an answer `refused` matches, at the moment the sender connects. */
+const refusing =
+  (refused: (ip: string) => boolean): LookupFunction =>
+  (hostname, options, callback) =>
+    lookup(hostname, { ...options, all: true }, (error, addresses) => {
+      if (error) return callback(error, "");
+      const [first] = addresses;
+      if (!first || addresses.some((a) => refused(a.address)))
+        return callback(
+          Object.assign(new Error(`${hostname} is on a private network`), { code: "EPRIVATE" }),
+          "",
+        );
+      if (options.all) callback(null, addresses);
+      else callback(null, first.address, first.family);
+    });
+
+/** Name lookup that refuses any private answer. */
+export const publicOnly = refusing(isPrivateAddress);
+const notLinkLocal = refusing(isLinkLocal);
+
+/** The endpoint asked for the school's own network and the host allows it. */
+const privateAllowed = (endpoint: { allowPrivate: boolean }) =>
+  endpoint.allowPrivate && config.WEBHOOKS_ALLOW_PRIVATE === "on";
 
 /** Posts `body` and resolves with the HTTP status (null when unreached) and the answer's start. */
 export function post(
@@ -61,6 +82,8 @@ export function post(
   allowPrivate: boolean,
 ) {
   return new Promise<{ code: number | null; response: string }>((resolve) => {
+    if (isLinkLocalUrl(url))
+      return resolve({ code: null, response: "Refused: a link-local address." });
     if (!allowPrivate && isPrivateEndpoint(url))
       return resolve({ code: null, response: "Refused: an address on a private network." });
     const target = new URL(url);
@@ -74,7 +97,7 @@ export function post(
           "content-type": "application/json",
           "content-length": Buffer.byteLength(body),
         },
-        ...(allowPrivate ? {} : { lookup: publicOnly }),
+        lookup: allowPrivate ? notLinkLocal : publicOnly,
         signal: AbortSignal.timeout(OUTSIDE_CALL_TIMEOUT_MS),
       },
       (res) => {
@@ -122,7 +145,7 @@ async function deliver(
   // Real seconds, not the school's pinned clock: receivers check the timestamp against their own.
   const timestamp = Math.floor(Date.now() / 1000);
   const headers = signedHeaders(await openSecret(endpoint.sealedSecret), id, timestamp, body);
-  const { code, response } = await post(endpoint.url, body, headers, endpoint.allowPrivate);
+  const { code, response } = await post(endpoint.url, body, headers, privateAllowed(endpoint));
   const [row] = await db
     .insert(d)
     .values({
@@ -151,7 +174,17 @@ export async function emit(db: SchoolDb, event: WebhookEventType, data: Record<s
     .select()
     .from(e)
     .where(sql`not ${e.paused} and ${e.events} @> ${JSON.stringify([event])}::jsonb`);
-  await Promise.allSettled(endpoints.map((endpoint) => deliver(db, endpoint, event, data, false)));
+  const results = await Promise.allSettled(
+    endpoints.map((endpoint) => deliver(db, endpoint, event, data, false)),
+  );
+  results.forEach((result, i) => {
+    if (result.status === "rejected")
+      log.error("webhook delivery failed", {
+        endpointId: endpoints[i]?.id,
+        event,
+        error: errorKind(result.reason),
+      });
+  });
 }
 
 async function endpointOf(db: SchoolDb, id: string) {
@@ -177,7 +210,7 @@ export const webhooks = {
   create: os.webhooks.create.handler(async ({ context, input }) => {
     const { db, schoolId } = context;
     can.manageWebhooks(context.viewer);
-    if (isPrivateEndpoint(input.url) && !input.allowPrivate)
+    if (isLinkLocalUrl(input.url) || (isPrivateEndpoint(input.url) && !privateAllowed(input)))
       throw new ORPCError("BAD_REQUEST", {
         message: "That address is on the school's own network.",
         data: { reason: "privateEndpoint" } satisfies ErrorData,

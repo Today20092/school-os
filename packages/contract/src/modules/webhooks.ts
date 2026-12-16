@@ -63,7 +63,7 @@ export const webhooksProcedures = {
       method: "POST",
       path: "/webhooks",
       summary:
-        "Add an endpoint. Refuses an address on the school's own network unless allowPrivate is set",
+        "Add an endpoint. Refuses an address on the school's own network unless allowPrivate is set and the host allows it (WEBHOOKS_ALLOW_PRIVATE=on), and a link-local address always",
     })
     .errors({ FORBIDDEN: {}, BAD_REQUEST: apiErrors.BAD_REQUEST })
     .input(

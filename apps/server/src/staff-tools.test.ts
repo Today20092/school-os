@@ -6,9 +6,9 @@ import { ORPCError } from "@orpc/client";
 import { DEMO } from "@school-os/fake-data";
 import { eq } from "drizzle-orm";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { alertSms, dryRunSms } from "./alerts.ts";
-import { parseConfig } from "./config.ts";
+import { config, parseConfig } from "./config.ts";
 import { describePostgres } from "./testing.ts";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
 import { signedHeaders } from "./webhooks.ts";
@@ -201,6 +201,14 @@ describePostgres("projects, alerts and webhooks on PostgreSQL", () => {
       principal.webhooks.create({ url, events: ["alert.sent"], allowPrivate });
     for (const url of [hook, "http://169.254.169.254/latest", "http://localhost/x"])
       expect(await code(add(url, false))).toBe("BAD_REQUEST");
+    // Ticking the box isn't enough: the host must allow its own network (issue 527).
+    expect(await code(add(hook, true))).toBe("BAD_REQUEST");
+    config.WEBHOOKS_ALLOW_PRIVATE = "on";
+    onTestFinished(() => {
+      config.WEBHOOKS_ALLOW_PRIVATE = undefined;
+    });
+    // Cloud metadata and other link-local addresses stay out of reach even then.
+    expect(await code(add("http://169.254.169.254/latest", true))).toBe("BAD_REQUEST");
     expect(await code(as(DEMO.office).webhooks.list())).toBe("FORBIDDEN");
     expect(
       await code(
@@ -245,6 +253,24 @@ describePostgres("projects, alerts and webhooks on PostgreSQL", () => {
     const again = await principal.webhooks.resend({ deliveryId: id });
     expect(again.id).not.toBe(id);
     expect(JSON.parse(again.body).data).toEqual({ alertId: alert.id, template: "allClear" });
+
+    // An endpoint saved while the host allowed it is refused once the host stops allowing it.
+    config.WEBHOOKS_ALLOW_PRIVATE = undefined;
+    const refused = await principal.webhooks.test({ id: endpoint.id });
+    expect([refused.status, refused.responseCode, hits.length]).toEqual(["failed", null, 3]);
+    config.WEBHOOKS_ALLOW_PRIVATE = "on";
+
+    // A delivery that throws is logged, not lost silently.
+    await index
+      .schoolDb(dbs.url("school"))
+      .update(t.webhookEndpoint)
+      .set({ sealedSecret: "not sealed" })
+      .where(eq(t.webhookEndpoint.id, endpoint.id));
+    const logged = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    onTestFinished(() => logged.mockRestore());
+    await principal.alerts.send({ template: "custom", message: "Broken.", test: false });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining(endpoint.id));
+    expect(hits).toHaveLength(3);
 
     await principal.webhooks.setPaused({ id: endpoint.id, paused: true });
     await principal.alerts.send({ template: "custom", message: "Paused.", test: false });
