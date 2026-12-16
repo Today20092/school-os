@@ -57,7 +57,7 @@ const codesOf = async (db: SchoolDb) => (await school(db)).attendanceCodes;
 const alerting = (s: AttendanceStatus | undefined) => s === "absent" || s === "tardy";
 
 /** The longest register export, so one request can't read every year at once. */
-export const REGISTER_MAX_DAYS = 366;
+const REGISTER_MAX_DAYS = 366;
 
 export const attendance = {
   forStudent: os.attendance.forStudent.handler(async ({ context, input }) => {

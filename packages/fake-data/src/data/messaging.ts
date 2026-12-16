@@ -3,7 +3,7 @@ import { type Family, type Section, type Thread, PersonId, SectionId } from "@sc
 import { SCHOOL_ID, DEMO } from "./base.ts";
 
 /** Each line is [author, text, sent at]. */
-export type Lines = [PersonId, string, string][];
+type Lines = [PersonId, string, string][];
 
 export function buildThreads(sections: Section[], families: Family[]): Thread[] {
   const course = (name: string) => sections.find((s) => s.courseName === name)!;

@@ -15,7 +15,7 @@ const TeacherHome = lazy(() =>
 const OfficeHome = lazy(() => import("./office-home.tsx").then((m) => ({ default: m.OfficeHome })));
 
 /** Kindergarten to 5th grade get the simpler student home. */
-export const isK5 = (person: Person) => hasRole(person, "student") && (person.gradeLevel ?? 0) <= 5;
+const isK5 = (person: Person) => hasRole(person, "student") && (person.gradeLevel ?? 0) <= 5;
 
 /**
  * Each person opens to what needs their attention now (docs/features.md, "Home screen per role").

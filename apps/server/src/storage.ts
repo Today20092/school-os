@@ -17,8 +17,8 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-export type FileBody = { type: string; body: ReadableStream<Uint8Array> };
-export type StoredFile = FileBody & { size: number };
+type FileBody = { type: string; body: ReadableStream<Uint8Array> };
+type StoredFile = FileBody & { size: number };
 
 export interface FileStorage {
   /**

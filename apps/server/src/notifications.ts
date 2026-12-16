@@ -44,7 +44,7 @@ export function deliveryJobId(noticeId: string) {
 }
 
 /** The most notices one `recover` call queues. */
-export const RECOVER_LIMIT = 1000;
+const RECOVER_LIMIT = 1000;
 
 /** Web Push answers 404 or 410 when the browser has dropped the subscription. */
 const isGone = (error: unknown) =>

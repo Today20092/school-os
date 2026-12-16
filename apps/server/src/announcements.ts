@@ -26,7 +26,7 @@ import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 
 const os = authed;
 /** The newest announcements a list returns. */
-export const ANNOUNCEMENT_LIMIT = 200;
+const ANNOUNCEMENT_LIMIT = 200;
 
 /** IDs of the students an audience reaches. */
 async function audienceStudents(db: SchoolDb, a: Audience, today: string) {

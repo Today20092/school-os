@@ -24,7 +24,7 @@ export type ViewProps = {
   onOpenOtherTeachers: (events: CalendarEvent[]) => void;
 };
 
-export function OtherTeachersButton({
+function OtherTeachersButton({
   events,
   onOpen,
 }: {

@@ -17,7 +17,7 @@ export type Jobs<H extends JobHandlers> = {
   stop(): Promise<void>;
 };
 
-export const RETRY = { retryLimit: 3, retryDelay: 1 };
+const RETRY = { retryLimit: 3, retryDelay: 1 };
 
 type QueueSettings = typeof RETRY & {
   retryBackoff?: boolean;
@@ -46,9 +46,9 @@ const SETTINGS_BY_QUEUE: Record<string, QueueSettings> = {
 // Measured in #87 (local Docker Postgres): a burst of 5,000 jobs drains in about 1.2 s after a
 // 0.4 s insert, and the worker adds about 5 MB idle and 13 MB at peak, so it runs in the server.
 // Full batches fetch again at once; an empty queue polls every half second.
-export const WORKER = { batchSize: 50, burstWhenBatchFull: true, pollingIntervalSeconds: 0.5 };
+const WORKER = { batchSize: 50, burstWhenBatchFull: true, pollingIntervalSeconds: 0.5 };
 
-export const deadLetterQueue = (name: string) => `${name}.dead`;
+const deadLetterQueue = (name: string) => `${name}.dead`;
 
 export async function startJobs<H extends JobHandlers>(
   connectionString: string,

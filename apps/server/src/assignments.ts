@@ -36,15 +36,10 @@ import {
 
 const os = authed;
 /** The newest-due assignments a class list returns. */
-export const ASSIGNMENT_LIMIT = 500;
+const ASSIGNMENT_LIMIT = 500;
 
 type LineItemRow = typeof t.lineItem.$inferSelect;
-export const toAssignment = ({
-  attachments,
-  submission,
-  posted,
-  ...li
-}: LineItemRow): Assignment => ({
+const toAssignment = ({ attachments, submission, posted, ...li }: LineItemRow): Assignment => ({
   lineItem: toLineItem(li),
   attachments,
   submission,

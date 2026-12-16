@@ -13,7 +13,7 @@ export type ConferenceSlotRecord = {
 };
 
 /** "2026-12-11T13:00:00" plus minutes, as school-local wall time. */
-export const addMinutes = (wallTime: string, minutes: number) =>
+const addMinutes = (wallTime: string, minutes: number) =>
   new Date(Date.parse(`${wallTime}Z`) + minutes * 60_000).toISOString().slice(0, 19);
 
 /**

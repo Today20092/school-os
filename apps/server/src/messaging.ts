@@ -12,8 +12,8 @@ import { noticeText } from "./notice-text.ts";
 
 const os = authed;
 /** The newest conversations the inbox lists, and the newest messages each one carries. */
-export const THREAD_LIMIT = 100;
-export const MESSAGE_LIMIT = 200;
+const THREAD_LIMIT = 100;
+const MESSAGE_LIMIT = 200;
 type PersonRow = typeof t.person.$inferSelect;
 
 /** Unread when someone else wrote since the person last opened it, or they marked it unread. */

@@ -33,7 +33,7 @@ const statusOf = (error: unknown) =>
   typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
 
 /** The server turned the change away because the session ended: keep it for when they sign in again. */
-export const isUnauthorized = (error: unknown) => statusOf(error) === 401;
+const isUnauthorized = (error: unknown) => statusOf(error) === 401;
 
 /**
  * Keep the change and try again later, unless the server definitely refused it. fetch rejects with a
@@ -42,7 +42,7 @@ export const isUnauthorized = (error: unknown) => statusOf(error) === 401;
  * is not "offline": the person must sign in again (see `isUnauthorized`). Any other 4xx, such as
  * 400 or 403, means resending can never work.
  */
-export function worthRetrying(error: unknown) {
+function worthRetrying(error: unknown) {
   const status = statusOf(error);
   if (typeof status !== "number") return true;
   return status >= 500 || [408, 409, 425, 429].includes(status) || status < 400;

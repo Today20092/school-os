@@ -38,7 +38,6 @@ export const messages = {
   starred: "مميزة بنجمة",
   you: "أنت",
   youPrefix: "أنت:",
-  withYou: "{{names}} وأنت",
   count_zero: "لا رسائل",
   count_one: "رسالة واحدة",
   count_two: "رسالتان",

@@ -20,7 +20,7 @@ const email = z
   .regex(/^[^@\s]+@[^@\s]+$/, "an email address");
 const name = z.string().trim().min(1);
 
-export const SchoolSetup = z.strictObject({
+const SchoolSetup = z.strictObject({
   timeZone: z
     .string()
     .refine(
@@ -72,7 +72,6 @@ export const SchoolSetup = z.strictObject({
     )
     .default([]),
 });
-export type SchoolSetup = z.input<typeof SchoolSetup>;
 
 export class SetupProblems extends Error {
   readonly problems: string[];

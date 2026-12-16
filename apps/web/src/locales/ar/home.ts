@@ -45,7 +45,6 @@ export const home = {
     today: "فصول اليوم",
     takeAttendance: "سجّل الحضور",
     attendanceTaken: "تم تسجيل الحضور",
-    attendanceNotTaken: "لم يُسجَّل الحضور بعد",
     students_zero: "لا طلاب",
     students_one: "طالب واحد",
     students_two: "طالبان",

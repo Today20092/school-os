@@ -2,7 +2,7 @@ import type { TodoItem } from "@school-os/contract";
 import { addDays } from "@school-os/ui/lib/format";
 
 /** Without a limit, show this many days ahead and fold the rest behind "Show more". */
-export const HORIZON_DAYS = 7;
+const HORIZON_DAYS = 7;
 
 /** One stop on the to-do timeline: all missing work, or the work due on one day (YYYY-MM-DD). */
 export type TodoGroup = { key: string; missing: boolean; items: TodoItem[] };

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Internal packages: a file under an `exports` wildcard counts only once something imports it.
+  "includeSubpathExports": true,
+  "ignore": [
+    // Throwaway prototypes with their own dependencies, kept for the record (docs/research).
+    "prototypes/**",
+    // Run by path from a hook, not imported.
+    "scripts/guard/main.ts",
+  ],
+  "ignoreDependencies": [
+    // Loaded by @tailwindcss/vite from CSS `@import "tailwindcss"`, which knip doesn't follow.
+    "tailwindcss",
+    // A vitest environment name aliased in vitest.config.ts, not a package.
+    "happy-dom-server",
+    // scripts/app-browser.mjs resolves it from apps/web on purpose.
+    "@playwright/test",
+  ],
+  // tailscale is a system program; drizzle-kit runs inside apps/server, which lists it.
+  "ignoreBinaries": ["tailscale", "drizzle-kit"],
+  "workspaces": {
+    "apps/help": {
+      // astro.config.mjs names its stylesheets as customCss strings, which knip does not follow.
+      "ignoreDependencies": ["@school-os/ui"],
+    },
+  },
+}

@@ -29,7 +29,6 @@ export const projects = {
   waitingOnLabel: "Waiting on",
   helpers: "Helpers",
   dueLabel: "Due date",
-  dueHelp: "Shows on the staff calendar.",
   comments: "Comments",
   noComments: "No comments yet.",
   addComment: "Add a comment",

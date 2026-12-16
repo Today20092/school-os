@@ -12,10 +12,10 @@ import { plainWord } from "./server-errors.ts";
 const os = authed;
 
 /** How long a note is kept (docs/privacy.md, Retention). */
-export const FEEDBACK_KEPT_FOR = "90 days";
+const FEEDBACK_KEPT_FOR = "90 days";
 
 /** The newest notes a list returns. */
-export const FEEDBACK_LIMIT = 500;
+const FEEDBACK_LIMIT = 500;
 
 /** The newest notes first, with the sender's name. Also used by the admin command line. */
 export async function feedbackList(db: SchoolDb) {

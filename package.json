@@ -31,13 +31,15 @@
     "load": "node apps/server/load.ts",
     "check:rtl": "node scripts/check-logical-direction.mjs apps/web/src apps/site/src modules packages/ui/src",
     "check:fast": "node scripts/check-fast.ts",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:ui && pnpm check:rtl",
+    "check:unused": "knip --no-progress",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:unused && pnpm test && pnpm check:ui && pnpm check:rtl",
     "fix": "oxfmt && oxlint --fix",
     "ticket": "node scripts/ticket/main.ts",
     "worktrees": "node scripts/worktrees/main.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "knip": "^6.56.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",

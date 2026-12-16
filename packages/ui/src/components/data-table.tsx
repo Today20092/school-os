@@ -18,26 +18,13 @@ import {
   ChevronsLeftIcon,
   ChevronsRightIcon,
   ChevronsUpDownIcon,
-  PlusCircleIcon,
   SearchIcon,
-  Settings2Icon,
 } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@school-os/ui/lib/utils";
-import { Badge } from "@school-os/ui/components/badge";
 import { Button } from "@school-os/ui/components/button";
 import { Checkbox } from "@school-os/ui/components/checkbox";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@school-os/ui/components/input-group";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuTrigger,
-} from "@school-os/ui/components/menu";
 import {
   Select,
   SelectItem,
@@ -311,144 +298,6 @@ export function DataTableSearch<
             <SearchIcon aria-hidden="true" />
           </InputGroupAddon>
         </InputGroup>
-      )}
-    </Subscribe>
-  );
-}
-
-export interface DataTableFilterOption {
-  label: string;
-  value: string;
-  icon?: React.ComponentType<{ className?: string }>;
-}
-
-/**
- * Multi-select filter for one column. Give the column
- * `filterFn: "arrHas"` (registered from `filterFn_arrHas`), which keeps rows
- * whose value equals any selected option. (`arrIncludesSome` expects the
- * row's value itself to be an array.)
- * Counts appear when the column faceting feature is registered.
- */
-export function DataTableFacetedFilter<
-  TFeatures extends TableFeatures & WithFeatures<"columnFilteringFeature">,
-  TData extends RowData,
-  TValue,
->({
-  column: columnProp,
-  title,
-  options,
-}: {
-  column: Column<TFeatures, TData, TValue>;
-  title: string;
-  options: DataTableFilterOption[];
-}): React.ReactElement {
-  const column = columnProp as unknown as Column<
-    WithFeatures<"columnFilteringFeature" | "columnFacetingFeature">,
-    TData,
-    TValue
-  >;
-  const facets = hasFeature(column, "getFacetedUniqueValues")
-    ? column.getFacetedUniqueValues()
-    : undefined;
-
-  return (
-    <Subscribe
-      selector={() => (column.getFilterValue() as string[] | undefined) ?? []}
-      source={column.table.atoms.columnFilters}
-    >
-      {(selected) => {
-        const toggle = (value: string, checked: boolean) => {
-          const next = checked ? [...selected, value] : selected.filter((v) => v !== value);
-          column.setFilterValue(next.length > 0 ? next : undefined);
-        };
-
-        return (
-          <Menu>
-            <MenuTrigger render={<Button className="border-dashed" size="sm" variant="outline" />}>
-              <PlusCircleIcon aria-hidden="true" />
-              {title}
-              {selected.length > 0 && (
-                <Badge className="ms-0.5" variant="secondary">
-                  {selected.length > 2
-                    ? `${selected.length} selected`
-                    : options
-                        .filter((o) => selected.includes(o.value))
-                        .map((o) => o.label)
-                        .join(", ")}
-                </Badge>
-              )}
-            </MenuTrigger>
-            <MenuPopup align="start" className="min-w-48">
-              <MenuGroup>
-                <MenuGroupLabel>{title}</MenuGroupLabel>
-                {options.map((option) => (
-                  <MenuCheckboxItem
-                    checked={selected.includes(option.value)}
-                    key={option.value}
-                    onCheckedChange={(checked) => toggle(option.value, checked)}
-                  >
-                    <span className="flex w-full items-center gap-2">
-                      {option.icon && (
-                        <option.icon className="size-4 shrink-0 text-muted-foreground" />
-                      )}
-                      {option.label}
-                      {facets && (
-                        <span className="ms-auto ps-3 font-mono text-muted-foreground text-xs tabular-nums">
-                          {facets.get(option.value) ?? 0}
-                        </span>
-                      )}
-                    </span>
-                  </MenuCheckboxItem>
-                ))}
-              </MenuGroup>
-              {selected.length > 0 && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem onClick={() => column.setFilterValue(undefined)}>Clear filter</MenuItem>
-                </>
-              )}
-            </MenuPopup>
-          </Menu>
-        );
-      }}
-    </Subscribe>
-  );
-}
-
-export function DataTableViewOptions<
-  TFeatures extends TableFeatures & WithFeatures<"columnVisibilityFeature">,
-  TData extends RowData,
->({ table: tableProp }: { table: Table<TFeatures, TData> }): React.ReactElement {
-  const table = tableProp as unknown as Table<WithFeatures<"columnVisibilityFeature">, TData>;
-
-  return (
-    <Subscribe source={table.atoms.columnVisibility}>
-      {() => (
-        <Menu>
-          <MenuTrigger render={<Button className="ms-auto" size="sm" variant="outline" />}>
-            <Settings2Icon aria-hidden="true" />
-            View
-          </MenuTrigger>
-          <MenuPopup align="end" className="min-w-44">
-            <MenuGroup>
-              <MenuGroupLabel>Toggle columns</MenuGroupLabel>
-              {table
-                .getAllLeafColumns()
-                .filter((column) => column.getCanHide())
-                .map((column) => (
-                  <MenuCheckboxItem
-                    checked={column.getIsVisible()}
-                    key={column.id}
-                    onCheckedChange={(checked) => column.toggleVisibility(checked)}
-                  >
-                    {typeof column.columnDef.header === "string"
-                      ? column.columnDef.header
-                      : column.id}
-                  </MenuCheckboxItem>
-                ))}
-            </MenuGroup>
-          </MenuPopup>
-        </Menu>
       )}
     </Subscribe>
   );

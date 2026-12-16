@@ -36,8 +36,8 @@ export function addDays(date: string, days: number) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
-export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
-export const holidays = new Set(["2026-11-25", "2026-11-26", "2026-11-27"]);
+const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+const holidays = new Set(["2026-11-25", "2026-11-26", "2026-11-27"]);
 export function schoolDays(from: string, to: string) {
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {

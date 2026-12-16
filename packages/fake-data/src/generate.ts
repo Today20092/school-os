@@ -50,7 +50,7 @@ import { buildSyllabi, buildUnits } from "./data/units.ts";
 import { boys, familyNames, fathers, girls, mothers } from "./names.ts";
 import { createRandom } from "./random.ts";
 
-export { DEMO, SCHOOL_ID, TODAY, addDays } from "./data/base.ts";
+export { DEMO, TODAY } from "./data/base.ts";
 
 // Each module's seed records come from its own builder in data/<name>.ts (ADR 0009).
 

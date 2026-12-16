@@ -3,13 +3,13 @@
 // shortcut: enough for in-app help; the help site (#29) renders full Markdown.
 
 export type Inline = { text: string; bold: boolean }[];
-export type ListItem = { text: Inline; children: Inline[] };
+type ListItem = { text: Inline; children: Inline[] };
 export type Block =
   | { type: "heading"; level: number; text: Inline }
   | { type: "paragraph"; text: Inline }
   | { type: "list"; ordered: boolean; items: ListItem[] };
 
-export const inline = (s: string): Inline =>
+const inline = (s: string): Inline =>
   s
     // shortcut: a link shows as its text, so a cross-link reads as the page's name; make it clickable if people ask.
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")

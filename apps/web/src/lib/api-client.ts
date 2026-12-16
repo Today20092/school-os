@@ -112,7 +112,7 @@ export function createServerClient(options: {
  * add only procedures whose screens don't read the result; other forms keep their text with useDraft.
  * Each lists the data it changes, so sending it refreshes only the screens showing that (issue 445).
  */
-export const QUEUEABLE = {
+const QUEUEABLE = {
   "core.setLanguage": ["core.me"],
   "attendance.take": ["attendance", "home"],
   "gradebook.setResult": ["gradebook", "assignments", "home"],

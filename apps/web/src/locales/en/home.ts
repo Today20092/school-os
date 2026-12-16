@@ -41,7 +41,6 @@ export const home = {
     today: "Today's classes",
     takeAttendance: "Take attendance",
     attendanceTaken: "Attendance taken",
-    attendanceNotTaken: "Attendance not taken yet",
     students_one: "{{count}} student",
     students_other: "{{count}} students",
     toGrade: "Waiting to be graded",

@@ -38,7 +38,6 @@ export const messages = {
   starred: "Starred",
   you: "You",
   youPrefix: "You:",
-  withYou: "{{names}} and you",
   count_one: "{{count}} message",
   count_other: "{{count}} messages",
   star: "Star: keep at the top of your inbox",

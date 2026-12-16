@@ -1,6 +1,6 @@
 // Reads docs/features.md (issue 463), so the Features page never drifts from it.
 
-export type Feature = { name: string; description: string; working: boolean };
+type Feature = { name: string; description: string; working: boolean };
 export type FeatureGroup = { id: string; title: string; features: Feature[] };
 export type FeatureList = { core: FeatureGroup[]; modules: FeatureGroup[] };
 

@@ -3,7 +3,7 @@ import { type CalendarEvent, type LineItem, type Project, type Section } from "@
 import { SCHOOL_ID } from "./base.ts";
 
 /** The calendar event of a piece of work, so a student's own due date can move it (issue 197). */
-export const workEventId = (li: Pick<LineItem, "id" | "kind">) =>
+const workEventId = (li: Pick<LineItem, "id" | "kind">) =>
   `${li.kind === "test" ? "event" : "due"}-${li.id}`;
 
 export function buildEvents(

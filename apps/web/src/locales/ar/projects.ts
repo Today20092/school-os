@@ -29,7 +29,6 @@ export const projects = {
   waitingOnLabel: "بانتظار",
   helpers: "المساعدون",
   dueLabel: "الموعد",
-  dueHelp: "يظهر في تقويم الموظفين.",
   comments: "التعليقات",
   noComments: "لا تعليقات بعد.",
   addComment: "أضف تعليقًا",

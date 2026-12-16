@@ -2,7 +2,7 @@
 export type View = "month" | "week" | "agenda";
 
 /** The agenda shows six weeks: what most people need is "what's next". */
-export const AGENDA_DAYS = 42;
+const AGENDA_DAYS = 42;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** A local date as YYYY-MM-DD, the form school dates take. */
@@ -12,7 +12,7 @@ export const isoDate = (d: Date) =>
 // shortcut: reads school time as the browser's time; fine while the school and its families share a zone.
 export const parseLocal = (s: string) => new Date(s.length === 10 ? `${s}T00:00:00` : s);
 
-export function startOfDay(d: Date): Date {
+function startOfDay(d: Date): Date {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
   return x;
