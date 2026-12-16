@@ -178,9 +178,11 @@ export async function familiesOf(db: Pick<SchoolDb, "select">, studentIds: Perso
  * Classes a person may write about: a teacher their own, and staff those their roles cover.
  * Parents and students reply only. Families are reached through their child.
  */
-async function recipients(db: SchoolDb, person: Viewer) {
+async function recipients(db: SchoolDb, person: Viewer, today: string) {
   if (!can.writeFirst(person)) return [];
-  const sections = (await sectionsWhere(db)).filter((s) => can.messageClass(person, s));
+  const sections = (await sectionsWhere(db, undefined, today)).filter((s) =>
+    can.messageClass(person, s),
+  );
   const studentIds = [...new Set(sections.flatMap((s) => s.studentIds))];
   const families = await familiesOf(db, studentIds);
   const people = await peopleById(db, [...studentIds, ...families.flatMap((f) => f.guardianIds)]);
@@ -223,12 +225,14 @@ export async function threadsOf(context: SignedIn) {
 export const messaging = {
   threads: os.messaging.threads.handler(({ context }) => threadsOf(context)),
   recipients: os.messaging.recipients.handler(async ({ context }) =>
-    recipients(context.db, context.viewer),
+    recipients(context.db, context.viewer, context.today),
   ),
   start: os.messaging.start.handler(async ({ context, input }) => {
     const { db, schoolId } = context;
     const me = context.viewer;
-    const section = (await recipients(db, me)).find((r) => r.section.id === input.sectionId);
+    const section = (await recipients(db, me, context.today)).find(
+      (r) => r.section.id === input.sectionId,
+    );
     const allowed = new Set(section?.students.map((s) => s.student.id));
     if (!section || !input.studentIds.every((id) => allowed.has(id)))
       throw new ORPCError("FORBIDDEN");

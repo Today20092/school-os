@@ -2066,6 +2066,49 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     }
   });
 
+  it("a teacher whose class ended can't message or announce to it, nor reach who left (issue 521)", async () => {
+    const t = index.schoolSchema;
+    const db = index.schoolDb(dbUrl("a"));
+    const teacher = as(DEMO.teacher);
+    const [mine] = await teacher.messaging.recipients();
+    const student = mine!.students[0]!.student.id;
+    const sectionId = SectionId.parse(mine!.section.id);
+    const start = () =>
+      teacher.messaging.start({ sectionId, studentIds: [student], subject: "x", body: "y" });
+    const announce = () =>
+      teacher.announcements.create({
+        title: "x",
+        body: "y",
+        audience: { scope: "section", sectionId },
+      });
+    const member = (personId: PersonId) =>
+      and(eq(t.sectionMember.sectionId, sectionId), eq(t.sectionMember.personId, personId));
+
+    // Ends a membership yesterday for the check, then puts back what was seeded.
+    const leftYesterday = async (personId: PersonId, check: () => Promise<void>) => {
+      const [row] = await db.select().from(t.sectionMember).where(member(personId));
+      await db.update(t.sectionMember).set({ endsOn: "2026-12-08" }).where(member(personId));
+      try {
+        await check();
+      } finally {
+        await db.update(t.sectionMember).set({ endsOn: row!.endsOn }).where(member(personId));
+      }
+    };
+
+    // A student who left is no longer offered to message.
+    await leftYesterday(student, async () => {
+      const after = (await teacher.messaging.recipients()).find((r) => r.section.id === sectionId);
+      expect(after?.students.map((s) => s.student.id)).not.toContain(student);
+      expect(await code(start())).toBe("FORBIDDEN");
+    });
+
+    // The teacher's own membership ended: no new conversations or announcements.
+    await leftYesterday(DEMO.teacher, async () => {
+      expect(await code(start())).toBe("FORBIDDEN");
+      expect(await code(announce())).toBe("FORBIDDEN");
+    });
+  });
+
   it("refuses a session created before revoke-sessions, and accepts a new one", async () => {
     const before = (await signIn(DEMO.teacher)).cookie;
     const otherSchool = (await signIn(B_PRINCIPAL, B_HOST)).cookie;

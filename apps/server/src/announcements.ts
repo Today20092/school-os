@@ -29,17 +29,19 @@ const os = authed;
 export const ANNOUNCEMENT_LIMIT = 200;
 
 /** IDs of the students an audience reaches. */
-async function audienceStudents(db: SchoolDb, a: Audience) {
+async function audienceStudents(db: SchoolDb, a: Audience, today: string) {
   if (a.scope === "section") {
-    const [section] = await sectionsWhere(db, [a.sectionId]);
+    const [section] = await sectionsWhere(db, [a.sectionId], today);
     return section?.studentIds ?? [];
   }
   return gradeStudents(db, a.scope === "grade" ? a.gradeLevel : undefined);
 }
 
-async function postable(db: SchoolDb, person: Viewer, audience: Audience) {
+async function postable(db: SchoolDb, person: Viewer, audience: Audience, today: string) {
   const section =
-    audience.scope === "section" ? (await sectionsWhere(db, [audience.sectionId]))[0] : undefined;
+    audience.scope === "section"
+      ? (await sectionsWhere(db, [audience.sectionId], today))[0]
+      : undefined;
   if (audience.scope === "section" && !section) throw new ORPCError("FORBIDDEN");
   if (!canAnnounce(person, audience, section)) throw new ORPCError("FORBIDDEN");
 }
@@ -118,8 +120,8 @@ export const announcements = {
   list: os.announcements.list.handler(({ context, input }) => announcementsFor(context, input)),
   reach: os.announcements.reach.handler(async ({ context, input }) => {
     const { db } = context;
-    await postable(db, context.viewer, input.audience);
-    const students = await audienceStudents(db, input.audience);
+    await postable(db, context.viewer, input.audience, context.today);
+    const students = await audienceStudents(db, input.audience, context.today);
     if (students.length === 0) return { families: 0 };
     const rows = await db
       .selectDistinct({ id: t.familyMember.familyId })
@@ -130,7 +132,7 @@ export const announcements = {
   create: os.announcements.create.handler(async ({ context, input }) => {
     const { db, schoolId } = context;
     const author = context.viewer;
-    await postable(db, author, input.audience);
+    await postable(db, author, input.audience, context.today);
     if (input.urgent && !canMarkUrgent(author)) throw new ORPCError("FORBIDDEN");
     const [row] = await db
       .insert(t.announcement)
@@ -146,7 +148,7 @@ export const announcements = {
       })
       .returning();
     // Families by inbox and email; students in their inbox.
-    const students = await audienceStudents(db, input.audience);
+    const students = await audienceStudents(db, input.audience, context.today);
     await context.notify?.({
       title: input.title,
       body: input.body,

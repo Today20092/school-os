@@ -46,8 +46,15 @@ export const peopleById = async (db: SchoolDb, ids: PersonId[]) => {
   return new Map(rows.map((r) => [r.id, r]));
 };
 
-/** Sections with their teacher and student IDs, ordered by start time. */
-export async function sectionsWhere(db: SchoolDb, ids?: SectionId[]): Promise<Section[]> {
+/**
+ * Sections with their teacher and student IDs, ordered by start time. Everyone ever in them,
+ * for records and reports; only members in force on `day` if given, for who may act now.
+ */
+export async function sectionsWhere(
+  db: SchoolDb,
+  ids?: SectionId[],
+  day?: string,
+): Promise<Section[]> {
   const rows = await db
     .select()
     .from(t.section)
@@ -58,9 +65,12 @@ export async function sectionsWhere(db: SchoolDb, ids?: SectionId[]): Promise<Se
     .select()
     .from(t.sectionMember)
     .where(
-      inArray(
-        t.sectionMember.sectionId,
-        rows.map((r) => r.id),
+      and(
+        inArray(
+          t.sectionMember.sectionId,
+          rows.map((r) => r.id),
+        ),
+        day ? inForceOn(t.sectionMember.startsOn, t.sectionMember.endsOn, day) : undefined,
       ),
     )
     .orderBy(asc(t.sectionMember.personId));

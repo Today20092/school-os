@@ -167,8 +167,8 @@ describePostgres("communication on PostgreSQL", () => {
       true,
     );
     const classAudience = { audience: { scope: "section" as const, sectionId: mine!.id } };
-    // The seeded families of the teacher's first class.
-    expect(await teacher.announcements.reach(classAudience)).toEqual({ families: 5 });
+    // The seeded families of the teacher's first class, less the student who moved away (issue 521).
+    expect(await teacher.announcements.reach(classAudience)).toEqual({ families: 4 });
     const edited = await teacher.announcements.update({
       id: card.id,
       title: "Field trip Monday",
