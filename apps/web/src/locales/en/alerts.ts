@@ -2,7 +2,7 @@ export const alerts = {
   homeButton: "Send emergency alert",
   title: "Emergency alert",
   description:
-    "A text message to every family's phone, and an urgent notice at the top of the app.",
+    "A text message to every family's phone, and an urgent notice at the top of the app. The alert does not call 911 or any emergency service.",
   notAllowed: "Only the principal can send emergency alerts.",
   whatHappened: "What happened?",
   template: {

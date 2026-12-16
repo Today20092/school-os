@@ -128,7 +128,7 @@ The core is what every school gets and no school turns off. Every module depends
 | In-app inbox | Every notice lands in the person's inbox, which is the record. | all | Canvas | pilot | Planned |
 | Email copy | Each notice can also go by email. | P, T, A | Canvas, School Pro, Classroom | pilot | Working |
 | Push alerts | Each notice can also go as a push alert to the installed web app (Web Push; iPhone needs iOS 16.4 or later and the app on the home screen). | P, 612, T, A | Canvas, School Pro | pilot | Planned |
-| Emergency text alerts | Closures, lockdowns and storm days reach every parent by SMS, including parents without the app. Emergencies only. | P, A | Canvas, School Pro | pilot | Working |
+| Emergency text alerts | Closures, lockdowns and storm days reach every parent by SMS, including parents without the app. Emergencies only. These alerts tell families and staff what is happening; they never contact emergency services, so a school needs its own panic button or 911 tool for that. | P, A | Canvas, School Pro | pilot | Working |
 | Live on screen | A new message or notice appears on an open page at once, through the sync engine or a server push. Every notice is a row in the database. | all | Canvas | pilot | Planned |
 | Notification settings | Each person chooses, per kind of notice, to get it now, in a daily summary or not at all. | all | Canvas | beta | Planned |
 
