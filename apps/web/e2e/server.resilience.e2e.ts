@@ -89,7 +89,10 @@ test("a draft survives a reload and never shows to the next person on the device
   await expect(field).toHaveValue(subject);
 
   // Signing out wipes it from the device.
-  await page.getByRole("button", { name: /Sara Mansour/ }).click();
+  await page
+    .locator('[data-sidebar="footer"], [data-slot="sidebar-footer"]')
+    .getByRole("button", { name: /Sara Mansour/ })
+    .click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   const left = await page.evaluate(() =>

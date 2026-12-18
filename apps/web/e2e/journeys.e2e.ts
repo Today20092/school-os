@@ -365,7 +365,7 @@ test.describe("announcements on Home", () => {
     await form.getByRole("button", { name: "Post" }).click();
     await expect(toast(page, "Posted")).toBeVisible();
 
-    // Teacher: opens it under Staff notices on Home, which marks it read.
+    // Teacher: opens it under Announcements on Home, which marks it read.
     await viewAs(page, teacher);
     await page.getByRole("button", { name: new RegExp(title) }).click();
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
@@ -443,16 +443,16 @@ test.describe("announcements on Home", () => {
     await form.getByRole("button", { name: "Post" }).click();
     await expect(toast(page, "Posted")).toBeVisible();
 
-    // Sara: finds it under Staff notices on Home and opens it.
+    // Sara: finds it under Announcements on Home and opens it.
     await viewAs(page, teacher);
-    const notices = page.getByRole("region", { name: "Staff notices" });
+    const notices = page.getByRole("region", { name: "Announcements" });
     await notices.getByRole("button", { name: new RegExp(title) }).click();
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
     await page.keyboard.press("Escape");
 
     // Leila, a teacher outside the group, doesn't get it.
     await viewAs(page, "Leila");
-    await expect(page.getByRole("region", { name: "Staff notices" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Announcements" })).toBeVisible();
     await expect(page.getByRole("button", { name: new RegExp(title) })).toHaveCount(0);
   });
 
