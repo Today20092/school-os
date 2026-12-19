@@ -88,13 +88,44 @@ Details, settings and screenshots: [prototype A](../../prototypes/file-viewing/a
 - **pptxviewjs**: breaks Arabic.
 - **SheetJS `sheet_to_html`**: puts untrusted cell content into HTML.
 
+### Newer formats: H.265, AV1 and JPEG XL
+
+Measured after the prototypes, on the same corpus and the same PC (ffmpeg 8 with x264 and x265, ImageMagick with libjxl 0.13). Browser support is from [caniuse](https://caniuse.com), read 2026-12-19.
+
+**Video, the 30-second clip at 720p:**
+
+| Encoding | MB | SSIM | Encode time |
+|---|---|---|---|
+| H.264, CRF 30, medium (prototype C) | 2.65 | 0.972 | 4 s |
+| H.265, CRF 30, medium | 2.25 | 0.974 | 8 s |
+| H.265, CRF 32, slow | 1.97 | 0.970 | 17 s |
+| AV1, CRF 50 (prototype C) | 2.05 | 0.981 | 13 s |
+
+- **CRF does most of the work.** Constant-quality encoding at 720p takes the 64.31 MB clip to 2.65 MB (24x). A newer codec saves another 15 to 25% on top.
+- **AV1 cannot play on older Apple devices.** Safari plays AV1 only on devices with an AV1 hardware decoder: iPhone 15 Pro and newer, M3 Macs and newer. Chrome, Firefox, Edge, Samsung Internet and Android decode it in software.
+- **Decoding AV1 in the page is possible but not worth it.** A WebAssembly AV1 decoder could draw frames on older iPhones, but it would drain battery on the slowest devices and lose the platform player: full screen, picture-in-picture, AirPlay, captions, lock-screen controls and audio sync. Storing an H.264 copy beside the AV1 one costs more than AV1 saves.
+- **H.265** plays on iPhones and on most recent Android phones and PCs, but not in every browser; this note did not check which.
+
+**Photos, the 12 MP photo at 2048 px:**
+
+| Format | KB | SSIM |
+|---|---|---|
+| AVIF (prototype C) | 206 | 0.967 |
+| JPEG XL, quality 70 | 424 | 0.952 |
+| JPEG XL, quality 60 | 339 | 0.935 |
+
+- **AVIF stays the format people see.** JPEG XL was twice the size at lower SSIM (SSIM may favour AVIF's smoothing). JPEG XL also does not show in Edge or Samsung Internet; it shows in Chrome 155+, Firefox 158+ and Safari 17+ (still images).
+- **JPEG XL fits kept originals.** It can repack a JPEG without changing any pixel and rebuild the exact original file on download. The JPEG committee confirms the exact restore ([jpeg.org](https://jpeg.org/jpegxl/)), and the format's community site claims an average 20% saving ([jpegxl.info](https://jpegxl.info/)); not measured here, because ImageMagick re-encodes pixels instead (the 2.52 MB photo became 7.07 MB) and `cjxl`, which does the lossless repack, is not installed.
+
 ## Recommendation
 
-1. **Shrink on the server, in a background job after upload** (the job worker from #123). Name each stored file by the SHA-256 of its content, inside its school's own key space (ADR 0004), so dedup never crosses schools, and keep a map from the upload's hash, so the same file sent to five classes is stored once. Encode photos as AVIF at up to 2048 px, video as H.264 720p, and the images inside DOCX, PPTX and PDF files at up to 1600 px. Keep a file as uploaded when it does not parse or does not get smaller. Skip signed PDFs, because rewriting them breaks the signature.
-2. **Make "keep full-size originals" a school setting.** Whether a school pays to keep print-quality photos and full-resolution video is its choice ([The school decides its own rules](../principles.md#the-school-decides-its-own-rules)). Suggested default: off, since storage cost is the aim and shrunk documents stay editable. The owner should confirm this default.
-3. **Open files with viewers that run in the browser**: pdf.js for PDFs, docx-preview for Word, the PPTX renderer for slides, a plain table for spreadsheets, and the browser's own image and video players. Run them in a sandboxed frame on a separate origin with a strict content security policy, so a hostile document cannot reach the app. Add a LibreOffice conversion add-on later only if the pilot finds decks the browser viewer gets wrong.
-4. **Shrink on the device later, as an extra.** It saves upload time on slow connections, mostly for video, but the server stays the one that checks and shrinks.
-5. **Show Google Docs and Drive links with Google's own preview.** They cost no storage. This needs no Google API; the copy-per-student work stays in [#39](https://github.com/Today20092/school-os/issues/39).
+1. **Shrink on the server, in a background job after upload** (the job worker from #123). Name each stored file by the SHA-256 of its content, inside its school's own key space (ADR 0004), so dedup never crosses schools, and keep a map from the upload's hash, so the same file sent to five classes is stored once. Encode photos as AVIF at up to 2048 px, video as H.264 720p at constant quality (CRF), and the images inside DOCX, PPTX and PDF files at up to 1600 px. Keep a file as uploaded when it does not parse or does not get smaller. Skip signed PDFs, because rewriting them breaks the signature.
+2. **Make "keep full-size originals" a school setting.** Whether a school pays to keep print-quality photos and full-resolution video is its choice ([The school decides its own rules](../principles.md#the-school-decides-its-own-rules)). Suggested default: off, since storage cost is the aim and shrunk documents stay editable. The owner should confirm this default. When a school keeps originals, store JPEG originals as lossless JPEG XL and give back the exact JPEG on download.
+3. **Switch video to AV1 when the school's devices can play it.** Have the app count, without identifying anyone, how many signed-in devices report smooth AV1 playback (the Media Capabilities API). When nearly all can, encode new video as AV1 and re-encode old video in the background. Until then, H.264.
+4. **Run the shrinking jobs on the school's mini PC** ([#482](https://github.com/Today20092/school-os/issues/482)) when the school has one: it takes jobs from the queue, so heavy encoding stays off the app server and can use slower settings that make smaller files. While it is off, files stay as uploaded and still open.
+5. **Open files with viewers that run in the browser**: pdf.js for PDFs, docx-preview for Word, the PPTX renderer for slides, a plain table for spreadsheets, and the browser's own image and video players. Run them in a sandboxed frame on a separate origin with a strict content security policy, so a hostile document cannot reach the app. Add a LibreOffice conversion add-on later only if the pilot finds decks the browser viewer gets wrong.
+6. **Shrink on the device later, as an extra.** It saves upload time on slow connections, mostly for video, but the server stays the one that checks and shrinks.
+7. **Show Google Docs and Drive links with Google's own preview.** They cost no storage. This needs no Google API; the copy-per-student work stays in [#39](https://github.com/Today20092/school-os/issues/39).
 
 ### Cost
 
