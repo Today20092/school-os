@@ -1,5 +1,5 @@
 import { CalendarIcon, PencilIcon, Undo2Icon } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import {
   errorKind,
@@ -22,10 +22,10 @@ import { useLeavingPreview, useMe, useSetLeaving, useUndoLeaving } from "../hook
 type Done = { text: string; lines: string[]; saveId?: string | undefined };
 
 /** "Friday, December 18", with the year when it isn't this one. */
-const day = (iso: string, today: string) =>
+export const day = (iso: string, today: string) =>
   iso.slice(0, 4) === today.slice(0, 4) ? longDate(iso) : mediumDate(iso);
 
-function useBookingText() {
+export function useBookingText() {
   const { t } = useTranslation();
   const today = useMe().today;
   return (b: LeavingBooking) =>
@@ -263,6 +263,71 @@ export function Leaving({ student: s, children }: { student: StudentDetail; chil
   );
 }
 
+/** A day the server takes. */
+export const validLastDay = (d: string) => d >= "2000-01-01" && d <= "2100-12-31";
+
+/** The last day and why, for one student or several. */
+export function LeavingFields({
+  lastDay,
+  onLastDay,
+  reason,
+  onReason,
+  dateRef,
+}: {
+  lastDay: string;
+  onLastDay: (lastDay: string) => void;
+  reason: LeavingReason | null;
+  onReason: (reason: LeavingReason | null) => void;
+  dateRef?: Ref<HTMLInputElement>;
+}) {
+  const { t } = useTranslation();
+  const dateId = useId();
+  const whyId = useId();
+  const errorId = useId();
+  const [typed, setTyped] = useState(false);
+  // While a year is being typed it reads 0002, 0020, 0202: say nothing until it has four digits.
+  const wrong = !validLastDay(lastDay) && (typed || lastDay === "" || lastDay >= "1000");
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={dateId}>{t("students.leaving.date")}</Label>
+        <Input
+          ref={dateRef}
+          id={dateId}
+          type="date"
+          required
+          min="2000-01-01"
+          max="2100-12-31"
+          value={lastDay}
+          aria-invalid={wrong || undefined}
+          aria-describedby={wrong ? errorId : undefined}
+          onChange={(e) => onLastDay(e.target.value)}
+          onBlur={() => setTyped(true)}
+        />
+        {wrong && <ErrorText id={errorId}>{t("students.leaving.badDate")}</ErrorText>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span id={whyId} className="text-sm font-medium">
+          {t("students.leaving.why")}
+        </span>
+        <ToggleGroup
+          aria-labelledby={whyId}
+          value={reason ? [reason] : []}
+          onValueChange={(v: string[]) => onReason(LeavingReason.safeParse(v[0]).data ?? null)}
+          variant="outline"
+          className="flex-wrap"
+        >
+          {LeavingReason.options.map((r) => (
+            <ToggleGroupItem key={r} value={r}>
+              {t(`students.leaving.reasons.${r}`)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+    </>
+  );
+}
+
 function LeavingDialog({
   student: s,
   list,
@@ -280,17 +345,11 @@ function LeavingDialog({
 }) {
   const { t } = useTranslation();
   const today = useMe().today;
-  const dateId = useId();
-  const whyId = useId();
   const [lastDay, setLastDay] = useState(s.leaving?.lastDay ?? today);
   const [reason, setReason] = useState(s.leaving?.reason ?? null);
   const [opened] = useState({ lastDay: s.leaving?.lastDay, reason: s.leaving?.reason });
-  const [typed, setTyped] = useState(false);
-  const errorId = useId();
   const dateRef = useRef<HTMLInputElement>(null);
-  const valid = lastDay >= "2000-01-01" && lastDay <= "2100-12-31";
-  // While a year is being typed it reads 0002, 0020, 0202: say nothing until it has four digits.
-  const wrong = !valid && (typed || lastDay === "" || lastDay >= "1000");
+  const valid = validLastDay(lastDay);
   // Someone else changed it while this was open; saving now replaces what is shown here.
   const moved =
     !saving && (opened.lastDay !== s.leaving?.lastDay || opened.reason !== s.leaving?.reason);
@@ -312,41 +371,13 @@ function LeavingDialog({
         <DialogTitle className="pe-8">{t("students.leaving.title", { name })}</DialogTitle>
       </DialogHeader>
       <form className="flex flex-col gap-4" onSubmit={submit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={dateId}>{t("students.leaving.date")}</Label>
-          <Input
-            ref={dateRef}
-            id={dateId}
-            type="date"
-            required
-            min="2000-01-01"
-            max="2100-12-31"
-            value={lastDay}
-            aria-invalid={wrong || undefined}
-            aria-describedby={wrong ? errorId : undefined}
-            onChange={(e) => setLastDay(e.target.value)}
-            onBlur={() => setTyped(true)}
-          />
-          {wrong && <ErrorText id={errorId}>{t("students.leaving.badDate")}</ErrorText>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span id={whyId} className="text-sm font-medium">
-            {t("students.leaving.why")}
-          </span>
-          <ToggleGroup
-            aria-labelledby={whyId}
-            value={reason ? [reason] : []}
-            onValueChange={(v: string[]) => setReason(LeavingReason.safeParse(v[0]).data ?? null)}
-            variant="outline"
-            className="flex-wrap"
-          >
-            {LeavingReason.options.map((r) => (
-              <ToggleGroupItem key={r} value={r}>
-                {t(`students.leaving.reasons.${r}`)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+        <LeavingFields
+          lastDay={lastDay}
+          onLastDay={setLastDay}
+          reason={reason}
+          onReason={setReason}
+          dateRef={dateRef}
+        />
         <section aria-live="polite" aria-busy={valid && !shown} className="flex flex-col gap-1.5">
           {valid && <h3 className="text-sm font-medium">{t("students.leaving.happens")}</h3>}
           {!valid ? null : shown ? (

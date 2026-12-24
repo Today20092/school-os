@@ -155,7 +155,7 @@ const classesRoute = createRoute({
 const studentsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/students",
-  validateSearch: z.object({ view: z.literal("left").optional().catch(undefined) }),
+  validateSearch: z.object({ view: z.enum(["left", "leaving"]).optional().catch(undefined) }),
   component: showing(StudentsPage, function Students() {
     return <StudentsPage view={studentsRoute.useSearch().view} />;
   }),

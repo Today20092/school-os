@@ -52,6 +52,42 @@ export const noticeText = {
       },
     ),
 
+  // Several of one teacher's meetings in one save, in one notice.
+  conferencesByLeaving: (
+    meetings: { student: Named; startsAt: string; lastDay: string | null }[],
+    back: boolean,
+  ) => {
+    const lines = (
+      name: (p: Named) => string,
+      locale: string,
+      comma: string,
+      lastDay: (day: string) => string,
+    ) =>
+      meetings
+        .map((m) => {
+          const day = onDay(m.startsAt, locale);
+          // A cancelled meeting says the last day, as the notice for one meeting does.
+          const last = !back && m.lastDay ? lastDay(onDay(`${m.lastDay}T00:00:00`, locale)) : "";
+          return `${name(m.student)}${comma}${day} ${m.startsAt.slice(11, 16)}${last}`;
+        })
+        .join("\n");
+    return both(
+      {
+        title: `Conferences ${back ? "back on" : "cancelled"}: ${meetings.length}`,
+        body: `${back ? "These bookings the office cancelled are back." : "These students are leaving the school. The times are open again."}\n${lines(
+          (p) => `${p.givenName} ${p.familyName}`,
+          "en-US",
+          ", ",
+          (d) => ` (last day ${d})`,
+        )}`,
+      },
+      {
+        title: `${back ? "لقاءات عادت" : "لقاءات أُلغيت"}: ${meetings.length}`,
+        body: `${back ? "عادت هذه الحجوزات التي ألغاها المكتب." : "مغادرة المدرسة هي سبب إلغاء هذه اللقاءات، وأوقاتها متاحة من جديد."}\n${lines(arFull, "ar-u-nu-latn", "، ", (d) => ` (آخر يوم ${d})`)}`,
+      },
+    );
+  },
+
   // To the family, from the school: no child's name on a locked phone, and never why.
   familyConference: (teacher: Named, startsAt: string, back: boolean) => {
     const time = startsAt.slice(11, 16);

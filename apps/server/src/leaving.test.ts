@@ -4,7 +4,8 @@ import { ORPCError } from "@orpc/server";
 import { PersonId, starterAccess } from "@school-os/contract";
 import { DEMO, generateDataset } from "@school-os/fake-data";
 import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { Client } from "pg";
 import { describePostgres } from "./testing.ts";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
 
@@ -599,5 +600,284 @@ describePostgres("a student's last day (issue 948)", () => {
     await set("2026-12-08");
     await set(null);
     expect(await where()).toEqual(here);
+  });
+
+  // Several at once (issue 949). `kid` has a brother and a sister; `solo` has no one else here.
+  const NONE = { lastDay: null, reason: null };
+  const rows = async (ids: PersonId[]) =>
+    (await office().list({})).filter((r) => ids.includes(r.id));
+  const together = async (
+    ids: PersonId[],
+    lastDay: string,
+    reason?: "graduated" | "movedAway",
+    who = DEMO.office,
+  ) => {
+    const now = await rows(ids);
+    return as(who).students.setLeavingGroup({
+      students: ids.map((studentId) => {
+        const row = now.find((r) => r.id === studentId);
+        return {
+          studentId,
+          seen: { lastDay: row?.lastDay ?? null, reason: row?.reason ?? null },
+        };
+      }),
+      lastDay,
+      ...(reason && { reason }),
+      saveId: crypto.randomUUID(),
+    });
+  };
+  const lastDays = async (ids: PersonId[]) => {
+    const now = await rows(ids);
+    return ids.map((id) => now.find((r) => r.id === id)?.lastDay ?? null);
+  };
+
+  it("saves one last day for several, with a line each and one notice per teacher", async () => {
+    const before = (await log()).length;
+    await db().delete(t().notice);
+    const done = await together([kid, solo], TODAY, "graduated", DEMO.principal);
+    expect(done.saved.map((s) => s.studentId).toSorted()).toEqual([kid, solo].toSorted());
+    expect(await lastDays([kid, solo])).toEqual([TODAY, TODAY]);
+    expect((await rows([solo]))[0]?.reason).toBe("graduated");
+    expect(done.cancelled.map((c) => c.student.id)).toEqual([kid, kid, kid, kid]);
+    expect(
+      (await log())
+        .slice(0, (await log()).length - before)
+        .map((e) => e.subjectId)
+        .toSorted(),
+    ).toEqual([kid, solo].toSorted());
+    // The second teacher has one meeting, the first one: a notice each, in the single words.
+    expect(await teacherNotices()).toEqual([expect.stringMatching(/^Conference cancelled/)]);
+    expect(await familyNotices()).toHaveLength(2);
+  });
+
+  it("tells a teacher with several cancelled meetings once", async () => {
+    await book(`${EARLY}T14:20`, DEMO.studentK5).catch(() => {});
+    const sibling = (await slotAt(`${EARLY}T14:20`)).studentId ?? DEMO.studentK5;
+    await db()
+      .update(t().conferenceSlot)
+      .set({ studentId: sibling })
+      .where(eq(t().conferenceSlot.startsAt, `${EARLY}T14:20:00`));
+    await db().delete(t().notice);
+    await together([kid, sibling], TODAY);
+    const mine = (await as(DEMO.teacher).core.inbox()).filter((n) => /onference/.test(n.title));
+    expect(mine.map((n) => n.title)).toEqual(["Conferences cancelled: 2"]);
+    expect(mine[0]!.body.split("\n")).toHaveLength(3);
+    // The last day, as the notice for one meeting gives it.
+    expect(mine[0]!.body.match(/\(last day .*?December 9\)/g)).toHaveLength(2);
+  });
+
+  it("counts brothers and sisters leaving in the same save", async () => {
+    const preview = (studentIds: PersonId[]) =>
+      office().leavingGroupPreview({ studentIds, lastDay: EARLY });
+    const one = await preview([kid, solo]);
+    expect(one.stops).toHaveLength(2);
+    expect(one.stays.flatMap((s) => s.children.map((c) => c.id)).toSorted()).toEqual(
+      [DEMO.studentHigh, DEMO.studentK5].toSorted(),
+    );
+    const all3 = await preview([kid, DEMO.studentK5, DEMO.studentHigh]);
+    expect(all3.stays).toEqual([]);
+    expect(all3.stops.length).toBeGreaterThan(0);
+    // A preview changes nothing.
+    expect(await lastDays([kid, solo])).toEqual([null, null]);
+    expect(await booked()).toEqual(all);
+    expect(await teacherNotices()).toEqual([]);
+  });
+
+  it("saves everyone or nobody", async () => {
+    for (const bad of [PersonId.parse("student-none"), DEMO.teacher]) {
+      expect(await code(together([kid, bad], EARLY))).toBe("NOT_FOUND");
+      expect(
+        await code(office().leavingGroupPreview({ studentIds: [kid, bad], lastDay: EARLY })),
+      ).toBe("NOT_FOUND");
+      expect(
+        await code(office().undoLeavingGroup({ saved: [{ studentId: bad, saveId: "x" }] })),
+      ).toBe("NOT_FOUND");
+    }
+    // One student changed since the page was read: nothing is saved.
+    await set(LATE, solo);
+    const stale = office().setLeavingGroup({
+      students: [kid, solo].map((studentId) => ({ studentId, seen: NONE })),
+      lastDay: EARLY,
+      saveId: crypto.randomUUID(),
+    });
+    expect(await code(stale)).toBe("CONFLICT");
+    expect(await lastDays([kid, solo])).toEqual([null, LATE]);
+    expect(await booked()).toEqual(all);
+    const many = Array.from({ length: 501 }, (_, i) => PersonId.parse(`student-x${i}`));
+    expect(await code(office().leavingGroupPreview({ studentIds: many, lastDay: EARLY }))).toBe(
+      "BAD_REQUEST",
+    );
+    expect(await code(together([kid], "1999-01-01"))).toBe("BAD_REQUEST");
+  });
+
+  it("changes nothing on a second press, and keeps a reason nobody replaced", async () => {
+    await office().setLeaving({ studentId: solo, lastDay: LATE, reason: "movedAway" });
+    const send = {
+      students: [
+        { studentId: kid, seen: NONE },
+        { studentId: solo, seen: { lastDay: LATE, reason: "movedAway" as const } },
+      ],
+      lastDay: EARLY,
+      saveId: crypto.randomUUID(),
+    };
+    await office().setLeavingGroup(send);
+    expect((await rows([solo]))[0]).toMatchObject({ lastDay: EARLY, reason: "movedAway" });
+    const lines = (await log()).length;
+    await db().delete(t().notice);
+    expect(await office().setLeavingGroup({ ...send, saveId: crypto.randomUUID() })).toEqual({
+      saved: [],
+      changedSince: [],
+      cancelled: [],
+      restored: [],
+      lost: [],
+    });
+    expect((await log()).length).toBe(lines);
+    expect(await teacherNotices()).toEqual([]);
+  });
+
+  it("undoes only what the save changed, and never a later change", async () => {
+    await set(EARLY, DEMO.studentK5);
+    const ids = [kid, solo, DEMO.studentK5, DEMO.studentHigh];
+    const done = await together(ids, EARLY);
+    // The one already there was not changed by this save.
+    expect(done.saved.map((s) => s.studentId)).not.toContain(DEMO.studentK5);
+    await set(LATE, solo);
+    const undone = await office().undoLeavingGroup({ saved: done.saved });
+    expect(undone.undone).toBe(2);
+    expect(undone.skipped.map((p) => p.id)).toEqual([solo]);
+    expect(undone.restored.map((r) => r.student.id)).toEqual([kid, kid]);
+    expect(await lastDays(ids)).toEqual([null, LATE, EARLY, null]);
+    expect(await booked()).toEqual(all);
+    // Undo pressed again does nothing.
+    expect((await office().undoLeavingGroup({ saved: done.saved })).undone).toBe(0);
+    expect(await lastDays(ids)).toEqual([null, LATE, EARLY, null]);
+  });
+
+  it("asks the database the same number of times for 2 students as for 30", async () => {
+    const ids = data.people.filter((p) => p.roles.includes("student")).map((p) => p.id);
+    const spy = vi.spyOn(Client.prototype, "query");
+    const count = async (studentIds: PersonId[]) => {
+      spy.mockClear();
+      await office().leavingGroupPreview({ studentIds, lastDay: EARLY });
+      return spy.mock.calls.length;
+    };
+    try {
+      expect(await count(ids.slice(0, 30))).toBeLessThanOrEqual(await count([kid, solo]));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("takes two saves, a booking and a lunch order at once", async () => {
+    const ids = [kid, solo, DEMO.studentK5, DEMO.studentHigh];
+    for (let i = 0; i < 4; i++) {
+      const results = await Promise.all([
+        code(together(ids, i % 2 ? EARLY : LATE)),
+        code(together(ids.toReversed(), i % 2 ? LATE : EARLY, undefined, DEMO.principal)),
+        code(set(TODAY)),
+        code(book(`${LATE}T14:20`)),
+        code(orderLunch(LATE)),
+      ]);
+      // A loser is told so; nobody meets a deadlock.
+      for (const r of results) expect(["ok", "CONFLICT", "FORBIDDEN"]).toContain(r);
+      await set(null);
+    }
+    // All of one save or all of the other.
+    await Promise.all([code(together(ids, EARLY)), code(together(ids.toReversed(), LATE))]);
+    expect(new Set(await lastDays(ids)).size).toBe(1);
+  });
+
+  /** One save of `kid` and `solo`, as the screen sends it, to send again. */
+  const sending = (lastDay: string) => ({
+    students: [kid, solo].map((studentId) => ({ studentId, seen: NONE })),
+    lastDay,
+    reason: "graduated" as const,
+    saveId: crypto.randomUUID(),
+  });
+  const written = async () => [
+    (await log()).length,
+    (await db().select().from(t().notice)).length,
+    await booked(),
+  ];
+
+  it("answers the same ID with what the first send did, and applies nothing", async () => {
+    // Cancelled by an earlier date, so not by the save below.
+    await set(LATE);
+    await set("2027-01-04", DEMO.studentK5);
+    await set(EARLY);
+    const now = await rows([kid, solo]);
+    const send = {
+      ...sending(TODAY),
+      students: [kid, solo].map((studentId) => {
+        const row = now.find((r) => r.id === studentId);
+        return { studentId, seen: { lastDay: row?.lastDay ?? null, reason: row?.reason ?? null } };
+      }),
+    };
+    const first = await office().setLeavingGroup(send);
+    // Two of the four: the other two went with the earlier date.
+    expect(first.cancelled).toHaveLength(2);
+    const before = await written();
+    expect(await office().setLeavingGroup(send)).toEqual(first);
+    expect(await written()).toEqual(before);
+    expect((await office().undoLeavingGroup({ saved: first.saved })).restored).toHaveLength(2);
+  });
+
+  it("never applies an ID again over a colleague who cleared one, or all", async () => {
+    for (const lastDay of [EARLY, "2026-12-08"]) {
+      const send = sending(lastDay);
+      const first = await office().setLeavingGroup(send);
+      await as(DEMO.principal).students.setLeaving({ studentId: solo, lastDay: null });
+      const one = await office().setLeavingGroup(send);
+      expect(one.saved.map((s) => s.studentId)).toEqual([kid]);
+      expect(one.changedSince.map((p) => p.id)).toEqual([solo]);
+      expect(one.cancelled).toEqual(first.cancelled);
+      expect(await lastDays([kid, solo])).toEqual([lastDay, null]);
+      await as(DEMO.principal).students.setLeaving({ studentId: kid, lastDay: null });
+      const none = await office().setLeavingGroup(send);
+      expect(none.saved).toEqual([]);
+      expect(none.changedSince.map((p) => p.id).toSorted()).toEqual([kid, solo].toSorted());
+      expect(await lastDays([kid, solo])).toEqual([null, null]);
+    }
+  });
+
+  it("applies the same ID once when it arrives twice at the same moment", async () => {
+    const send = sending(TODAY);
+    const lines = (await log()).length;
+    await db().delete(t().notice);
+    const [a, b] = await Promise.all([
+      office().setLeavingGroup(send),
+      office().setLeavingGroup(send),
+    ]);
+    expect(a).toEqual(b);
+    expect(a.saved).toHaveLength(2);
+    expect((await log()).length).toBe(lines + 2);
+    expect(await teacherNotices()).toHaveLength(1);
+  });
+
+  it("refuses an ID from another person, another request or a single save", async () => {
+    const send = sending(EARLY);
+    await office().setLeavingGroup(send);
+    const before = await lastDays([kid, solo]);
+    const tries = [
+      () => as(DEMO.principal).students.setLeavingGroup(send),
+      () => office().setLeavingGroup({ ...send, students: [send.students[0]!] }),
+      () => office().setLeavingGroup({ ...send, lastDay: LATE }),
+    ];
+    const single = await office().setLeaving({ studentId: DEMO.studentK5, lastDay: LATE });
+    const borrowed = { ...sending(EARLY), saveId: single.saveId! };
+    tries.push(
+      () => office().setLeavingGroup(borrowed),
+      () => office().setLeavingGroup({ ...borrowed, students: [{ studentId: kid, seen: NONE }] }),
+    );
+    for (const run of tries) expect(await code(run())).toBe("BAD_REQUEST");
+    expect(await lastDays([kid, solo])).toEqual(before);
+  });
+
+  it("applies an ID whose first send was refused, or never arrived, as any save", async () => {
+    const send = sending(EARLY);
+    await set(LATE, solo);
+    expect(await code(office().setLeavingGroup(send))).toBe("CONFLICT");
+    await set(null, solo);
+    expect((await office().setLeavingGroup(send)).saved).toHaveLength(2);
   });
 });

@@ -146,6 +146,11 @@ const screens: Record<string, Screen> = {
   "weekly memo": { route: "/memo", viewer: principal, path: "/memo" },
   classes: { route: "/classes", viewer: teacher, path: "/classes" },
   students: { route: "/students", viewer: principal, path: "/students" },
+  "several leaving": {
+    route: "/students",
+    viewer: principal,
+    path: "/students?view=leaving",
+  },
   "one student": {
     route: "/students/$studentId",
     viewer: principal,

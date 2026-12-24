@@ -1,6 +1,6 @@
 import { errorKind, holds } from "@school-os/contract";
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, UsersIcon } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,6 +11,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@school-os/ui/components/breadcrumb";
+import { Button } from "@school-os/ui/components/button";
 import { Input } from "@school-os/ui/components/input";
 import { Label } from "@school-os/ui/components/label";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
@@ -21,9 +22,13 @@ import { gradeName, mediumDate, personName } from "@school-os/ui/lib/format";
 
 import { useMe, useStudents } from "../hooks.ts";
 import { listMemory, StudentList } from "./student-parts.tsx";
+import { GroupResult, SeveralLeaving } from "./students-leaving.tsx";
 
-/** Everyone at school, searched by student or parent (issue 946). `view="left"` lists who left. */
-export function StudentsPage({ view }: { view?: "left" | undefined }) {
+/**
+ * Everyone at school, searched by student or parent (issue 946). `view="left"` lists who left,
+ * `view="leaving"` sets one last day for several (issue 949).
+ */
+export function StudentsPage({ view }: { view?: "left" | "leaving" | undefined }) {
   const me = useMe();
   const { t } = useTranslation();
   if (!holds(me.person, "managePeople"))
@@ -41,7 +46,9 @@ export function StudentsPage({ view }: { view?: "left" | undefined }) {
       grade: undefined,
       opened: "",
       view: undefined,
+      group: undefined,
     });
+  if (view === "leaving") return <SeveralLeaving />;
   return view === "left" ? <LeftList /> : <AllList />;
 }
 
@@ -111,7 +118,16 @@ function AllList() {
       <PageHeader
         title={t("students.title")}
         {...(total && { description: t("students.atSchool", { count: total.here.length }) })}
+        {...(!!total?.here.length && {
+          actions: (
+            <Button variant="outline" render={<Link to="/students" search={{ view: "leaving" }} />}>
+              <UsersIcon data-icon="inline-start" aria-hidden="true" />
+              {t("students.group.open")}
+            </Button>
+          ),
+        })}
       />
+      <GroupResult />
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={searchId}>{t("students.find")}</Label>
@@ -215,6 +231,7 @@ function LeftList() {
         </BreadcrumbList>
       </Breadcrumb>
       <PageHeader title={t("students.leftSchool")} description={t("students.kept")} />
+      <GroupResult />
       <Loaded list={list}>
         {(students) => {
           // Newest first; an account closed without a date comes last.
