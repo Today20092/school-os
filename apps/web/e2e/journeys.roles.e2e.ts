@@ -127,9 +127,25 @@ test("a teaching assistant opens only the classes the principal chose, and none 
   await giving.getByRole("radio", { name: "Some classes" }).check();
   await giving.getByRole("checkbox", { name: /^Chemistry/ }).check();
   await giving.getByRole("checkbox", { name: /^US Government/ }).check();
+  // The new list of roles takes her off the teachers' cards, and with them the pop-up. It may arrive
+  // well before the rest of what is asked again: the school still says it saved (issue 998).
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  const me = "**/rpc/core/me";
+  await principal.route(me, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const listed = principal.waitForResponse("**/rpc/core/permissions");
   await giving.getByRole("button", { name: "Give a role" }).click();
+  await listed;
+  await expect(
+    principal.getByRole("button", { name: "Change Teaching assistant for Hana Saleh" }),
+  ).toBeVisible();
+  answer();
   await expect(toast(principal, /^Saved\. Hana Saleh sees the change/)).toBeVisible();
   await expect(giving).toHaveCount(0);
+  await principal.unroute(me);
 
   await expectClass(assistant, ...chemistry, true);
   await expectClass(assistant, ...government, true);

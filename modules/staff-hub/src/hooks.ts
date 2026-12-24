@@ -603,6 +603,10 @@ export function useHistory(input: HubHistory) {
   // While paging through a backlog keep the initial unread message as an anchor.
   // Advancing the read marker must not move the next query to a different page.
   const first = useRef<{ cursor: HubHistory; anchor: string } | null>(null);
+  // A new change restarts the load, and TanStack's retry count with it. Count failures across
+  // restarts, or a busy conversation never says that its reload fails (issue 998).
+  const failed = useRef({ cursor: input, times: 0 });
+  const retry = client.getDefaultOptions().queries?.retry;
   useEffect(
     () => () => {
       // A hover-loaded page keeps a short gcTime. Leaving the screen still drops it.
@@ -623,6 +627,9 @@ export function useHistory(input: HubHistory) {
   return useQuery<HistoryData>({
     queryKey,
     gcTime: 0,
+    ...(typeof retry === "function" && {
+      retry: (_: number, error: Error) => retry(failed.current.times - 1, error),
+    }),
     select: useCallback((data: HistoryData) => withWaiting(data, waiting), [waiting]),
     // The stream announces typing. Only the long-poll needs the page to ask again.
     refetchInterval: (query) =>
@@ -630,6 +637,7 @@ export function useHistory(input: HubHistory) {
         ? Math.min(query.state.data.refreshAfter ?? 5000, 5000)
         : (query.state.data?.refreshAfter ?? false),
     queryFn: async ({ signal }) => {
+      if (failed.current.cursor !== input) failed.current = { cursor: input, times: 0 };
       if (first.current?.cursor !== input) {
         // A hover may have loaded the first page already.
         const cached = client.getQueryData<HistoryData>(queryKey);
@@ -646,8 +654,10 @@ export function useHistory(input: HubHistory) {
           // Forget a page the reader lost, so a later error can't bring it back.
           if (refused(error))
             client.getQueryCache().find({ queryKey })?.setState({ data: undefined });
+          if (!signal.aborted) failed.current.times += 1;
           throw error;
         });
+      failed.current.times = 0;
       const opened = !anchor && anchorOf(input, data);
       if (opened && !signal.aborted) first.current = { cursor: input, anchor: opened };
       // A page asked for after the receipt has the last word. Once it is on screen, stop waiting.

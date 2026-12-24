@@ -119,6 +119,13 @@ jobs:
       - run: pnpm check:layout --shard ${{ matrix.shard }}/2
         env:
           E2E_PREBUILT: "1"
+      # What failed tests left (screenshot, page text); the school is fake, so they hold no real data.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results-${{ matrix.shard }}
+          path: apps/web/test-results
+          retention-days: 7
 
   # The `server` browser checks, one at a time (apps/web/playwright.config.ts): sign-in, saved changes,
   # files, feeds, sign-out.

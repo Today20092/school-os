@@ -269,15 +269,13 @@ function GiveRoleDialog({
       setMissing(t(pick));
       return;
     }
-    give.mutate(
-      { roleId: role.id, personId: person.id, scope },
-      {
-        onSuccess: () => {
-          toast.add({ title: t("permissions.saved", { name }), type: "success" });
-          onClose();
-        },
-      },
-    );
+    // Not `mutate`'s onSuccess: the reloaded list can move the person to another card, and this
+    // pop-up with it, before the save settles. It still has to say it saved (issue 998).
+    give.mutateAsync({ roleId: role.id, personId: person.id, scope }).then(saved, () => undefined);
+  };
+  const saved = () => {
+    toast.add({ title: t("permissions.saved", { name }), type: "success" });
+    onClose();
   };
 
   return (
@@ -368,15 +366,9 @@ function GiveRoleDialog({
                 className="sm:me-auto"
                 disabled={take.isPending}
                 onClick={() =>
-                  take.mutate(
-                    { roleId: grant.roleId, personId: person.id },
-                    {
-                      onSuccess: () => {
-                        toast.add({ title: t("permissions.saved", { name }), type: "success" });
-                        onClose();
-                      },
-                    },
-                  )
+                  take
+                    .mutateAsync({ roleId: grant.roleId, personId: person.id })
+                    .then(saved, () => undefined)
                 }
               >
                 {t("permissions.takeRole")}

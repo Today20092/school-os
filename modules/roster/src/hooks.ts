@@ -269,9 +269,10 @@ export function useSaveGroupKinds() {
 }
 
 /** The students the viewer may choose for a group's "Who is in it?" (issue 963). */
+// Never a kept list: its ticks may be from before an Undo, and unticking them later misleads.
 export function useGroupCandidates(id: string) {
   const api = useApi();
-  return useQuery(api.groups.candidates.queryOptions({ input: { id } }));
+  return useQuery({ ...api.groups.candidates.queryOptions({ input: { id } }), gcTime: 0 });
 }
 
 // Refreshed after a refusal or a lost answer too: the save may have gone through.

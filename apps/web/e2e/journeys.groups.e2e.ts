@@ -577,7 +577,20 @@ test("on Arabic phones the principal makes a team and its coach takes the regist
   await row(principal, team).tap();
 
   await toGroups(coach);
+  // "Message families" comes in its own answer. Until then there is nothing to tap that it would
+  // push away from under the finger (issue 998).
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  const families = "**/rpc/messaging/groupRecipients";
+  await coach.route(families, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = coach.waitForRequest(families);
   await row(coach, team).tap();
+  await asked;
+  await expect(coach.getByRole("checkbox")).toHaveCount(0);
+  answer();
   await coach.getByRole("checkbox", { name: "أخذ الحضور في هذه المجموعة" }).tap();
   await coach.getByRole("link", { name: `أخذ الحضور: ${team}` }).tap();
   await expect(coach.getByRole("heading", { name: `الحضور: ${team}` })).toBeVisible();
@@ -909,7 +922,22 @@ test("the principal makes a group in two steps, and its coach adds and removes a
     await coach.getByRole("button", { name: "Undo" }).click();
     await expect(coach.getByText("Undone.", { exact: true })).toBeVisible();
     await expect(main(coach).getByRole("region", { name: "1 student" })).toBeVisible();
-    await addStudents(coach, team, ["Maryam Saleh"], 2);
+    // On a slow connection the list from before Undo, with her still ticked, never shows (issue 998).
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    const candidates = "**/rpc/groups/candidates";
+    await coach.route(candidates, async (route) => {
+      await held;
+      await route.continue();
+    });
+    dialog = await whoIsIn(coach, team);
+    await expect(dialog.getByRole("button", { name: /^Save \d+ students?$/ })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    answer();
+    await tick(dialog, "Maryam Saleh");
+    await saveStudents(dialog, 2);
+    await expect(dialog).toHaveCount(0);
+    await coach.unroute(candidates);
     await expectStudents(parent, team, "Your children in it", ["Maryam Saleh"]);
 
     // Removes one, and takes that back too.

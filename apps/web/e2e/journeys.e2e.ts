@@ -3807,7 +3807,11 @@ test.describe("Staff Hub", () => {
       // A failed reload leaves the conversation readable, and Try again completes it.
       await writer.route(history, (route) => route.fulfill({ status: 500 }));
       await colleague("Missed at first");
-      await expect(retry).toBeVisible();
+      // Messages that keep arriving restart the load each time. It still says that it fails (issue 998).
+      await expect(async () => {
+        await colleague(`Still talking ${crypto.randomUUID().slice(0, 8)}`);
+        await expect(retry).toBeVisible({ timeout: 100 });
+      }).toPass({ intervals: [100], timeout: 20_000 });
       await expect(rows).toBeVisible();
       await writer.unroute(history);
       await retry.click();

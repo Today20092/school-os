@@ -445,6 +445,10 @@ function OneGroup({ groupId }: { groupId: string }) {
   const takes =
     !!data?.attendance && !!group?.takesAttendance && (runs || data.officeMarks.includes(group.id));
   const register = useGroupRegisterToday(groupId, takes);
+  // Both add rows above the page's controls, so it is first drawn with them: a button that moves as
+  // a finger comes down loses the tap (issue 998). Only the first time, never after a tap of one's own.
+  const [drawn, setDrawn] = useState(false);
+  if (!drawn && group && !families.isLoading && !register.isLoading) setDrawn(true);
 
   // Outside the guard below, at the same place in both: a group someone deleted must not take what
   // was typed with it before the person has read that it was deleted.
@@ -469,7 +473,7 @@ function OneGroup({ groupId }: { groupId: string }) {
       }}
     />
   );
-  if (!data || !group)
+  if (!data || !group || !drawn)
     return (
       <>
         <Page>
