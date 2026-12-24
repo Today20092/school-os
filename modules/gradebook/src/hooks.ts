@@ -1,5 +1,6 @@
 // The only file in this module that talks to the API (ADR 0002).
 import {
+  hashKey,
   MutationObserver,
   type QueryClient,
   useMutation,
@@ -17,7 +18,6 @@ import {
   useLiveQuery,
 } from "@tanstack/react-db";
 import { useApi, type ApiCache, type ApiUtils, readNow } from "@school-os/contract/react";
-import { useMemo } from "react";
 import {
   changedVersion,
   type ErrorKind,
@@ -107,7 +107,7 @@ function createBook(
       void queryClient.invalidateQueries({ queryKey: api.assignments.key() });
     }
   };
-  return {
+  const book = {
     // A collection has no order of its own, so rows carry the place the server gave them.
     students: createCollection(
       queryCollectionOptions({
@@ -147,16 +147,33 @@ function createBook(
       }),
     ),
   };
+  // DB keeps its rows when Query drops the answer they came from (sign-out, an ended session, View as,
+  // a refused refetch), so nobody's records would stay in memory only if this empties them too.
+  const queryHash = hashKey(queryKey);
+  let held = false;
+  queryClient.getQueryCache().subscribe(({ type, query }) => {
+    if (query.queryHash !== queryHash) return;
+    if (query.state.data !== undefined && type !== "removed") held = true;
+    else if (held) {
+      held = false;
+      for (const collection of Object.values(book)) void collection.cleanup({ dependents: true });
+    }
+  });
+  return book;
 }
 export type BookCollections = ReturnType<typeof createBook>;
 
+// One set per class and period, as Query has one answer: a second visit reads the same rows.
+export const books = new WeakMap<QueryClient, Map<string, BookCollections>>();
 export function useBookCollections(sectionId: string, gradingPeriodId: string) {
   const api = useApi();
   const queryClient = useQueryClient();
-  return useMemo(
-    () => createBook(api, queryClient, { sectionId, gradingPeriodId }),
-    [api, queryClient, sectionId, gradingPeriodId],
-  );
+  const open = books.get(queryClient) ?? new Map<string, BookCollections>();
+  books.set(queryClient, open);
+  const key = `${sectionId}:${gradingPeriodId}`;
+  const book = open.get(key) ?? createBook(api, queryClient, { sectionId, gradingPeriodId });
+  open.set(key, book);
+  return book;
 }
 
 /** Work that is due, newest first, and each student with their results on it. Undefined until loaded. */
