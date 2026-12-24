@@ -5,6 +5,7 @@ import postgresUrl from "../.data/postgres.bin?url";
 import postgresFilesUrl from "../.data/postgres-files.bin?url";
 import schoolUrl from "../.data/school.bin?url";
 import { DEMO_START, moveClock } from "./clock.ts";
+import { keeper } from "./keep.ts";
 import type { Answer, Call, FromWorker, ToWorker } from "./protocol.ts";
 import { keepCookies } from "./server/cookies.ts";
 import { installNodeGlobals } from "./server/globals.ts";
@@ -136,24 +137,14 @@ async function serve(): Promise<Serving> {
     postgresFiles,
   });
 
-  let position: string | undefined;
-  const keep = async () => {
-    const taken = await server.snapshot(position);
-    if (!taken || over) return;
-    ({ position } = taken);
-    await save({ school: await taken.file.arrayBuffer(), cookies: cookies(), now: Date.now() });
-  };
-  let saving = Promise.resolve();
-  let next: Promise<void> | undefined;
-  /** Saves what has changed. Calls that end during one save share the next. */
-  const kept = () => {
-    next ??= saving.then(() => {
-      next = undefined;
-      // A save that fails must not stop the next one; the demo goes on.
-      return (saving = keep().catch(() => {}));
-    });
-    return next;
-  };
+  const kept = keeper({
+    cookies,
+    copy: server.snapshot,
+    save: async (file, signedIn) => {
+      if (over) return;
+      await save({ school: await file.arrayBuffer(), cookies: signedIn, now: Date.now() });
+    },
+  });
 
   // A call can arrive twice: when it was sent, and again when this tab said it is serving.
   const seen = new Set<string>();
