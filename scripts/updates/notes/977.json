@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "en": {
+    "title": "Set one last day for a whole grade",
+    "detail": "The office and the principal can set one last day for several students at once, see what will happen before saving, and undo it all."
+  },
+  "ar": {
+    "title": "آخر يوم واحد لصف كامل",
+    "detail": "يمكن للمكتب والمدير تحديد آخر يوم واحد لعدة طلاب دفعة واحدة، ومعرفة ما سيحدث قبل الحفظ، ثم التراجع عنه كله."
+  }
+}
