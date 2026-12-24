@@ -1,13 +1,15 @@
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
 import {
   errorKind,
+  QuizDraft,
   quizPoints,
   type QuizQuestion,
   type Quiz,
   type SectionId,
 } from "@school-os/contract";
 import { ArrowLeftIcon } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@school-os/ui/components/button";
 import { Card, CardContent } from "@school-os/ui/components/card";
@@ -28,7 +30,13 @@ import { toast } from "@school-os/ui/components/toast";
 
 import { QuestionList } from "../components/question-list.tsx";
 import { useQuiz, useSaveQuiz, useWorkEditing } from "../hooks.ts";
-import { Accommodations, fromDraft, ReadOnlyAccommodations, toDraft } from "./accommodations.tsx";
+import {
+  Accommodations,
+  type AccommodationDraft,
+  fromDraft,
+  ReadOnlyAccommodations,
+  toDraft,
+} from "./accommodations.tsx";
 import { QuizStatistics } from "./statistics.tsx";
 
 /** The teacher writes a quiz's questions (issue 194). */
@@ -189,6 +197,18 @@ function ReadOnlyAnswer({ question }: { question: QuizQuestion }) {
   return null;
 }
 
+type Typed = Pick<Quiz, "shuffle" | "oneAtATime"> & {
+  /** Null while a question is unfinished. */
+  questions: (QuizQuestion | null)[];
+  attempts: string;
+  timeLimit: string;
+  accessCode: string;
+  accommodations: AccommodationDraft[];
+};
+/** What is typed is text; the contract checks the numbers it stands for. */
+const minutes = (typed: string) => (typed.trim() === "" ? null : Number(typed));
+const finished = <T,>(items: (T | null)[]) => items.filter((item) => item !== null);
+
 function Builder({
   sectionId,
   assignmentId,
@@ -201,141 +221,193 @@ function Builder({
   const { t } = useTranslation();
   const save = useSaveQuiz();
   const ids = useId();
-  // Null while a question is unfinished; a new quiz starts with one empty question.
-  const [questions, setQuestions] = useState<(QuizQuestion | null)[]>(
-    () => quiz?.questions ?? [null],
-  );
-  const [attempts, setAttempts] = useState(String(quiz?.attempts ?? 1));
-  const [timeLimit, setTimeLimit] = useState(quiz?.timeLimit ? String(quiz.timeLimit) : "");
-  const [shuffle, setShuffle] = useState(quiz?.shuffle ?? false);
-  const [oneAtATime, setOneAtATime] = useState(quiz?.oneAtATime ?? false);
-  const [accessCode, setAccessCode] = useState(quiz?.accessCode ?? "");
-  const [accommodations, setAccommodations] = useState(() =>
-    (quiz?.accommodations ?? []).map(toDraft),
-  );
-  const [tried, setTried] = useState(false);
-  const attemptCount = Number(attempts);
-  const attemptsOk = Number.isInteger(attemptCount) && attemptCount >= 1 && attemptCount <= 10;
-  const minutes = timeLimit.trim() === "" ? null : Number(timeLimit);
-  const timeLimitOk =
-    minutes === null || (Number.isInteger(minutes) && minutes >= 1 && minutes <= 600);
-  const ready = questions.filter((q): q is QuizQuestion => q !== null);
-  const adjusted = accommodations.map(fromDraft);
-  const readyAccommodations = adjusted.filter((a) => a !== null);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setTried(true);
-    if (
-      ready.length !== questions.length ||
-      readyAccommodations.length !== adjusted.length ||
-      !attemptsOk ||
-      !timeLimitOk ||
-      questions.length === 0
-    )
-      return;
-    save.mutate(
-      {
-        assignmentId,
-        questions: ready,
-        attempts: attemptCount,
-        timeLimit: minutes,
-        shuffle,
-        oneAtATime,
-        accessCode: accessCode.trim() || null,
-        accommodations: readyAccommodations,
-      },
-      { onSuccess: () => toast.add({ title: t("quizzes.saved"), type: "success" }) },
-    );
-  };
+  // Held from the first render: useForm swaps in new defaults while nothing is typed, so another
+  // person's save would change these fields but not the questions on screen, which keep their own state.
+  const [defaultValues] = useState<Typed>(() => ({
+    // A new quiz starts with one empty question.
+    questions: quiz?.questions ?? [null],
+    attempts: String(quiz?.attempts ?? 1),
+    timeLimit: quiz?.timeLimit ? String(quiz.timeLimit) : "",
+    shuffle: quiz?.shuffle ?? false,
+    oneAtATime: quiz?.oneAtATime ?? false,
+    accessCode: quiz?.accessCode ?? "",
+    accommodations: (quiz?.accommodations ?? []).map(toDraft),
+  }));
+  const form = useForm({
+    defaultValues,
+    // Checks on the first save, then on every change.
+    validationLogic: revalidateLogic(),
+    onSubmit: ({ value }) =>
+      save.mutate(
+        {
+          ...value,
+          assignmentId,
+          questions: finished(value.questions),
+          attempts: Number(value.attempts),
+          timeLimit: minutes(value.timeLimit),
+          accessCode: value.accessCode.trim() || null,
+          accommodations: finished(value.accommodations.map(fromDraft)),
+        },
+        { onSuccess: () => toast.add({ title: t("quizzes.saved"), type: "success" }) },
+      ),
+  });
+  const tried = useSelector(form.store, (state) => state.submissionAttempts > 0);
+  const questions = useSelector(form.store, (state) => state.values.questions);
 
   return (
     <PageSection
       title={t("quizzes.builderTitle")}
-      description={t("quizzes.total", { count: quizPoints(ready) })}
+      description={t("quizzes.total", { count: quizPoints(finished(questions)) })}
     >
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <QuestionList initial={quiz?.questions ?? []} tried={tried} onChange={setQuestions} />
-        <Field data-invalid={tried && !attemptsOk} className="max-w-48">
-          <FieldLabel htmlFor={`${ids}-attempts`}>{t("quizzes.attempts")}</FieldLabel>
-          <Input
-            id={`${ids}-attempts`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={10}
-            value={attempts}
-            aria-invalid={tried && !attemptsOk}
-            aria-describedby={tried && !attemptsOk ? `${ids}-attempts-error` : undefined}
-            onChange={(e) => setAttempts(e.target.value)}
-          />
-          {tried && !attemptsOk && (
-            <FieldError id={`${ids}-attempts-error`}>{t("quizzes.attemptsBad")}</FieldError>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+        noValidate
+        className="flex flex-col gap-4"
+      >
+        <form.Field
+          name="questions"
+          validators={{ onDynamic: ({ value }) => value.includes(null) || undefined }}
+        >
+          {(field) => (
+            <QuestionList
+              initial={quiz?.questions ?? []}
+              tried={tried}
+              onChange={field.handleChange}
+            />
           )}
-        </Field>
+        </form.Field>
+        <form.Field
+          name="attempts"
+          validators={{
+            onDynamic: ({ value }) =>
+              QuizDraft.shape.attempts.safeParse(Number(value)).success
+                ? undefined
+                : t("quizzes.attemptsBad"),
+          }}
+        >
+          {({ state, handleChange }) => (
+            <Field data-invalid={!state.meta.isValid} className="max-w-48">
+              <FieldLabel htmlFor={`${ids}-attempts`}>{t("quizzes.attempts")}</FieldLabel>
+              <Input
+                id={`${ids}-attempts`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={10}
+                value={state.value}
+                aria-invalid={!state.meta.isValid}
+                aria-describedby={state.meta.isValid ? undefined : `${ids}-attempts-error`}
+                onChange={(e) => handleChange(e.target.value)}
+              />
+              {!state.meta.isValid && (
+                <FieldError id={`${ids}-attempts-error`}>{state.meta.errors[0]}</FieldError>
+              )}
+            </Field>
+          )}
+        </form.Field>
         <FieldGroup>
-          <Field data-invalid={tried && !timeLimitOk} className="max-w-60">
-            <FieldLabel htmlFor={`${ids}-time-limit`}>{t("quizzes.timeLimit")}</FieldLabel>
-            <Input
-              id={`${ids}-time-limit`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={600}
-              value={timeLimit}
-              aria-invalid={tried && !timeLimitOk}
-              aria-describedby={
-                tried && !timeLimitOk
-                  ? `${ids}-time-limit-help ${ids}-time-limit-error`
-                  : `${ids}-time-limit-help`
-              }
-              onChange={(e) => setTimeLimit(e.target.value)}
-            />
-            <FieldDescription id={`${ids}-time-limit-help`}>
-              {t("quizzes.timeLimitHelp")}
-            </FieldDescription>
-            {tried && !timeLimitOk && (
-              <FieldError id={`${ids}-time-limit-error`}>{t("quizzes.timeLimitBad")}</FieldError>
+          <form.Field
+            name="timeLimit"
+            validators={{
+              onDynamic: ({ value }) =>
+                QuizDraft.shape.timeLimit.safeParse(minutes(value)).success
+                  ? undefined
+                  : t("quizzes.timeLimitBad"),
+            }}
+          >
+            {({ state, handleChange }) => (
+              <Field data-invalid={!state.meta.isValid} className="max-w-60">
+                <FieldLabel htmlFor={`${ids}-time-limit`}>{t("quizzes.timeLimit")}</FieldLabel>
+                <Input
+                  id={`${ids}-time-limit`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={600}
+                  value={state.value}
+                  aria-invalid={!state.meta.isValid}
+                  aria-describedby={
+                    state.meta.isValid
+                      ? `${ids}-time-limit-help`
+                      : `${ids}-time-limit-help ${ids}-time-limit-error`
+                  }
+                  onChange={(e) => handleChange(e.target.value)}
+                />
+                <FieldDescription id={`${ids}-time-limit-help`}>
+                  {t("quizzes.timeLimitHelp")}
+                </FieldDescription>
+                {!state.meta.isValid && (
+                  <FieldError id={`${ids}-time-limit-error`}>{state.meta.errors[0]}</FieldError>
+                )}
+              </Field>
             )}
-          </Field>
-          <Field className="max-w-60">
-            <FieldLabel htmlFor={`${ids}-access-code`}>{t("quizzes.accessCode")}</FieldLabel>
-            <Input
-              id={`${ids}-access-code`}
-              autoComplete="off"
-              maxLength={50}
-              value={accessCode}
-              aria-describedby={`${ids}-access-code-help`}
-              onChange={(e) => setAccessCode(e.target.value)}
-            />
-            <FieldDescription id={`${ids}-access-code-help`}>
-              {t("quizzes.accessCodeHelp")}
-            </FieldDescription>
-          </Field>
-          <Field orientation="horizontal">
-            <Checkbox id={`${ids}-shuffle`} checked={shuffle} onCheckedChange={setShuffle} />
-            <FieldLabel htmlFor={`${ids}-shuffle`} className="font-normal">
-              {t("quizzes.shuffle")}
-            </FieldLabel>
-          </Field>
-          <Field orientation="horizontal">
-            <Checkbox
-              id={`${ids}-one-at-a-time`}
-              checked={oneAtATime}
-              onCheckedChange={setOneAtATime}
-            />
-            <FieldLabel htmlFor={`${ids}-one-at-a-time`} className="font-normal">
-              {t("quizzes.oneAtATime")}
-            </FieldLabel>
-          </Field>
+          </form.Field>
+          <form.Field name="accessCode">
+            {({ state, handleChange }) => (
+              <Field className="max-w-60">
+                <FieldLabel htmlFor={`${ids}-access-code`}>{t("quizzes.accessCode")}</FieldLabel>
+                <Input
+                  id={`${ids}-access-code`}
+                  autoComplete="off"
+                  maxLength={50}
+                  value={state.value}
+                  aria-describedby={`${ids}-access-code-help`}
+                  onChange={(e) => handleChange(e.target.value)}
+                />
+                <FieldDescription id={`${ids}-access-code-help`}>
+                  {t("quizzes.accessCodeHelp")}
+                </FieldDescription>
+              </Field>
+            )}
+          </form.Field>
+          <form.Field name="shuffle">
+            {({ state, handleChange }) => (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id={`${ids}-shuffle`}
+                  checked={state.value}
+                  onCheckedChange={(checked) => handleChange(checked)}
+                />
+                <FieldLabel htmlFor={`${ids}-shuffle`} className="font-normal">
+                  {t("quizzes.shuffle")}
+                </FieldLabel>
+              </Field>
+            )}
+          </form.Field>
+          <form.Field name="oneAtATime">
+            {({ state, handleChange }) => (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id={`${ids}-one-at-a-time`}
+                  checked={state.value}
+                  onCheckedChange={(checked) => handleChange(checked)}
+                />
+                <FieldLabel htmlFor={`${ids}-one-at-a-time`} className="font-normal">
+                  {t("quizzes.oneAtATime")}
+                </FieldLabel>
+              </Field>
+            )}
+          </form.Field>
           <p className="text-sm text-muted-foreground">{t("quizzes.watchNoteTeacher")}</p>
         </FieldGroup>
-        <Accommodations
-          sectionId={sectionId}
-          drafts={accommodations}
-          onChange={setAccommodations}
-          tried={tried}
-        />
+        <form.Field
+          name="accommodations"
+          validators={{
+            onDynamic: ({ value }) => value.some((a) => fromDraft(a) === null) || undefined,
+          }}
+        >
+          {(field) => (
+            <Accommodations
+              sectionId={sectionId}
+              drafts={field.state.value}
+              onChange={field.handleChange}
+              tried={tried}
+            />
+          )}
+        </form.Field>
         <p className="text-sm text-muted-foreground">{t("quizzes.pointsNote")}</p>
         {save.isError && (
           <ErrorText>

@@ -11,6 +11,7 @@
   "dependencies": {
     "@school-os/contract": "workspace:*",
     "@school-os/ui": "workspace:*",
+    "@tanstack/react-form": "^1.33.6",
     "lucide-react": "^1.89.0"
   },
   "devDependencies": {
