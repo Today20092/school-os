@@ -13,6 +13,10 @@
     "@school-os/module-home": "workspace:*",
     "@school-os/ui": "workspace:*",
     "@tanstack/charts": "^1.5.0",
+    "@tanstack/db": "1.0.0-rc.1.10",
+    "@tanstack/offline-transactions": "1.2.1",
+    "@tanstack/query-db-collection": "1.5.5",
+    "@tanstack/react-db": "1.0.0-rc.1.10",
     "lucide-react": "^1.89.0"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { memo, useCallback, useId, useRef, useState } from "react";
 import {
   type Category,
   countedScore,
@@ -22,13 +22,12 @@ import { statusIcon } from "@school-os/ui/lib/icons";
 import { cn } from "@school-os/ui/lib/utils";
 import { percent, personName, shortDate } from "@school-os/ui/lib/format";
 
-import { useSetFinalGrade, useSetResult } from "./hooks.ts";
+import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
+
+import { type BookCollections, setScore, useBookRows, useSetFinalGrade } from "./hooks.ts";
 
 type Book = {
-  lineItems: LineItem[];
   held: string[];
-  students: Person[];
-  results: Result[];
   averages: Record<string, number | null>;
   overrides: Record<string, number>;
   section: Pick<Section, "id">;
@@ -56,12 +55,17 @@ const nameColumn =
  */
 export function GradebookGrid({
   book,
+  collections,
+  left = false,
   today,
   gradingPeriodId,
   lockedBy,
   mayPost,
 }: {
   book: Book;
+  collections: BookCollections;
+  /** Only the students who left during this period, instead of the class. */
+  left?: boolean;
   today: string;
   gradingPeriodId: string;
   lockedBy?: string | undefined;
@@ -69,22 +73,21 @@ export function GradebookGrid({
 }) {
   const { t } = useTranslation();
   const gridId = useId();
-  // Work that is due, newest first. Work not yet due joins the grid on its due date.
-  const items = book.lineItems.filter((li) => li.dueAt.slice(0, 10) <= today).reverse();
-  const byKey = new Map(book.results.map((r) => [`${r.lineItemId}:${r.studentId}`, r]));
+  const loaded = useBookRows(collections, today, left);
   const categoryName = new Map(book.categories.map((c) => [c.id, c.name]));
   const grid = useRef<HTMLTableElement>(null);
   const afterId = `${gridId}-after`;
-  const anyLeft = book.students.some((s) => book.lastDays?.[s.id]);
-
   /** Focus the cell input below (or above) this one. */
-  function move(row: number, col: number, step: 1 | -1) {
+  const move = useCallback((row: number, col: number, step: 1 | -1) => {
     const next = grid.current?.querySelector<HTMLInputElement>(
       `[data-cell="${row + step}:${col}"]`,
     );
     next?.focus();
     next?.select();
-  }
+  }, []);
+  if (!loaded) return <ListSkeleton rows={8} />;
+  const { items, rows } = loaded;
+  const anyLeft = rows.some((s) => book.lastDays?.[s.id]);
 
   return (
     <div className="@container">
@@ -107,7 +110,7 @@ export function GradebookGrid({
               <th scope="col" className="min-w-24 p-3 text-end font-medium">
                 {t("classes.gradebook.finalGrade")}
               </th>
-              {items.map((item) => (
+              {items.map(({ item }) => (
                 <th
                   key={item.id}
                   scope="col"
@@ -147,73 +150,130 @@ export function GradebookGrid({
             </tr>
           </thead>
           <tbody>
-            {book.students.map((student, row) => {
-              const average = book.averages[student.id] ?? null;
-              const lastDay = book.lastDays?.[student.id];
-              return (
-                <tr key={student.id} className="border-b last:border-0">
-                  <th scope="row" className={nameColumn}>
-                    <StudentPreview
-                      student={student}
-                      average={average}
-                      items={items}
-                      rules={book.rules}
-                      dueDates={book.dueDates}
-                      resultOf={(itemId) => byKey.get(`${itemId}:${student.id}`)}
-                    />
-                    {lastDay && (
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {t("classes.gradebook.lastDay", { date: shortDate(lastDay) })}
-                      </span>
-                    )}
-                  </th>
-                  <td id={`${gridId}-average-${student.id}`} className="p-3 text-end tabular-nums">
-                    {average === null ? (
-                      <span className="text-muted-foreground">{t("classes.grades.noneYet")}</span>
-                    ) : (
-                      percent(average)
-                    )}
-                  </td>
-                  <td className="p-1.5">
-                    <FinalGradeCell
-                      student={student}
-                      sectionId={book.section.id}
-                      gradingPeriodId={gradingPeriodId}
-                      saved={book.overrides[student.id]}
-                      average={average}
-                      averageId={`${gridId}-average-${student.id}`}
-                      lockedBy={lockedBy}
-                    />
-                  </td>
-                  {items.map((item, col) => (
-                    <td key={item.id} className="p-1.5">
-                      <GradeCell
-                        item={item}
-                        student={student}
-                        result={byKey.get(`${item.id}:${student.id}`)}
-                        rules={book.rules}
-                        dueDates={book.dueDates}
-                        cell={`${row}:${col}`}
-                        lockedBy={
-                          lockedBy ??
-                          (lastDay &&
-                          dueAtFor(item, student.id, book.dueDates).slice(0, 10) > lastDay
-                            ? afterId
-                            : undefined)
-                        }
-                        onMove={(step) => move(row, col, step)}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
+            {rows.map((student, row) => (
+              <StudentRow
+                key={student.id}
+                student={student.person}
+                results={student.results}
+                items={items}
+                row={row}
+                average={book.averages[student.id] ?? null}
+                override={book.overrides[student.id]}
+                lastDay={book.lastDays?.[student.id]}
+                sectionId={book.section.id}
+                gradingPeriodId={gradingPeriodId}
+                collections={collections}
+                rules={book.rules}
+                dueDates={book.dueDates}
+                gridId={gridId}
+                afterId={afterId}
+                lockedBy={lockedBy}
+                onMove={move}
+              />
+            ))}
           </tbody>
         </table>
       </div>
     </div>
   );
 }
+
+/** One student. Drawn again only when their own results, average or settings change. */
+const StudentRow = memo(function StudentRow({
+  student,
+  results,
+  items,
+  row,
+  average,
+  override,
+  lastDay,
+  sectionId,
+  gradingPeriodId,
+  collections,
+  rules,
+  dueDates,
+  gridId,
+  afterId,
+  lockedBy,
+  onMove,
+}: {
+  student: Person;
+  results: readonly Result[];
+  items: readonly { item: LineItem }[];
+  row: number;
+  average: number | null;
+  override: number | undefined;
+  lastDay: string | undefined;
+  sectionId: string;
+  gradingPeriodId: string;
+  collections: BookCollections;
+  rules: GradingRules;
+  dueDates: DueDate[];
+  gridId: string;
+  afterId: string;
+  lockedBy: string | undefined;
+  onMove: (row: number, col: number, step: 1 | -1) => void;
+}) {
+  const { t } = useTranslation();
+  const byItem = new Map(results.map((r) => [r.lineItemId, r]));
+  return (
+    <tr className="border-b last:border-0">
+      <th scope="row" className={nameColumn}>
+        <StudentPreview
+          student={student}
+          average={average}
+          items={items.map(({ item }) => item)}
+          rules={rules}
+          dueDates={dueDates}
+          resultOf={(itemId) => byItem.get(itemId)}
+        />
+        {lastDay && (
+          <span className="block text-xs font-normal text-muted-foreground">
+            {t("classes.gradebook.lastDay", { date: shortDate(lastDay) })}
+          </span>
+        )}
+      </th>
+      <td id={`${gridId}-average-${student.id}`} className="p-3 text-end tabular-nums">
+        {average === null ? (
+          <span className="text-muted-foreground">{t("classes.grades.noneYet")}</span>
+        ) : (
+          percent(average)
+        )}
+      </td>
+      <td className="p-1.5">
+        <FinalGradeCell
+          student={student}
+          sectionId={sectionId}
+          gradingPeriodId={gradingPeriodId}
+          saved={override}
+          average={average}
+          averageId={`${gridId}-average-${student.id}`}
+          lockedBy={lockedBy}
+        />
+      </td>
+      {items.map(({ item }, col) => (
+        <td key={item.id} className="p-1.5">
+          <GradeCell
+            item={item}
+            student={student}
+            result={byItem.get(item.id)}
+            collections={collections}
+            rules={rules}
+            dueDates={dueDates}
+            cell={`${row}:${col}`}
+            lockedBy={
+              lockedBy ??
+              (lastDay && dueAtFor(item, student.id, dueDates).slice(0, 10) > lastDay
+                ? afterId
+                : undefined)
+            }
+            onMove={(step) => onMove(row, col, step)}
+          />
+        </td>
+      ))}
+    </tr>
+  );
+});
 
 /**
  * The quarter grade students and parents see. Blank keeps the calculated average; a number
@@ -304,6 +364,7 @@ function GradeCell({
   item,
   student,
   result,
+  collections,
   rules,
   dueDates,
   cell,
@@ -313,6 +374,7 @@ function GradeCell({
   item: LineItem;
   student: Person;
   result: Result | undefined;
+  collections: BookCollections;
   rules: GradingRules;
   dueDates: DueDate[];
   cell: string;
@@ -321,53 +383,30 @@ function GradeCell({
 }) {
   const { t } = useTranslation();
   const saved = result?.score === null || result?.score === undefined ? "" : String(result.score);
-  const [value, setValue] = useState(saved);
-  // The server's score when this cell last synced: a refetch or another period shows the new one,
-  // unless the teacher has typed something not yet sent.
-  const [synced, setSynced] = useState(saved);
-  if (saved !== synced) {
-    setSynced(saved);
-    if (value === synced) setValue(saved);
-  }
-  // What this cell last sent. Enter and the arrows commit, then move focus, which blurs and commits
-  // again before React re-renders; the ref makes that second commit a no-op.
-  const sent = useRef<string | undefined>(undefined);
-  // The cell keeps the typed score while it saves; a refusal puts the saved one back and offers
-  // to send the typed one again.
-  const save = useSetResult({
-    onError: (kind, input) => {
-      sent.current = undefined;
-      setValue(saved);
-      // Sending it again would be refused again.
-      if (kind === "periodClosed") {
-        toast.add({ title: t("errors.periodClosed"), type: "error" });
-        return;
-      }
-      toast.add({
-        title: t("classes.gradebook.notSaved"),
-        type: "error",
-        action: {
-          label: t("queryError.retry"),
-          onAction: () => {
-            const typed = input.score === null ? "" : String(input.score);
-            sent.current = typed;
-            setValue(typed);
-            save.mutate(input);
-          },
-        },
-      });
-    },
-  });
+  // What is being typed. Undefined shows the collection's score, which is the typed one once entered.
+  const [typed, setTyped] = useState<string>();
+  const value = typed ?? saved;
 
+  /** The score shows at once; a refusal puts the saved one back and offers to send the typed one again. */
+  function enter(score: number | null) {
+    setScore(collections, item, student.id, score, (kind) => {
+      const closed = kind === "periodClosed";
+      toast.add({
+        title: t(closed ? "errors.periodClosed" : "classes.gradebook.notSaved"),
+        type: "error",
+        // Sending it again to a closed period would be refused again.
+        ...(!closed && { action: { label: t("queryError.retry"), onAction: () => enter(score) } }),
+      });
+    });
+  }
+
+  // Enter moves focus, which blurs and commits again: by then the collection holds the score, so the
+  // second one changes nothing.
   function commit() {
-    if (value === (sent.current ?? saved)) return;
-    const score = value.trim() === "" ? null : Number(value);
-    if (score !== null && (!Number.isFinite(score) || score < 0)) {
-      setValue(saved);
-      return;
-    }
-    sent.current = value;
-    save.mutate({ lineItemId: item.id, studentId: student.id, score });
+    if (typed === undefined) return;
+    setTyped(undefined);
+    const score = typed.trim() === "" ? null : Number(typed);
+    if (score === null || (Number.isFinite(score) && score >= 0)) enter(score);
   }
 
   const status = result && workStatus(result);
@@ -409,7 +448,7 @@ function GradeCell({
               ? t("classes.gradebook.excused")
               : ""
         }
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === "ArrowDown") {
@@ -421,13 +460,13 @@ function GradeCell({
             commit();
             onMove(-1);
           } else if (e.key === "Escape") {
-            setValue(saved);
+            setTyped(undefined);
           }
         }}
         className="h-9 w-full rounded-md border border-transparent bg-transparent px-2 text-end tabular-nums outline-none placeholder:text-muted-foreground hover:border-input data-[missing=true]:placeholder:text-destructive focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 data-[saving=true]:opacity-60 data-[waiting=true]:bg-muted"
         data-missing={status === "missing"}
         data-waiting={waiting}
-        data-saving={save.isPending}
+        data-saving={collections.results.get(`${item.id}:${student.id}`)?.$hasPendingWrites}
       />
       {source && (
         <span id={`${cell}-source`} className="sr-only">

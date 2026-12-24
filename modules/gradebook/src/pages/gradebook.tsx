@@ -18,7 +18,7 @@ import {
 
 import { downloadCsv } from "@school-os/ui/lib/csv";
 import { GradebookGrid } from "../gradebook-grid.tsx";
-import { useClosedGrades, useMe, useSectionGradebook } from "../hooks.ts";
+import { useBookCollections, useClosedGrades, useMe, useSectionGradebook } from "../hooks.ts";
 import { gradesCsv } from "../csv.ts";
 import { GradingRulesDialog } from "../grading-rules.tsx";
 import { percentOf } from "../categories-field.tsx";
@@ -30,6 +30,7 @@ export function GradebookPage({ sectionId }: { sectionId: string }) {
   const periods = me.school.gradingPeriods;
   const [periodId, setPeriodId] = useState(() => periodOn(periods, me.today)?.id ?? "");
   const book = useSectionGradebook(sectionId, periodId);
+  const collections = useBookCollections(sectionId, periodId);
   const pickerId = useId();
   const noteId = useId();
   const leftId = useId();
@@ -127,6 +128,7 @@ export function GradebookPage({ sectionId }: { sectionId: string }) {
         <GradebookGrid
           key={periodId}
           book={book.data}
+          collections={collections}
           today={me.today}
           gradingPeriodId={periodId}
           lockedBy={locked ? noteId : undefined}
@@ -145,7 +147,9 @@ export function GradebookPage({ sectionId }: { sectionId: string }) {
           </h3>
           <GradebookGrid
             key={periodId}
-            book={{ ...book.data, students: book.data.left }}
+            book={book.data}
+            collections={collections}
+            left
             today={me.today}
             gradingPeriodId={periodId}
             lockedBy={locked ? noteId : undefined}

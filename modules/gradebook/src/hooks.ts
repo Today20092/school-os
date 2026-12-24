@@ -1,17 +1,34 @@
 // The only file in this module that talks to the API (ADR 0002).
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useApi, type ApiCache, readNow } from "@school-os/contract/react";
+import {
+  MutationObserver,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { queryCollectionOptions } from "@tanstack/query-db-collection";
+import {
+  createCollection,
+  eq,
+  lte,
+  type PendingMutation,
+  toArray,
+  useLiveQuery,
+} from "@tanstack/react-db";
+import { useApi, type ApiCache, type ApiUtils, readNow } from "@school-os/contract/react";
+import { useMemo } from "react";
 import {
   changedVersion,
   type ErrorKind,
   errorKind,
+  type LineItem,
+  type Person,
   periodOn,
-  type ApiClient,
+  type Result,
 } from "@school-os/contract";
 
 export { useClosedGrades } from "@school-os/contract/react";
-
-type SetResultInput = Parameters<ApiClient["gradebook"]["setResult"]>[0];
 
 /** Who is signed in, their school and students, and the school's today. */
 export function useMe() {
@@ -60,26 +77,147 @@ export function useTodo(studentId: string) {
   return useQuery(api.assignments.todo.queryOptions({ input: { studentId } }));
 }
 
-/** Saves one score, then refreshes the averages and the class overview. `onError` gets why, and the score sent. */
-export function useSetResult({
-  onError,
-}: {
-  onError: (kind: ErrorKind, input: SetResultInput) => void;
-}) {
+const cellKey = (r: Pick<Result, "lineItemId" | "studentId">) => `${r.lineItemId}:${r.studentId}`;
+
+/** The class's students, work and results as DB collections, all cut from the one gradebook answer. */
+function createBook(
+  api: ApiUtils,
+  queryClient: QueryClient,
+  input: { sectionId: string; gradingPeriodId: string },
+) {
+  const { queryKey, queryFn } = api.gradebook.section.queryOptions({ input });
+  const id = `${input.sectionId}:${input.gradingPeriodId}`;
+  const source = { queryClient, queryKey, queryFn };
+  /** Sends a score through the app's client, so the offline queue still holds what can't be sent. */
+  const save = async (
+    mutations: readonly PendingMutation<Result>[],
+    write: (row: Result) => Promise<void>,
+  ) => {
+    for (const { modified } of mutations) {
+      const { lineItemId, studentId, score } = modified;
+      const saved = await new MutationObserver(
+        queryClient,
+        api.gradebook.setResult.mutationOptions(),
+      ).mutate({ lineItemId, studentId, score });
+      // The typed score is dropped when this returns, so the collection must hold it by then. A queued
+      // score resolves to undefined: keep what was typed, and don't ask a server that hasn't got it.
+      await write(saved ?? modified);
+      if (!saved) continue;
+      void queryClient.invalidateQueries({ queryKey: api.gradebook.key() });
+      void queryClient.invalidateQueries({ queryKey: api.assignments.key() });
+    }
+  };
+  return {
+    // A collection has no order of its own, so rows carry the place the server gave them.
+    students: createCollection(
+      queryCollectionOptions({
+        ...source,
+        id: `students:${id}`,
+        select: (book) => [
+          ...book.students.map((person, place) => ({ person, id: person.id, place, left: false })),
+          ...(book.left ?? []).map((person, place) => ({
+            person,
+            id: person.id,
+            place,
+            left: true,
+          })),
+        ],
+        getKey: (s) => s.id,
+      }),
+    ),
+    lineItems: createCollection(
+      queryCollectionOptions({
+        ...source,
+        id: `line-items:${id}`,
+        select: (book) =>
+          book.lineItems.map((item, place) => ({ item, id: item.id, dueAt: item.dueAt, place })),
+        getKey: (li) => li.id,
+      }),
+    ),
+    results: createCollection(
+      queryCollectionOptions({
+        ...source,
+        id: `results:${id}`,
+        select: (book) => book.results,
+        getKey: cellKey,
+        onInsert: ({ transaction, collection }) =>
+          save(transaction.mutations, collection.utils.writeUpsert),
+        onUpdate: ({ transaction, collection }) =>
+          save(transaction.mutations, collection.utils.writeUpsert),
+      }),
+    ),
+  };
+}
+export type BookCollections = ReturnType<typeof createBook>;
+
+export function useBookCollections(sectionId: string, gradingPeriodId: string) {
   const api = useApi();
   const queryClient = useQueryClient();
-  return useMutation(
-    api.gradebook.setResult.mutationOptions({
-      onError: (error, input) => onError(errorKind(error), input),
-      // A queued score resolves to undefined: refreshing now would show the server without it.
-      onSuccess: (result) =>
-        result &&
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: api.gradebook.key() }),
-          queryClient.invalidateQueries({ queryKey: api.assignments.key() }),
-        ]),
-    }),
+  return useMemo(
+    () => createBook(api, queryClient, { sectionId, gradingPeriodId }),
+    [api, queryClient, sectionId, gradingPeriodId],
   );
+}
+
+/** Work that is due, newest first, and each student with their results on it. Undefined until loaded. */
+export function useBookRows(book: BookCollections, today: string, left: boolean) {
+  // Sorts after every time of day today.
+  const endOfToday = `${today}~`;
+  const items = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ li: book.lineItems })
+        .where(({ li }) => lte(li.dueAt, endOfToday))
+        .orderBy(({ li }) => li.place, "desc"),
+  });
+  const rows = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ s: book.students })
+        .where(({ s }) => eq(s.left, left))
+        .orderBy(({ s }) => s.place)
+        .select(({ s }) => ({
+          id: s.id,
+          person: s.person,
+          results: toArray(
+            q
+              .from({ r: book.results })
+              .innerJoin({ li: book.lineItems }, ({ r, li }) => eq(r.lineItemId, li.id))
+              .where(({ r }) => eq(r.studentId, s.id))
+              .where(({ li }) => lte(li.dueAt, endOfToday))
+              .select(({ r }) => r),
+          ),
+        })),
+  });
+  return items.isReady && rows.isReady ? { items: items.data, rows: rows.data } : undefined;
+}
+
+/** Enters a score: it shows at once and goes back if refused. `onError` gets why. */
+export function setScore(
+  { results }: BookCollections,
+  item: Pick<LineItem, "id" | "schoolId">,
+  studentId: Person["id"],
+  score: number | null,
+  onError: (kind: ErrorKind) => void,
+) {
+  const key = cellKey({ lineItemId: item.id, studentId });
+  const now = results.get(key);
+  if (score === (now?.score ?? null)) return;
+  const change = now
+    ? results.update(key, (draft) => {
+        draft.score = score;
+      })
+    : results.insert({
+        id: key,
+        schoolId: item.schoolId,
+        lineItemId: item.id,
+        studentId,
+        status: "graded",
+        score,
+        submittedAt: null,
+        gradedAt: null,
+      });
+  change.when("settled").catch((error: unknown) => onError(errorKind(error)));
 }
 
 /** Sets or clears a student's final grade, then refreshes the gradebook. */
