@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   buttons,
+  choose,
   click,
   DEMO,
   describeServer,
@@ -15,6 +16,7 @@ import {
   type,
   waitFor,
 } from "../testing/app.tsx";
+import i18n from "../lib/i18n.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -67,14 +69,216 @@ describeServer("the quiz builder", () => {
     await findText("Questions saved");
   });
 
-  it("refuses an attempts count outside 1 to 10", async () => {
-    const { school, sectionId, assignmentId } = await geometryQuiz();
-    await renderApp(`/classes/${sectionId}/assignments/${assignmentId}/questions`, school);
-    const attempts = await findField("Attempts allowed");
-    await type(attempts, "11");
+  /** A new quiz with one finished question, so a test's saves touch no other test. */
+  async function newQuiz(dueAt = "2026-12-18T15:00:00") {
+    const { school, sectionId } = await geometryQuiz();
+    const principal = fakeSchool(DEMO.principal).client;
+    const [category] = (await principal.assignments.list({ sectionId })).categories;
+    const { lineItem } = await principal.assignments.save({
+      sectionId,
+      categoryId: category!.id,
+      title: "Angles",
+      kind: "quiz",
+      description: "",
+      dueAt,
+      pointsPossible: 1,
+      submission: "quiz",
+      attachments: [],
+    });
+    const assignmentId = lineItem.id;
+    const saved = await principal.quizzes.save({
+      assignmentId,
+      questions: [{ kind: "trueFalse", id: "q-1", prompt: "Is 2 even?", points: 1, correct: true }],
+      attempts: 2,
+      accommodations: [],
+    });
+    const open = () =>
+      renderApp(`/classes/${sectionId}/assignments/${assignmentId}/questions`, school);
+    return { school, principal, sectionId, assignmentId, saved, open };
+  }
+  type App = Awaited<ReturnType<typeof renderApp>>;
+  /** What each press of Save sent, before the server trims or fills anything in. */
+  const sent = ({ queryClient }: App) =>
+    queryClient
+      .getMutationCache()
+      .getAll()
+      .map((m) => m.state.variables);
+  const described = (field: HTMLElement) =>
+    (field.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(" ");
+
+  const tick = async (label: string) =>
+    click(
+      await waitFor(
+        () => [...document.querySelectorAll("label")].find((l) => l.textContent === label),
+        label,
+      ),
+    );
+
+  it.each([
+    {
+      label: "Attempts allowed",
+      error: "Allow from 1 to 10 attempts.",
+      bad: ["", "0", "1.5", "11"],
+      good: ["1", "10"],
+    },
+    {
+      label: "Time limit in minutes",
+      error: "Enter whole minutes from 1 to 600, or leave it empty.",
+      bad: ["0", "1.5", "601"],
+      good: ["", "1", "600"],
+    },
+  ])("checks “$label” only once a save was tried, then as you type", async (limit) => {
+    const { open } = await newQuiz();
+    const app = await open();
+    const field = await findField(limit.label);
+    await type(field, limit.bad[0]!);
+    expect(queryText(limit.error)).toBe(false);
+    expect(field.getAttribute("aria-invalid")).not.toBe("true");
+
     await click(await findButton("Save questions"));
-    await findText("Allow from 1 to 10 attempts.");
-    expect(attempts.getAttribute("aria-invalid")).toBe("true");
+    await findText(limit.error);
+    for (const value of limit.good) {
+      await type(field, value);
+      expect(queryText(limit.error), `“${value}”`).toBe(false);
+      expect(field.getAttribute("aria-invalid")).not.toBe("true");
+    }
+    for (const value of limit.bad) {
+      await type(field, value);
+      expect(field.getAttribute("aria-invalid"), `“${value}”`).toBe("true");
+      expect(described(field)).toContain(limit.error);
+      await click(await findButton("Save questions"));
+    }
+    expect(sent(app)).toEqual([]);
+
+    await type(field, limit.good[0]!);
+    await click(await findButton("Save questions"));
+    await findText("Questions saved");
+    expect(sent(app)).toHaveLength(1);
+  });
+
+  it("sends exactly what was typed, with one student's accommodations", async () => {
+    const { school, sectionId, assignmentId, open } = await newQuiz();
+    const [student] = await school.client.core.roster({ sectionId });
+    const name = `${student!.givenName} ${student!.familyName}`;
+    const app = await open();
+    await type(await findField("Attempts allowed"), "3");
+    await type(await findField("Time limit in minutes"), "45");
+    await type(await findField("Access code"), "  cedar ");
+    await tick("Shuffle the questions and their options for each attempt");
+    await tick("Show one question at a time");
+    await choose("Add a student", name);
+    await type(await findField("Extra minutes"), "601");
+    await type(await findField("Extra attempts"), "1");
+    await type(await findField("Own due date"), "2026-12-20T09:30");
+    const bad = "Enter whole numbers: 0 to 600 extra minutes and 0 to 10 extra attempts.";
+    expect(queryText(bad)).toBe(false);
+
+    await click(await findButton("Save questions"));
+    await findText(bad);
+    expect(described(await findField("Extra minutes"))).toBe(bad);
+    expect(sent(app)).toEqual([]);
+
+    await type(await findField("Extra minutes"), "20");
+    expect(queryText(bad)).toBe(false);
+    await click(await findButton("Save questions"));
+    await findText("Questions saved");
+    const first = {
+      assignmentId,
+      questions: [{ kind: "trueFalse", id: "q-1", prompt: "Is 2 even?", points: 1, correct: true }],
+      attempts: 3,
+      timeLimit: 45,
+      shuffle: true,
+      oneAtATime: true,
+      accessCode: "cedar",
+      accommodations: [
+        {
+          studentId: student!.id,
+          extraMinutes: 20,
+          extraAttempts: 1,
+          dueAt: "2026-12-20T09:30:00",
+        },
+      ],
+    };
+    expect(sent(app)).toEqual([first]);
+
+    // Emptied again: no limit and no code are null, never 0 or "".
+    await click(await findButton(`Remove accommodations for ${name}`));
+    await type(await findField("Time limit in minutes"), "");
+    await type(await findField("Access code"), "  ");
+    await click(await findButton("Save questions"));
+    await waitFor(() => sent(app).length === 2, "the second save");
+    expect(sent(app)[1]).toEqual({
+      ...first,
+      timeLimit: null,
+      accessCode: null,
+      accommodations: [],
+    });
+  });
+
+  it("keeps the typed work when a save fails, and saves it on the next try", async () => {
+    const { school, assignmentId, open } = await newQuiz();
+    await open();
+    await type(await findField("Attempts allowed"), "4");
+    await type(await findField("Question"), "Is 4 even?");
+    school.network.offline = true;
+    await click(await findButton("Save questions"));
+    await findText("The questions weren't saved. Try again.");
+    expect((await findField("Attempts allowed")).value).toBe("4");
+    expect((await findField("Question")).value).toBe("Is 4 even?");
+
+    school.network.offline = false;
+    await click(await findButton("Save questions"));
+    await findText("Questions saved");
+    expect(queryText("The questions weren't saved.")).toBe(false);
+    expect(await school.client.quizzes.get({ assignmentId })).toMatchObject({
+      attempts: 4,
+      questions: [{ prompt: "Is 4 even?" }],
+    });
+  });
+
+  it("says the quarter is closed when the school locked it while the quiz was open", async () => {
+    const principal = fakeSchool(DEMO.principal).client;
+    const start = await principal.gradebook.closedGrades({});
+    try {
+      await principal.gradebook.setClosedGrades({ scores: "teachers" });
+      const { open } = await newQuiz("2026-10-20T15:00:00");
+      await open();
+      await type(await findField("Attempts allowed"), "5");
+      await principal.gradebook.setClosedGrades({ scores: "noOne" });
+      await click(await findButton("Save questions"));
+      await findText(i18n.t("errors.periodClosed"));
+      expect((await findField("Attempts allowed")).value).toBe("5");
+    } finally {
+      await principal.gradebook.setClosedGrades(start);
+    }
+  });
+
+  it("leaves the open form alone when a refresh brings another person's save", async () => {
+    const { principal, saved, open } = await newQuiz();
+    const app = await open();
+    expect((await findField("Attempts allowed")).value).toBe("2");
+    await principal.quizzes.save({
+      ...saved,
+      attempts: 9,
+      questions: [{ kind: "essay", id: "q-2", prompt: "Why?", points: 5 }],
+    });
+    await act(() => app.queryClient.invalidateQueries());
+    await waitFor(
+      () =>
+        app.queryClient
+          .getQueryCache()
+          .getAll()
+          .some((q) => JSON.stringify(q.state.data)?.includes("q-2")),
+      "the other save",
+    );
+    expect((await findField("Attempts allowed")).value).toBe("2");
+    // What is sent is what the screen shows, never a mix of the two.
+    await click(await findButton("Save questions"));
+    await findText("Questions saved");
+    expect(sent(app)).toMatchObject([{ attempts: 2, questions: [{ prompt: "Is 2 even?" }] }]);
   });
 });
 
