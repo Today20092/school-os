@@ -30,3 +30,5 @@ Before the day, **Change** moves it and **Not leaving** clears it. Both book aga
 5. Tap **Save for ... students in Grade ...**. All are saved, or none. A student who joins the grade while the page is open is marked new and not ticked. A teacher with several cancelled conferences gets one notice.
 
 **Undo** takes all of them back. A student you changed again since stays as they are, and the message names them.
+
+If no answer comes back, the page says **Couldn't confirm the save** and keeps everything as you sent it. **Check again** sends the same save: it is never applied twice, and you see what it did and get its Undo. **Start over** reloads the list and sends nothing.

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom-server
-// Several are leaving (issue 949) while the data changes under the page: a lost answer, a colleague
-// saving first, and students who come and go. The grade changes only on a press, and nobody the
-// person hasn't seen is ticked.
-import type { PersonId } from "@school-os/contract";
+// Several are leaving (issue 949) while the data changes under the page: a save with no answer, a
+// colleague saving first, and students who come and go. With no answer nothing can be changed until
+// "Check again" or "Start over"; the grade changes only on a press; nobody unseen is ticked.
+import type { PersonId, StudentRow } from "@school-os/contract";
+import { createApiUtils } from "@school-os/contract/react";
 import { act } from "react";
 import { expect, it } from "vitest";
 import {
@@ -26,13 +27,21 @@ const PAST = "2026-12-08";
 /** The page on one grade, with its students as the server has them. */
 async function open(grade: number) {
   const school = fakeSchool(DEMO.office);
-  const here = async () =>
-    (await school.client.students.list({})).filter((s) => !s.left && s.gradeLevel === grade);
-  const students = await here();
+  const students = (await school.client.students.list({})).filter(
+    (s) => !s.left && s.gradeLevel === grade,
+  );
   const app = await renderApp("/students?view=leaving", school);
   await click(await findButton(`Grade ${grade}`));
   const refresh = () => act(() => app.queryClient.invalidateQueries());
-  return { school, students, here, refresh };
+  /** The list as if the server answered it so. */
+  const change = (to: (all: StudentRow[]) => StudentRow[]) =>
+    act(async () => {
+      app.queryClient.setQueryData(
+        createApiUtils(school.client).students.list.queryKey({ input: {} }),
+        (all) => all && to(all),
+      );
+    });
+  return { school, students, refresh, change };
 }
 
 const pressed = (name: string) => buttons(name)[0]?.getAttribute("aria-pressed");
@@ -54,66 +63,111 @@ async function colleague(studentIds: PersonId[], lastDay: string | null) {
   );
 }
 
-/** Who has a last day, outside this grade. */
-async function othersLeaving(school: ReturnType<typeof fakeSchool>, grade: number) {
+/** The last days these students have now, on the server. */
+async function lastDays(school: ReturnType<typeof fakeSchool>, ids: PersonId[]) {
   const all = await school.client.students.list({});
-  return all.filter((s) => s.gradeLevel !== grade && s.lastDay !== undefined);
+  return ids.map((id) => all.find((s) => s.id === id)?.lastDay ?? null);
+}
+
+/** Sets the day and presses Save, with the answer lost (or the request never sent). */
+async function saveWithNoAnswer(
+  school: ReturnType<typeof fakeSchool>,
+  students: StudentRow[],
+  grade: number,
+  lastDay: string,
+  how: "lost" | "offline" = "lost",
+) {
+  await type(await findField("Last day at school"), lastDay);
+  const button = await save(students.length, grade);
+  await waitFor(() => !button.hasAttribute("disabled"), "Save to be ready");
+  if (how === "lost") school.network.lost = SAVE;
+  else school.network.offline = true;
+  await click(button);
+  await findText("Couldn’t confirm the save");
+  school.network.lost = undefined;
+  school.network.offline = false;
+}
+
+/** Undoes what is still undoable, so the next test starts from nobody leaving. */
+async function clear(students: StudentRow[]) {
+  await colleague(
+    students.map((s) => s.id),
+    null,
+  );
 }
 
 describeServer("several are leaving, as the data changes", () => {
-  it("stays on its grade when a lost answer emptied it, and the retry offers Undo", async () => {
+  it("holds everything as sent after a lost answer, and Check again says what it did", async () => {
     const { school, students } = await open(12);
     const count = students.length;
-    await type(await findField("Last day at school"), PAST);
-    const button = await save(count, 12);
-    await waitFor(() => !button.hasAttribute("disabled"), "Save to be ready");
-    school.network.lost = SAVE;
-    await click(button);
-    await findText("Couldn’t confirm the save. Try again.");
-    await findText("Nobody is left in Grade 12 to mark.");
-    await findText("No longer on this list:");
+    await saveWithNoAnswer(school, students, 12, PAST);
+
+    const message = await findText("Couldn’t confirm the save");
+    expect(document.activeElement?.contains(message)).toBe(true);
+    const first = await box(students[0]!.familyName);
+    for (const control of [first, buttons("Grade 11")[0]!, await findField("Last day at school")])
+      expect(control.closest("fieldset")?.disabled).toBe(true);
+    // No Save to press, so nothing else can be sent.
+    expect(buttons(/^Save for|Choose who is leaving/)).toEqual([]);
+    // Unticking after the failure can't happen.
+    await click(first);
+    expect(first.getAttribute("aria-checked")).toBe("true");
     expect(pressed("Grade 12")).toBe("true");
     expect(queryText("Changed since you opened this page")).toBe(false);
-    expect((await findButton("Choose who is leaving")).hasAttribute("disabled")).toBe(true);
-    expect(await othersLeaving(school, 12)).toEqual([]);
 
-    school.network.lost = undefined;
-    await click(await findButton("Try again"));
+    await click(await findButton("Check again"));
     await findText(`Last day saved for ${count} students`);
     await click(await findButton("Undo"));
     await findText(`Undone for ${count} students`);
   }, 30_000);
 
-  it("says saved, not changed, when Save is pressed again after a lost answer", async () => {
-    const { school, students } = await open(11);
-    const count = students.length;
-    await school.client.students.setLeaving({
-      studentId: students[0]!.id,
-      lastDay: "2027-05-01",
-      reason: "movedAway",
-    });
-    await act(async () => {});
-    const button = await save(count, 11);
-    // Opened before the colleague's save: the first press is refused, and says why.
-    await waitFor(() => !button.hasAttribute("disabled"), "Save to be ready");
-    await click(button);
-    await findText("Changed since you opened this page");
-    await findText("1 student already has a reason. This one replaces it.");
-    school.network.lost = SAVE;
-    const again = await save(count, 11);
-    await waitFor(() => !again.hasAttribute("disabled"), "Save to be ready again");
-    await click(again);
-    await findText("Couldn’t confirm the save. Try again.");
-    expect(queryText("Changed since you opened this page")).toBe(false);
-    school.network.lost = undefined;
-    await click(await save(count, 11));
-    await findText(`Last day saved for ${count} students`);
-    await click(await findButton("Undo"));
-    await findText(`Undone for ${count} students`);
+  it("sends the same save when the first never arrived", async () => {
+    const { school, students } = await open(12);
+    const ids = students.map((s) => s.id);
+    await saveWithNoAnswer(school, students, 12, PAST, "offline");
+    expect(await lastDays(school, ids)).toEqual(ids.map(() => null));
+    await click(await findButton("Check again"));
+    await findText(`Last day saved for ${ids.length} students`);
+    expect(await lastDays(school, ids)).toEqual(ids.map(() => PAST));
+    await clear(students);
   }, 30_000);
 
-  it("stays on its grade when a colleague saved it first", async () => {
-    const { school, students } = await open(10);
+  it.each(["one", "all"])(
+    "leaves what a colleague changed before Check again: %s",
+    async (which) => {
+      const { school, students } = await open(12);
+      const ids = students.map((s) => s.id);
+      await saveWithNoAnswer(school, students, 12, PAST);
+      const cleared = which === "all" ? ids : ids.slice(0, 1);
+      await colleague(cleared, null);
+      await click(await findButton("Check again"));
+      await findText(`Last day saved for ${ids.length} students`);
+      await findText("Changed again since, so left as they are:");
+      expect(buttons("Undo")).toHaveLength(which === "all" ? 0 : 1);
+      expect(await lastDays(school, ids)).toEqual(
+        ids.map((id) => (cleared.includes(id) ? null : PAST)),
+      );
+      await clear(students);
+    },
+    30_000,
+  );
+
+  it("sends nothing on Start over, and reloads the list", async () => {
+    const { school, students } = await open(12);
+    const ids = students.map((s) => s.id);
+    await saveWithNoAnswer(school, students, 12, PAST);
+    await colleague(ids.slice(0, 1), null);
+    await click(await findButton("Start over"));
+    // Reloaded: only the one the colleague cleared is still here.
+    await findButton("Save for 1 student in Grade 12");
+    expect(queryText("Couldn’t confirm the save")).toBe(false);
+    expect((await box(students[0]!.familyName)).closest("fieldset")?.disabled).toBe(false);
+    expect(await lastDays(school, ids)).toEqual([null, ...ids.slice(1).map(() => PAST)]);
+    await clear(students);
+  }, 30_000);
+
+  it("stays editable on its grade when a colleague saved it first, with focus on why", async () => {
+    const { students } = await open(10);
     const button = await save(students.length, 10);
     await waitFor(() => !button.hasAttribute("disabled"), "Save to be ready");
     await colleague(
@@ -121,17 +175,15 @@ describeServer("several are leaving, as the data changes", () => {
       PAST,
     );
     await click(button);
-    await findText("Nobody is left in Grade 10 to mark.");
+    const nobody = await findText("Nobody is left in Grade 10 to mark.");
     await findText("No longer on this list:");
     await findText(students[0]!.familyName);
+    expect(queryText("Couldn’t confirm the save")).toBe(false);
+    await waitFor(() => document.activeElement?.contains(nobody), "focus on the message");
     expect(pressed("Grade 10")).toBe("true");
     expect((await findButton("Choose who is leaving")).hasAttribute("disabled")).toBe(true);
-    expect(buttons("Try again")).toEqual([]);
-    const mine = new Set(students.map((s) => s.id));
-    const saved = (await school.client.students.list({})).filter(
-      (s) => s.lastDay && !mine.has(s.id),
-    );
-    expect(saved.every((s) => s.gradeLevel === 11)).toBe(true);
+    expect((await findField("Last day at school")).closest("fieldset")?.disabled).toBe(false);
+    await clear(students);
   }, 30_000);
 
   it("never ticks by itself someone who joins or comes back", async () => {
@@ -157,5 +209,31 @@ describeServer("several are leaving, as the data changes", () => {
     // A press includes them.
     await click(await box(joins.familyName));
     await save(all.length - 1, 9);
+  }, 30_000);
+
+  it("never ticks someone whose grade changes to the one shown", async () => {
+    const { school, students, change } = await open(8);
+    const count = students.length;
+    const other = (await school.client.students.list({})).find(
+      (s) => !s.left && s.gradeLevel === 7,
+    )!;
+    const moving = students[0]!;
+    const to = (id: PersonId, gradeLevel: number) =>
+      change((all) => all.map((s) => (s.id === id ? { ...s, gradeLevel } : s)));
+    await save(count, 8);
+    await to(other.id, 8);
+    await box(`${other.givenName} ${other.familyName}`);
+    // Out of the grade and back again.
+    await to(moving.id, 7);
+    // The list shows each change a tick after it is made.
+    await findButton(`Save for ${count - 1} students in Grade 8`);
+    await to(moving.id, 8);
+    await box(`${moving.givenName} ${moving.familyName}`);
+    for (const student of [other, moving]) {
+      const unticked = await box(`${student.givenName} ${student.familyName}`);
+      expect(unticked.getAttribute("aria-checked")).toBe("false");
+      await findText("New since you opened this page. Press to include.", unticked.closest("li")!);
+    }
+    await save(count - 1, 8);
   }, 30_000);
 });

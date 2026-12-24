@@ -48,8 +48,11 @@ export const students = {
     new: "New since you opened this page. Press to include.",
     replacesReason_one: "{{count}} student already has a reason. This one replaces it.",
     replacesReason_other: "{{count}} students already have a reason. This one replaces it.",
-    unconfirmed: "Couldn’t confirm the save. Try again.",
-    retry: "Try again",
+    unconfirmed: "Couldn’t confirm the save",
+    unconfirmedHelp:
+      "Check again sends the same save once more, and never twice. Start over reloads the list and sends nothing.",
+    checkAgain: "Check again",
+    startOver: "Start over",
     later: "You can undo this, or change one student later.",
     offLists_one: "From {{day}}, {{count}} student is off class lists and attendance.",
     offLists_other: "From {{day}}, {{count}} students are off class lists and attendance.",

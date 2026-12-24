@@ -394,7 +394,7 @@ for (const { who, grade, going, stays } of [
     try {
       // One of them already has a last day, to be shown before it is replaced.
       host(going[1][0], "set-leaving-date", "--on", "2027-05-01");
-      const page = await as(who);
+      const page = await as(who, { refused: 500 });
       const main = page.getByRole("main");
       await open(page, "/students");
       await main.getByRole("link", { name: "Several are leaving" }).click();
@@ -450,7 +450,28 @@ for (const { who, grade, going, stays } of [
       await stops.click();
       await expect(main.locator("details[open] li").first()).toBeVisible();
 
+      // The save never arrives: nothing can be changed, and Start over sends nothing.
+      await page.route(/setLeaving|\/leaving$/, (route) => route.fulfill({ status: 500 }));
       await save.click();
+      const unconfirmed = main.getByText("Couldn’t confirm the save");
+      await expect(unconfirmed).toBeVisible();
+      await expect(date).toBeDisabled();
+      await expect(out).toBeDisabled();
+      await main.getByRole("button", { name: "Start over" }).click();
+      await expect(unconfirmed).toHaveCount(0);
+      await expect(date).toBeEnabled();
+      await expect(out).not.toBeChecked();
+      await page.unroute(/setLeaving|\/leaving$/);
+
+      // The save arrives and its answer is lost: Check again says what it did.
+      await page.route(/setLeaving|\/leaving$/, async (route) => {
+        await route.fetch();
+        await route.fulfill({ status: 500 });
+      });
+      await save.click();
+      await expect(unconfirmed).toBeVisible();
+      await page.unroute(/setLeaving|\/leaving$/);
+      await main.getByRole("button", { name: "Check again" }).click();
       await expect(main.getByText("Last day saved for 2 students")).toBeVisible();
       const undo = main.getByRole("button", { name: "Undo", exact: true });
       await expect(undo).toBeFocused();

@@ -222,7 +222,7 @@ Defaults from ADR 0007. A school can shorten any period and lengthen it within l
 | Breach records | 5 years |
 | Accounts of people who left | Disabled at once; personal data deleted after 1 year, except permanent-record fields |
 | Surveys, who was asked, and the answers | 2 years after the survey's last day; the server's five-minute sweep deletes them (issue 517) |
-| Saved answers to resent changes (`idempotent_request`: who sent which change, and the reply; never a read's, a survey answer's, a new webhook's or a feed link's) | 30 days; the server deletes older ones whenever a change comes in |
+| Saved answers to resent changes (`idempotent_request`: who sent which change, and the reply; never a read's, a survey answer's, a new webhook's or a feed link's; a last day saved for several students keeps its reply here too, so sending it again applies nothing) | 30 days; the server deletes older ones whenever a change comes in |
 | Admin command runs with `--idempotency-key` (`admin_run` in the control database: the command, a hash of each option value keyed with the server's secret, and the result, which names no person) | 30 days; the command line deletes older ones whenever a key is claimed. Read commands (`doctor`, `backup-status`, `feedback`, `incidents`) keep nothing |
 | Unexpected errors (`incident`: code, time, route with IDs masked, error name, stack frames; never a person, an error message or a query value) | 90 days; the server deletes older ones whenever a new one is saved |
 | Feedback notes (who sent it, the note, the page without its query, and the error code, version, language and screen size) | 90 days; the server deletes older ones whenever a new one is saved |

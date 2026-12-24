@@ -1,6 +1,7 @@
 // The office's Students list and each student's page (issue 946). Only those who manage people.
+import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { holds, type PersonId, searchKey } from "@school-os/contract";
+import { GroupLeavingResult, holds, type PersonId, searchKey } from "@school-os/contract";
 import {
   and,
   arrayContains,
@@ -133,6 +134,28 @@ async function dryRun<T>(db: SchoolDb, run: (tx: SchoolDb) => Promise<T>) {
 }
 
 type Group = Awaited<ReturnType<typeof changeLeavings>>;
+
+/** What the first send of a save answered, less the Undo of anyone changed since. */
+async function sinceThen(db: SchoolDb, first: GroupLeavingResult): Promise<GroupLeavingResult> {
+  const ids = first.saved.map((s) => s.studentId);
+  if (!ids.length) return first;
+  const records = await db
+    .select({ studentId: t.studentLeaving.studentId, undo: t.studentLeaving.undo })
+    .from(t.studentLeaving)
+    .where(inArray(t.studentLeaving.studentId, ids));
+  const saved = first.saved.filter(
+    (s) => records.find((x) => x.studentId === s.studentId)?.undo?.id === s.saveId,
+  );
+  const changed = ids.filter((id) => !saved.some((s) => s.studentId === id));
+  const people = changed.length
+    ? await db
+        .select()
+        .from(t.person)
+        .where(inArray(t.person.id, changed))
+        .orderBy(...byName)
+    : [];
+  return { ...first, saved, changedSince: people.map(name) };
+}
 
 /** Each booking with whose it is, students by name, for the screen. */
 function groupChanges({ students }: Group) {
@@ -298,30 +321,60 @@ export const students = {
   }),
 
   setLeavingGroup: os.students.setLeavingGroup.handler(({ context, input }) => {
-    can.manageStudents(context.viewer);
+    const { viewer } = context;
+    can.manageStudents(viewer);
     const { lastDay, reason, saveId } = input;
     const inputs = [...new Map(input.students.map((s) => [s.studentId, s])).values()].map(
       ({ studentId, seen }) => ({
         studentId,
         leftOn: addDays(lastDay, 1),
         reason,
-        saveId,
         seen: { leftOn: seen.lastDay && addDays(seen.lastDay, 1), reason: seen.reason },
       }),
     );
-    // Everyone or nobody: a refusal rolls all of it back.
+    // The same record a resent Idempotency-Key gets (app.ts), kept with the change it answers for.
+    const r = t.idempotentRequest;
+    const key = `students.setLeavingGroup ${saveId}`;
+    const mine = and(eq(r.personId, viewer.id), eq(r.key, key));
+    const requestHash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+    // Everyone or nobody: a refusal rolls all of it back, the record of the ID too.
     return context.db.transaction(async (tx) => {
-      const done = await changeLeavings(tx, context.viewer.id, inputs);
+      // A second send of this ID waits here until the first has committed or rolled back.
+      const claimed = await tx
+        .insert(r)
+        .values({ personId: viewer.id, key, requestHash })
+        .onConflictDoNothing()
+        .returning({ key: r.key });
+      if (!claimed.length) {
+        const [first] = await tx.select().from(r).where(mine);
+        if (first?.requestHash !== requestHash || !first.body) throw new ORPCError("BAD_REQUEST");
+        return sinceThen(tx, GroupLeavingResult.parse(JSON.parse(first.body)));
+      }
+      // Nor an ID someone else used, or one a single save gave for its Undo.
+      const [others] = await tx.select({ key: r.key }).from(r).where(eq(r.key, key)).offset(1);
+      const [single] = await tx
+        .select({ id: t.studentLeaving.studentId })
+        .from(t.studentLeaving)
+        .where(sql`${t.studentLeaving.undo}->>'id' = ${saveId}`)
+        .limit(1);
+      if (others || single) throw new ORPCError("BAD_REQUEST");
+      const done = await changeLeavings(tx, viewer.id, inputs);
       const why = [...done.refused.values()];
       if (why.includes("missing")) throw new ORPCError("NOT_FOUND");
       if (why.length) throw new ORPCError("CONFLICT");
       if (done.notices.length) await context.storeNotices?.(tx, done.notices);
-      return {
+      const result = {
         saved: done.students.flatMap((s) =>
           s.saveId ? [{ studentId: s.student.id, saveId: s.saveId }] : [],
         ),
+        changedSince: [],
         ...groupChanges(done),
       };
+      await tx
+        .update(r)
+        .set({ status: 200, body: JSON.stringify(result) })
+        .where(mine);
+      return result;
     });
   }),
 

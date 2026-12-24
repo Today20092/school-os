@@ -24,7 +24,7 @@ export const listMemory = {
 
 export type GroupDone =
   /** `focus`: not yet shown since the save. */
-  | { kind: "saved"; count: number; result: GroupLeavingResult; focus: boolean }
+  | { kind: "saved"; result: GroupLeavingResult; focus: boolean }
   | { kind: "undone"; result: GroupUndoResult; focus: boolean };
 
 type Row = Omit<StudentRow, "parents"> & { parents?: StudentRow["parents"] };

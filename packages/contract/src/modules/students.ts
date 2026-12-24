@@ -86,6 +86,8 @@ export type GroupLeavingPreview = z.infer<typeof GroupLeavingPreview>;
 export const GroupLeavingResult = z.object({
   /** The students this save changed; give it to `undoLeavingGroup`. Empty: nothing changed. */
   saved: Saved,
+  /** Only when the same save is sent again: changed since it, so no longer in `saved`. */
+  changedSince: z.array(z.object(Name)),
   ...GroupChanges,
 });
 export type GroupLeavingResult = z.infer<typeof GroupLeavingResult>;
@@ -229,10 +231,10 @@ export const studentsProcedures = {
         /** Left out: each student keeps the reason on record. */
         reason: LeavingReason.optional(),
         /**
-         * Made by the screen for one set of students, day and reason, and sent again on a retry:
-         * the retry then answers for the first try, with the same Undo.
+         * Made by the screen for each save. Sent again with the same request, it applies nothing and
+         * answers what the first did; with any other request it is refused.
          */
-        saveId: z.uuid().optional(),
+        saveId: z.uuid(),
       }),
     )
     .output(GroupLeavingResult),

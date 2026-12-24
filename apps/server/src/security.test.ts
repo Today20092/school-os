@@ -205,6 +205,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       c.students.setLeavingGroup({
         students: [{ studentId: DEMO.student612, seen: { lastDay: null, reason: null } }],
         lastDay: "2026-12-18",
+        saveId: crypto.randomUUID(),
       }),
     "students.undoLeavingGroup": (c) =>
       c.students.undoLeavingGroup({ saved: [{ studentId: DEMO.student612, saveId: "none" }] }),
@@ -1665,6 +1666,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
             { studentId: f.notTaught.student, seen: { lastDay: "2001-01-01", reason: null } },
           ],
           lastDay: "2026-12-18",
+          saveId: crypto.randomUUID(),
         }),
     ],
     "students.undoLeavingGroup": [
@@ -3812,7 +3814,11 @@ describePostgres("forbidden calls on PostgreSQL", () => {
           const lastDay = "2027-06-03";
           const [row] = (await c.students.list({})).filter((r) => r.id === leaver);
           const seen = { lastDay: row!.lastDay ?? null, reason: row!.reason ?? null };
-          await c.students.setLeavingGroup({ students: [{ studentId: leaver, seen }], lastDay });
+          await c.students.setLeavingGroup({
+            students: [{ studentId: leaver, seen }],
+            lastDay,
+            saveId: crypto.randomUUID(),
+          });
         },
         subject: leaver,
       },
@@ -3824,6 +3830,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
           const { saved } = await c.students.setLeavingGroup({
             students: [{ studentId: leaver, seen }],
             lastDay: "2027-06-04",
+            saveId: crypto.randomUUID(),
           });
           await c.students.undoLeavingGroup({ saved });
         },
