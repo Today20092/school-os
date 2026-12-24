@@ -463,6 +463,42 @@ test("a group's owner turns its attendance on and both who run it take the regis
 });
 
 // Issue 815. Sofia's sister Layla is in no other journey, and the group is this test's own.
+// Issue 998: the row that writes to families came late and pushed the switch away under a finger.
+test("a group's attendance switch stays put while the page is still loading", async ({ as }) => {
+  const group = own("chess");
+  const principal = await as("staff-principal");
+  const owner = await as("staff-quran"); // Sheikh Idris Diallo
+  await allowAttendance(principal);
+  await openGroups(principal);
+  const form = await newGroup(principal);
+  await form.getByLabel("Name", { exact: true }).fill(group);
+  await form.getByRole("radio", { name: "Activity", exact: true }).check();
+  await form.getByLabel("Owner").selectOption({ label: "Sheikh Idris Diallo" });
+  await make(principal, form, group);
+  await addStudents(principal, group, ["Fatima Bakr"]);
+
+  let answer = () => {};
+  const families = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await owner.route("**/rpc/messaging/groupRecipients", async (route) => {
+    await families;
+    await route.continue();
+  });
+  await openGroup(owner, group);
+  const takes = owner.getByRole("checkbox", { name: "Take attendance in this group", exact: true });
+  await takes.hover();
+  await owner.mouse.down();
+  answer();
+  await expect(owner.getByRole("link", { name: "Message the families" })).toBeVisible();
+  await owner.mouse.up();
+  await expect(takes).toBeChecked();
+  await expect(
+    owner.getByRole("link", { name: `Take attendance: ${group}`, exact: true }),
+  ).toBeVisible();
+  await deleteGroup(principal, group);
+});
+
 test("the office marks a child in a group only their own parent runs", async ({ as }) => {
   const group = own("coding club");
   const mem = (page: Page, name: string) =>
@@ -909,7 +945,27 @@ test("the principal makes a group in two steps, and its coach adds and removes a
     await coach.getByRole("button", { name: "Undo" }).click();
     await expect(coach.getByText("Undone.", { exact: true })).toBeVisible();
     await expect(main(coach).getByRole("region", { name: "1 student" })).toBeVisible();
-    await addStudents(coach, team, ["Maryam Saleh"], 2);
+    // Her tick from before the Undo never shows: the pop-up waits for the fresh list (issue 998).
+    const list = "**/rpc/groups/candidates";
+    let answer = () => {};
+    const fresh = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const asked = coach.waitForRequest(list);
+    await coach.route(list, async (route) => {
+      await fresh;
+      await route.continue();
+    });
+    dialog = await whoIsIn(coach, team);
+    await asked;
+    await expect(dialog.locator('[data-slot="skeleton"]').first()).toBeVisible();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    answer();
+    await expect(dialog.getByRole("checkbox", { name: /^Maryam Saleh/ })).not.toBeChecked();
+    await coach.unroute(list);
+    await tick(dialog, "Maryam Saleh");
+    await saveStudents(dialog, 2);
+    await expect(dialog).toHaveCount(0);
     await expectStudents(parent, team, "Your children in it", ["Maryam Saleh"]);
 
     // Removes one, and takes that back too.
