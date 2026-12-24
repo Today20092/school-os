@@ -29,8 +29,21 @@ describeServer("student rows in memory", () => {
         else await queryClient.resetQueries();
       });
       await wait(150);
-      console.log("RESULT", how, "rows before", before, "after", JSON.stringify(rows()), "cells", document.querySelectorAll("[data-cell]").length);
-      expect(rows().flat().every((n) => n === 0)).toBe(true);
+      console.log(
+        "RESULT",
+        how,
+        "rows before",
+        before,
+        "after",
+        JSON.stringify(rows()),
+        "cells",
+        document.querySelectorAll("[data-cell]").length,
+      );
+      expect(
+        rows()
+          .flat()
+          .every((n) => n === 0),
+      ).toBe(true);
     },
   );
 });

@@ -31,19 +31,36 @@ function tab(
     storage,
     jitter: false,
     // Node has no navigator.onLine, which the library reads as offline.
-    onlineDetector: { isOnline: () => true, subscribe: () => () => {}, notifyOnline: () => {}, dispose: () => {} },
+    onlineDetector: {
+      isOnline: () => true,
+      subscribe: () => () => {},
+      notifyOnline: () => {},
+      dispose: () => {},
+    },
     ...(shouldRetry && { shouldRetry }),
     mutationFns: {
       setResult: async ({ transaction, idempotencyKey }) => {
-        for (const m of transaction.mutations) await send(m.modified as unknown as Score, idempotencyKey);
+        for (const m of transaction.mutations)
+          await send(m.modified as unknown as Score, idempotencyKey);
       },
     },
   });
   const type = (row: Score) => {
-    const tx = executor.createOfflineTransaction({ mutationFnName: "setResult", autoCommit: false });
-    tx.mutate(() => void (pending.has(row.id) ? pending.update(row.id, (d) => void (d.score = row.score)) : pending.insert(row)));
+    const tx = executor.createOfflineTransaction({
+      mutationFnName: "setResult",
+      autoCommit: false,
+    });
+    tx.mutate(
+      () =>
+        void (pending.has(row.id)
+          ? pending.update(row.id, (d) => void (d.score = row.score))
+          : pending.insert(row)),
+    );
     let outcome = "waiting";
-    void tx.commit().then(() => (outcome = "saved"), (e: unknown) => (outcome = `rejected: ${String(e)}`));
+    void tx.commit().then(
+      () => (outcome = "saved"),
+      (e: unknown) => (outcome = `rejected: ${String(e)}`),
+    );
     return () => outcome;
   };
   return { executor, pending, type };
@@ -61,7 +78,10 @@ it("a reload while offline, then sent once", async () => {
   first.executor.dispose();
   await wait();
   const sent: string[] = [];
-  const next = tab(storage, async (s, key) => void sent.push(`${s.id}=${s.score} ${key.length > 10}`));
+  const next = tab(
+    storage,
+    async (s, key) => void sent.push(`${s.id}=${s.score} ${key.length > 10}`),
+  );
   await next.executor.waitForInit();
   await wait(3000);
   console.log("RESULT reload then online: sent", sent, "left on disk", storage.data.size);
@@ -124,10 +144,22 @@ it("two tabs: the second one offline, then the first one closes", async () => {
   await wait();
   const two = tab(storage, offline);
   await two.executor.waitForInit();
-  console.log("RESULT tab 1 keeps scores:", one.executor.isOfflineEnabled, "tab 2 keeps scores:", two.executor.isOfflineEnabled);
+  console.log(
+    "RESULT tab 1 keeps scores:",
+    one.executor.isOfflineEnabled,
+    "tab 2 keeps scores:",
+    two.executor.isOfflineEnabled,
+  );
   const outcome = two.type({ id: "typed-in-tab-2", score: 9 });
   await wait(200);
-  console.log("RESULT typed offline in tab 2:", outcome(), "on disk", storage.data.size, "shown", two.pending.size);
+  console.log(
+    "RESULT typed offline in tab 2:",
+    outcome(),
+    "on disk",
+    storage.data.size,
+    "shown",
+    two.pending.size,
+  );
   one.executor.dispose();
   await wait(500);
   console.log("RESULT tab 1 closed; tab 2 keeps scores now:", two.executor.isOfflineEnabled);

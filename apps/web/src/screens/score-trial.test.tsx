@@ -20,7 +20,9 @@ import {
 const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
 const enter = (cell: HTMLInputElement) =>
   act(async () => {
-    cell.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    cell.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     cell.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   });
 const sends = (school: ReturnType<typeof fakeSchool>) =>
@@ -60,15 +62,30 @@ describeServer("scores on the gradebook", () => {
     await type(cell, next);
     await enter(cell);
     await wait(50);
-    console.log("RESULT offline shown:", cell.value === next, "queued:", school.queue.pending().length);
+    console.log(
+      "RESULT offline shown:",
+      cell.value === next,
+      "queued:",
+      school.queue.pending().length,
+    );
     await act(async () => app.router.history.push(`/classes/${section.id}/people`));
     await waitFor(() => !document.querySelector("[data-cell]"), "the grid to go");
     await act(async () => app.router.history.push(`/classes/${section.id}/grades`));
-    console.log("RESULT offline, back on the screen, shows typed score:", (await field(0)).value === next);
+    console.log(
+      "RESULT offline, back on the screen, shows typed score:",
+      (await field(0)).value === next,
+    );
     school.network.offline = false;
     await act(() => school.queue.flush());
     await wait(100);
-    console.log("RESULT after reconnect: server", (await onServer(0)) === Number(next), "cell", (await field(0)).value === next, "sends that arrived:", sends(school) - before - 1);
+    console.log(
+      "RESULT after reconnect: server",
+      (await onServer(0)) === Number(next),
+      "cell",
+      (await field(0)).value === next,
+      "sends that arrived:",
+      sends(school) - before - 1,
+    );
     expect(await onServer(0)).toBe(Number(next));
     expect((await field(0)).value).toBe(next);
   });
@@ -85,7 +102,13 @@ describeServer("scores on the gradebook", () => {
     school.network.refuse = "gradebook/setResult";
     await act(() => school.queue.flush());
     await wait(100);
-    console.log("RESULT refused on resend: cell back to server's:", (await field(1)).value === shown, `(${(await field(1)).value} was ${shown})`, "refusals:", school.queue.refused().length);
+    console.log(
+      "RESULT refused on resend: cell back to server's:",
+      (await field(1)).value === shown,
+      `(${(await field(1)).value} was ${shown})`,
+      "refusals:",
+      school.queue.refused().length,
+    );
     expect(await onServer(1)).toBe(shown === "" ? null : Number(shown));
   });
 
@@ -97,18 +120,37 @@ describeServer("scores on the gradebook", () => {
     await wait(100);
     // The principal changes it; the teacher is typing in another cell when the refetch lands.
     const principal = fakeSchool(DEMO.principal);
-    await principal.client.gradebook.setResult({ lineItemId: cells[2]!.i.id, studentId: cells[2]!.s.id, score: 6 });
+    await principal.client.gradebook.setResult({
+      lineItemId: cells[2]!.i.id,
+      studentId: cells[2]!.s.id,
+      score: 6,
+    });
     const other = await field(3);
     await type(other, "4");
     await act(() => app.queryClient.invalidateQueries());
     await wait(100);
-    console.log("RESULT two teachers: mine 5, theirs 6, shown", (await field(2)).value, "half-typed cell keeps", other.value);
+    console.log(
+      "RESULT two teachers: mine 5, theirs 6, shown",
+      (await field(2)).value,
+      "half-typed cell keeps",
+      other.value,
+    );
     await enter(other);
     await wait(100);
-    console.log("RESULT after my other score:", (await field(2)).value, "server", await onServer(2), await onServer(3));
+    console.log(
+      "RESULT after my other score:",
+      (await field(2)).value,
+      "server",
+      await onServer(2),
+      await onServer(3),
+    );
     // Both at once, on the same cell: the last write wins and shows after a refetch.
     await type(cell, "7");
-    await principal.client.gradebook.setResult({ lineItemId: cells[2]!.i.id, studentId: cells[2]!.s.id, score: 8 });
+    await principal.client.gradebook.setResult({
+      lineItemId: cells[2]!.i.id,
+      studentId: cells[2]!.s.id,
+      score: 8,
+    });
     await act(() => app.queryClient.invalidateQueries());
     await wait(50);
     console.log("RESULT typing over their change keeps mine:", (await field(2)).value);
@@ -126,7 +168,14 @@ describeServer("scores on the gradebook", () => {
     await type(cell, next);
     await enter(cell);
     await wait(150);
-    console.log("RESULT saved, refresh failed: cell", (await field(4)).value, "typed", next, "says not saved:", queryText("wasn't saved"));
+    console.log(
+      "RESULT saved, refresh failed: cell",
+      (await field(4)).value,
+      "typed",
+      next,
+      "says not saved:",
+      queryText("wasn't saved"),
+    );
     school.network.broken = undefined;
     expect(await onServer(4)).toBe(Number(next));
   });
@@ -144,7 +193,12 @@ describeServer("scores on the gradebook", () => {
     await wait(50);
     release();
     await wait(100);
-    console.log("RESULT left while saving: says not saved:", queryText("wasn't saved"), "server", (await onServer(5)) === Number(next));
+    console.log(
+      "RESULT left while saving: says not saved:",
+      queryText("wasn't saved"),
+      "server",
+      (await onServer(5)) === Number(next),
+    );
     await act(async () => app.router.history.push(`/classes/${section.id}/grades`));
     await wait(100);
     expect((await field(5)).value).toBe(next);
@@ -155,7 +209,12 @@ describeServer("scores on the gradebook", () => {
     school.network.refuse = "gradebook/section";
     await act(() => app.queryClient.invalidateQueries());
     await wait(100);
-    console.log("RESULT refused refresh: cells left on screen:", document.querySelectorAll("[data-cell]").length, "message:", buttons("Try again").length > 0 || queryText("access"));
+    console.log(
+      "RESULT refused refresh: cells left on screen:",
+      document.querySelectorAll("[data-cell]").length,
+      "message:",
+      buttons("Try again").length > 0 || queryText("access"),
+    );
     expect(document.querySelectorAll("[data-cell]")).toHaveLength(0);
     school.network.refuse = undefined;
     const again = buttons("Try again")[0];
@@ -171,7 +230,10 @@ describeServer("scores on the gradebook", () => {
     school.viewAs("staff-science");
     await act(() => app.queryClient.resetQueries());
     await wait(200);
-    console.log("RESULT switched to a teacher of another class: cells:", document.querySelectorAll("[data-cell]").length);
+    console.log(
+      "RESULT switched to a teacher of another class: cells:",
+      document.querySelectorAll("[data-cell]").length,
+    );
     expect(document.querySelectorAll("[data-cell]")).toHaveLength(0);
     school.viewAs(DEMO.teacher);
     await act(() => app.queryClient.resetQueries());
