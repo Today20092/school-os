@@ -29,7 +29,7 @@ function hold(school: ReturnType<typeof fakeSchool>) {
 }
 
 describeServer("changes that show before the server answers", () => {
-  it("shows the register as taken at once, and keeps the marks when the server refuses", async () => {
+  it("says the register is waiting to be sent at once, and keeps the marks when the server refuses", async () => {
     const school = fakeSchool(DEMO.teacher);
     school.queue.setOwner(DEMO.teacher);
     // The fake school leaves the last class's register untaken.
@@ -40,24 +40,25 @@ describeServer("changes that show before the server answers", () => {
     const other = register.entries[1]!.student;
     const otherName = `${other.givenName} ${other.familyName}`;
     await renderApp(`/classes/${section.id}/attendance`, school);
-    await click(await findButton("Absent", await findGroup(name)));
+    await click(await findButton(`Absent, ${name}`, await findGroup(`${name} Present`)));
 
     school.network.refuse = "attendance/take";
     await click(await findButton("Save: 1 not present"));
     await findText("Attendance wasn't saved. Please try again.");
     expect(queryText("Already taken today")).toBe(false);
     // The mark is back as unsaved, so saving again needs no retyping.
-    const absent = await findButton("Absent", await findGroup(name));
+    const absent = await findButton(`Absent, ${name}`, await findGroup(`${name} Absent`));
     expect(absent.getAttribute("aria-pressed")).toBe("true");
 
     school.network.refuse = undefined;
     const release = hold(school);
     await click(await findButton("Save: 1 not present"));
-    await findText("Already taken today");
+    await findText("Changes are waiting to be sent to the school.");
+    expect(queryText("Already taken today")).toBe(false);
     expect(queryText("Attendance saved")).toBe(false);
     // A mark and a second Save while the first is sending: saved once the first ends, never
     // "saved on this device" to a teacher who is online, and never lost.
-    await click(await findButton("Absent", await findGroup(otherName)));
+    await click(await findButton(`Absent, ${otherName}`, await findGroup(`${otherName} Present`)));
     await click(await findButton("Save: 2 not present"));
     release();
     const statusOf = async (id: string) =>

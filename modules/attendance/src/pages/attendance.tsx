@@ -1,5 +1,5 @@
-import { AttendanceStatus, errorKind } from "@school-os/contract";
-import { useEffect, useRef } from "react";
+import { AttendanceStatus, errorKind, type Person } from "@school-os/contract";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { Button } from "@school-os/ui/components/button";
@@ -39,7 +39,8 @@ export function GroupAttendancePage({ groupId }: { groupId: string }) {
 }
 
 /**
- * Everyone starts as present, so the teacher only taps the exceptions and saves.
+ * Everyone starts as present, so the teacher only marks who isn't, and present has no button: pressing
+ * the chosen mark again goes back to it. Only a row nobody could check has one (`unconfirmed` below).
  * The save button says how many are marked absent or late, so the count can be checked first.
  */
 function Register({ of }: { of: RegisterOf }) {
@@ -97,15 +98,32 @@ function Register({ of }: { of: RegisterOf }) {
   };
   const statusOf = (id: string) => marks[id] ?? savedOf(id) ?? "present";
   /**
-   * Nobody knows this mark: a save here set it and no reload has confirmed it. The row shows none
-   * until one is chosen or loads. While that save and its first reload run, it shows what was sent.
+   * Nobody knows the school's mark: a save here set it and no reload has confirmed it. While that
+   * save and its first reload run, the row shows what was sent. After that nothing chosen no longer
+   * means present, so the row offers Present as a button too.
    */
-  const unchecked = (id: string) => {
-    const unconfirmed = rowOf(id)?.unconfirmed;
-    if (!unconfirmed || marks[id] || waiting[id]) return false;
+  const unconfirmed = (id: string) => {
+    const state = rowOf(id)?.unconfirmed;
+    if (!state || waiting[id]) return false;
     const reloading = (save.isPending || today.isFetching) && !today.isError && !today.isPaused;
-    return unconfirmed === "unchecked" || !reloading;
+    return state === "unchecked" || !reloading;
   };
+  /** Such a row shows no mark until one is chosen or loads. */
+  const unchecked = (id: string) => !marks[id] && unconfirmed(id);
+  /** The school's marks, and the student's own if the school has since stopped using it. */
+  const choicesOf = (id: string) =>
+    [...new Set([...statuses, savedOf(id) ?? "present", statusOf(id)])].filter(
+      (s) => s !== "present" || unconfirmed(id),
+    );
+  const markFor = (mark: AttendanceStatus, student: Person) =>
+    t("classes.attendance.markFor", {
+      mark: t(`classes.attendance.status.${mark}`),
+      name: personName(student),
+    });
+  // Said to a screen reader after a press, since going back to present only un-presses a button.
+  const [said, setSaid] = useState("");
+  // The mark a key went down on. Held, moved or let go on another mark, the key changes nothing there.
+  const pressed = useRef<EventTarget | null>(null);
   // Staff never mark their own child (issue 119): that row has no marks and isn't sent.
   const mine = entries.filter((e) => !e.ownChild);
   const someUnchecked = mine.some((e) => unchecked(e.student.id));
@@ -120,7 +138,13 @@ function Register({ of }: { of: RegisterOf }) {
       }
       description={
         today.data &&
-        (today.data.taken ? t("classes.attendance.alreadyTaken") : longDate(today.data.date))
+        (today.data.meets === false
+          ? longDate(today.data.date)
+          : Object.keys(waiting).length
+            ? t("classes.attendance.waiting")
+            : today.data.taken
+              ? t("classes.attendance.alreadyTaken")
+              : t("classes.attendance.notTaken", { date: longDate(today.data.date) }))
       }
       className="max-w-3xl"
     >
@@ -168,71 +192,97 @@ function Register({ of }: { of: RegisterOf }) {
           {mine.some((e) => e.officeMarks) && (
             <p className="text-sm text-muted-foreground">{t("classes.attendance.officePart")}</p>
           )}
+          {mine.length > 0 && (
+            <p className="text-sm text-muted-foreground">{t("classes.attendance.howTo")}</p>
+          )}
           <ul className="flex flex-col divide-y rounded-xl border bg-card">
-            {entries.map(({ student, status, ownChild, officeMarks }) => (
-              <li
-                key={student.id}
-                className="@container flex flex-wrap items-center justify-between gap-3 p-3"
-              >
-                <div>
-                  <span className="font-medium" id={`name-${student.id}`}>
-                    {personName(student)}
-                  </span>
-                  {unchecked(student.id) && (
-                    <p id={`unchecked-${student.id}`} className="text-sm text-muted-foreground">
-                      {t("classes.attendance.notChecked")}
-                    </p>
-                  )}
-                  {/* The one who took it left out their own child, so "present" here isn't saved. */}
-                  {today.data.taken && !ownChild && !savedOf(student.id) && (
-                    <p className="text-sm text-muted-foreground">
-                      {t("classes.attendance.notMarkedYet")}
-                    </p>
-                  )}
-                </div>
-                {ownChild ? (
-                  <span className="flex flex-col text-sm text-muted-foreground">
-                    {status && (
-                      <span className="font-medium text-foreground">
-                        {t(`classes.attendance.status.${status}`)}
+            {entries.map(({ student, status, ownChild, officeMarks }) => {
+              const { id } = student;
+              // The one who took it left out their own child, so "present" here isn't saved.
+              const note = unchecked(id)
+                ? "classes.attendance.notChecked"
+                : today.data.taken && !ownChild && !savedOf(id)
+                  ? "classes.attendance.notMarkedYet"
+                  : undefined;
+              return (
+                // The marks go under the name when both don't fit: large text, or a school's many marks.
+                <li key={id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
+                  <div className="min-w-28 flex-1 wrap-break-word">
+                    <span className="font-medium" id={`name-${id}`}>
+                      {personName(student)}
+                    </span>
+                    {/* Nothing pressed means present, so a screen reader gets the mark in words. */}
+                    {!ownChild && (
+                      <span id={`mark-${id}`} className="sr-only">
+                        {!unchecked(id) && t(`classes.attendance.status.${statusOf(id)}`)}
                       </span>
                     )}
-                    {t(
-                      "groupId" in of && !officeMarks
-                        ? "classes.attendance.groupStaffMark"
-                        : "classes.attendance.officeMarks",
+                    {note && (
+                      <p id={`note-${id}`} className="text-sm text-muted-foreground">
+                        {t(note)}
+                      </p>
                     )}
-                  </span>
-                ) : (
-                  <ToggleGroup
-                    aria-labelledby={`name-${student.id}`}
-                    aria-describedby={unchecked(student.id) ? `unchecked-${student.id}` : undefined}
-                    value={unchecked(student.id) ? [] : [statusOf(student.id)]}
-                    onValueChange={(v) => {
-                      // Tapping the mark already shown gives none: that chooses it too.
-                      const next = statuses.find((s) => s === v[0]) ?? statusOf(student.id);
-                      setMarks({ ...marks, [student.id]: next });
-                    }}
-                    variant="outline"
-                    size="sm"
-                    // Four labelled marks don't fit a phone row, so they sit two by two there.
-                    className="grid w-full grid-cols-2 *:justify-start large-text:@max-[15em]:grid-cols-1 sm:flex sm:w-auto"
-                  >
-                    {statuses.map((s) => (
-                      <ToggleGroupItem key={s} value={s}>
-                        <IconTile
-                          icon={attendanceIcon[s]}
-                          size="sm"
-                          className={`size-5 rounded-full ${markTone[s] ?? ""}`}
-                        />
-                        {t(`classes.attendance.status.${s}`)}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
-                )}
-              </li>
-            ))}
+                  </div>
+                  {ownChild ? (
+                    <span className="flex flex-col py-2 text-sm text-muted-foreground">
+                      {status && (
+                        <span className="font-medium text-foreground">
+                          {t(`classes.attendance.status.${status}`)}
+                        </span>
+                      )}
+                      {t(
+                        "groupId" in of && !officeMarks
+                          ? "classes.attendance.groupStaffMark"
+                          : "classes.attendance.officeMarks",
+                      )}
+                    </span>
+                  ) : (
+                    <ToggleGroup
+                      aria-labelledby={`name-${id} mark-${id}`}
+                      aria-describedby={note && `note-${id}`}
+                      value={unchecked(id) ? [] : [statusOf(id)]}
+                      onValueChange={(v) => {
+                        // Pressing the chosen mark again gives none: the student is present.
+                        const next = AttendanceStatus.catch("present").parse(v[0]);
+                        setMarks({ ...marks, [id]: next });
+                        setSaid(markFor(next, student));
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        if (e.repeat) e.preventDefault();
+                        else pressed.current = e.target;
+                      }}
+                      onBlur={() => (pressed.current = null)}
+                      onKeyUp={(e) => {
+                        if (e.key === " " && pressed.current !== e.target) e.preventDefault();
+                      }}
+                      variant="outline"
+                      spacing={1}
+                      className="max-w-full flex-wrap"
+                    >
+                      {choicesOf(id).map((s) => (
+                        <ToggleGroupItem
+                          key={s}
+                          value={s}
+                          aria-label={markFor(s, student)}
+                          // On a phone the word goes under its icon, which leaves room for the name.
+                          className="h-11 min-w-11 flex-col gap-0 px-1.5 text-xs sm:flex-row sm:gap-1.5 sm:px-2.5 sm:text-sm"
+                        >
+                          <IconTile
+                            icon={attendanceIcon[s]}
+                            size="sm"
+                            className={`size-5 rounded-full ${markTone[s] ?? ""}`}
+                          />
+                          {t(`classes.attendance.status.${s}`)}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  )}
+                </li>
+              );
+            })}
           </ul>
+          <output className="sr-only">{said}</output>
           {mine.length > 0 && (
             <div className="sticky bottom-[calc(var(--phone-bar,0px)+1rem)] flex justify-end">
               <Button type="submit" size="lg">

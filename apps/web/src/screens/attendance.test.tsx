@@ -9,13 +9,38 @@ import {
   fakeSchool,
   findButton,
   findField,
-  findGroup,
+  findGroup as findNamed,
   findText,
   queryText,
   renderApp,
   type,
   waitFor,
 } from "../testing/app.tsx";
+
+/** A student's row of marks: its name is the student's, then the mark they have. */
+const findGroup = (name: string) => findNamed(new RegExp(`^${name}(?: |$)`));
+/** One mark's button. Its name also says whose it is. */
+const findMark = (mark: string, row: Element) => findButton(new RegExp(`^${mark}, `), row);
+/** The mark a row tells a screen reader, and the one it shows as pressed: none for present. */
+const shownIn = (row: Element) => {
+  const said = row.closest("li")?.querySelector('[id^="mark-"]')?.textContent;
+  const pressed = row.querySelector('[aria-pressed="true"]')?.textContent;
+  expect(pressed ?? "Present").toBe(said || "Present");
+  return said || "none";
+};
+
+/** The register once the server has this mark; an earlier test's "saved" message can still show. */
+async function savedOnce<
+  Register extends { entries: { student: { id: PersonId }; status: AttendanceStatus | null }[] },
+>(read: () => Promise<Register>, studentId: PersonId, status: AttendanceStatus) {
+  for (let tries = 0; tries < 100; tries++) {
+    const register = await read();
+    if (register.entries.find((e) => e.student.id === studentId)?.status === status)
+      return register;
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+  }
+  throw new Error(`The ${status} mark was never saved.`);
+}
 
 describeServer("taking attendance", () => {
   it("marks absent, late and excused, counts them on the save button, and saves", async () => {
@@ -27,17 +52,31 @@ describeServer("taking attendance", () => {
     await renderApp(`/classes/${section!.id}/attendance`, school);
 
     await findButton("Save: everyone present");
+    await findText("Not taken yet");
+    for (const { student } of register.entries) {
+      const row = await findGroup(`${student.givenName} ${student.familyName}`);
+      expect(shownIn(row)).toBe("Present");
+      expect([...row.querySelectorAll("button")].map((x) => x.getAttribute("aria-label"))).toEqual(
+        ["Absent", "Late", "Excused"].map(
+          (mark) => `${mark}, ${student.givenName} ${student.familyName}`,
+        ),
+      );
+    }
     for (const [name, mark] of [
       [a!, "Absent"],
       [b!, "Late"],
       [c!, "Excused"],
     ] as const)
-      await click(await findButton(mark, await findGroup(name)));
-    expect((await findButton("Absent", await findGroup(a!))).getAttribute("aria-pressed")).toBe(
+      await click(await findMark(mark, await findGroup(name)));
+    expect((await findMark("Absent", await findGroup(a!))).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    // A second tap on the same student replaces the mark rather than adding one.
-    await click(await findButton("Present", await findGroup(c!)));
+    // Another mark replaces the first one, and pressing it again makes the student present.
+    const last = await findGroup(c!);
+    await click(await findMark("Late", last));
+    expect(shownIn(last)).toBe("Late");
+    await click(await findMark("Late", last));
+    expect(shownIn(last)).toBe("Present");
     await click(await findButton("Save: 2 not present"));
 
     await findText("Attendance saved");
@@ -64,11 +103,57 @@ describeServer("taking attendance", () => {
     const row = (await findGroup(`${child.givenName} ${child.familyName}`)).closest("li")!;
     expect(row.textContent).toContain("Not marked yet");
     // It stays until the mark is saved, also after tapping one mark and back (issue 815).
-    await click(await findButton("Absent", row));
-    await click(await findButton("Present", row));
+    await click(await findMark("Absent", row));
+    await click(await findMark("Absent", row));
     expect(row.textContent).toContain("Not marked yet");
     await click(await findButton("Save: everyone present"));
     await waitFor(() => !queryText("Not marked yet"), "the child to be marked");
+  });
+});
+
+describeServer("a school's own marks", () => {
+  /** The school uses only these marks from now on. */
+  async function setCodes(codes: AttendanceStatus[]) {
+    const db = await import("../../../server/src/db/index.ts");
+    const [{ url } = { url: "" }] = await db.controlDb
+      .select({ url: db.controlSchema.school.databaseUrl })
+      .from(db.controlSchema.school);
+    await db.schoolDb(url).update(db.schoolSchema.school).set({ attendanceCodes: codes });
+  }
+
+  it("offers them in the school's order, and shows a saved one the school stopped using", async () => {
+    const school = fakeSchool(DEMO.teacher);
+    const sectionId = (await school.client.core.sections({})).at(-1)!.id;
+    const read = () => school.client.attendance.sectionToday({ sectionId });
+    const { date, entries } = await read();
+    const [first, second] = [entries[0]!.student, entries[1]!.student];
+    await school.client.attendance.take({
+      sectionId,
+      date,
+      entries: [
+        { studentId: first.id, status: "excused" },
+        { studentId: second.id, status: "present" },
+      ],
+    });
+    const marksOf = (row: Element) => [...row.querySelectorAll("button")].map((b) => b.textContent);
+    try {
+      await setCodes(["tardy", "present", "absent"]);
+      await renderApp(`/classes/${sectionId}/attendance`, school);
+      const row = await findGroup(`${first.givenName} ${first.familyName}`);
+      expect(marksOf(row)).toEqual(["Late", "Absent", "Excused"]);
+      expect(shownIn(row)).toBe("Excused");
+      const other = await findGroup(`${second.givenName} ${second.familyName}`);
+      expect(marksOf(other)).toEqual(["Late", "Absent"]);
+      expect(shownIn(other)).toBe("Present");
+      // Pressing the old mark again makes the student present, as with any mark.
+      await click(await findMark("Excused", row));
+      expect(shownIn(row)).toBe("Present");
+      await click(await findButton(/^Save: /));
+      await savedOnce(read, first.id, "present");
+      expect(marksOf(row)).toEqual(["Late", "Absent"]);
+    } finally {
+      await setCodes(["present", "absent", "tardy", "excused"]);
+    }
   });
 });
 
@@ -124,21 +209,6 @@ describeServer("a register two people have open", () => {
   const nameOf = (e: { student: { givenName: string; familyName: string } }) =>
     `${e.student.givenName} ${e.student.familyName}`;
 
-  /** The register once the server has this mark; an earlier test's "saved" message can still show. */
-  async function savedOnce(
-    read: Awaited<ReturnType<typeof classRegister>>["read"],
-    studentId: PersonId,
-    status: AttendanceStatus,
-  ) {
-    for (let tries = 0; tries < 100; tries++) {
-      const register = await read();
-      if (register.entries.find((e) => e.student.id === studentId)?.status === status)
-        return register;
-      await act(() => new Promise((done) => setTimeout(done, 20)));
-    }
-    throw new Error(`The ${status} mark was never saved.`);
-  }
-
   it.each([
     ["a class", () => classRegister()],
     ["a group, by who runs it", () => groupRegister("runner")],
@@ -155,7 +225,7 @@ describeServer("a register two people have open", () => {
     await findGroup(nameOf(second));
     // Someone else marks the first student absent; this screen still shows present.
     await take(date, [{ studentId: first.student.id, status: "absent" }]);
-    await click(await findButton("Late", await findGroup(nameOf(second))));
+    await click(await findMark("Late", await findGroup(nameOf(second))));
     await click(await findButton("Save: 1 not present"));
     const saved = await savedOnce(read, second.student.id, "tardy");
     expect(saved.entries.find((e) => e.student.id === first.student.id)?.status).toBe("absent");
@@ -173,13 +243,13 @@ describeServer("a register two people have open", () => {
     await renderApp(path, school);
     await findGroup(nameOf(second));
     await take(date, [{ studentId: first.student.id, status: "absent" }]);
-    await click(await findButton("Late", await findGroup(nameOf(second))));
+    await click(await findMark("Late", await findGroup(nameOf(second))));
     await click(await findButton("Save: 1 not present"));
     const saved = await savedOnce(read, second.student.id, "tardy");
     const statusOf = (id: PersonId) => saved.entries.find((e) => e.student.id === id)?.status;
     expect([statusOf(first.student.id), statusOf(third.student.id)]).toEqual(["absent", "present"]);
     // The screen shows what the server kept.
-    const absent = await findButton("Absent", await findGroup(nameOf(first)));
+    const absent = await findMark("Absent", await findGroup(nameOf(first)));
     await waitFor(() => absent.getAttribute("aria-pressed") === "true", "the kept mark to show");
     await findButton("Save: 2 not present");
   });
@@ -190,13 +260,14 @@ describeServer("a register two people have open", () => {
     const { entries } = await read();
     const [first, second, third] = [entries[0]!, entries[1]!, entries[2]!];
     await renderApp(path, school);
-    await click(await findButton("Late", await findGroup(nameOf(second))));
+    await click(await findMark("Late", await findGroup(nameOf(second))));
     school.network.offline = true;
     await click(await findButton("Save: 1 not present"));
     await waitFor(() => school.queue.pending().length === 1, "the save to wait");
     // Tapped there and back, "present" is a choice, though it is what the waiting save shows.
-    await click(await findButton("Absent", await findGroup(nameOf(third))));
-    await click(await findButton("Present", await findGroup(nameOf(third))));
+    await click(await findMark("Absent", await findGroup(nameOf(third))));
+    await click(await findMark("Absent", await findGroup(nameOf(third))));
+    await findText("Changes are waiting to be sent");
     await click(await findButton("Save: 1 not present"));
     await waitFor(() => school.queue.pending().length === 2, "both saves to wait");
 
@@ -212,7 +283,7 @@ describeServer("a register two people have open", () => {
     school.network.offline = false;
     await act(() => school.queue.flush());
     expect((await read()).entries.map((e) => e.status)).toEqual(["absent", "tardy", "present"]);
-    const absent = await findButton("Absent", await findGroup(nameOf(first)));
+    const absent = await findMark("Absent", await findGroup(nameOf(first)));
     await waitFor(() => absent.getAttribute("aria-pressed") === "true", "the kept mark to show");
   });
 
@@ -246,8 +317,8 @@ describeServer("a register two people have open", () => {
         return inbox.filter((n) => n.title === `${givenName} was marked absent on ${date}`).length;
       };
       await renderApp(path, school);
-      await click(await findButton("Absent", await findGroup(nameOf(wrong))));
-      await click(await findButton("Absent", await findGroup(nameOf(away))));
+      await click(await findMark("Absent", await findGroup(nameOf(wrong))));
+      await click(await findMark("Absent", await findGroup(nameOf(away))));
       if (lost) school.network.lost = "attendance/take";
       else school.network.offline = true;
       await click(await findButton("Save: 2 not present"));
@@ -255,7 +326,7 @@ describeServer("a register two people have open", () => {
       await findText("Saved on this device");
       school.network.lost = undefined;
       school.network.offline = true;
-      await click(await findButton("Present", await findGroup(nameOf(wrong))));
+      await click(await findMark("Absent", await findGroup(nameOf(wrong))));
       await click(await findButton("Save: 1 not present"));
       await waitFor(() => school.queue.pending().length === 2, "the correction to wait");
       // Another device's mark since then: a resend of what already arrived must not undo it.
@@ -286,7 +357,7 @@ describeServer("a register two people have open", () => {
     await findGroup(nameOf(first));
     await take(date, [{ studentId: first.student.id, status: "absent" }]);
     school.network.refuse = "attendance/groupToday";
-    await click(await findButton("Late", await findGroup(nameOf(second))));
+    await click(await findMark("Late", await findGroup(nameOf(second))));
     await click(await findButton("Save: 1 not present"));
     // The server kept Absent and the screen can't know, so it says so and offers a reload.
     const retry = await findButton("Try again");
@@ -297,14 +368,14 @@ describeServer("a register two people have open", () => {
     expect(why?.textContent).toContain("Couldn't check the saved mark");
     await findText("Some marks couldn't be checked");
     expect(queryText("Attendance saved")).toBe(false);
-    await click(await findButton("Excused", await findGroup(nameOf(third))));
-    await click(await findButton("Present", row));
+    await click(await findMark("Excused", await findGroup(nameOf(third))));
+    await click(await findMark("Present", row));
     expect(pressed()).toBe(1);
     // Marks not saved yet outlive the reload, which shows what the server has.
     school.network.refuse = undefined;
     await click(retry);
     await waitFor(() => !queryText("Try again"), "the register to reload");
-    const excused = await findButton("Excused", await findGroup(nameOf(third)));
+    const excused = await findMark("Excused", await findGroup(nameOf(third)));
     expect(excused.getAttribute("aria-pressed")).toBe("true");
     school.network.refuse = "attendance/groupToday";
     await click(await findButton("Save: 2 not present"));
@@ -330,7 +401,7 @@ describeServer("a register two people have open", () => {
     /** The mark each row shows; none for a row nobody could check. */
     const shown = async () => {
       const rows = await Promise.all(names.map((n) => findGroup(n)));
-      return rows.map((r) => r.querySelector('[aria-pressed="true"]')?.textContent ?? "none");
+      return rows.map(shownIn);
     };
     expect(await shown()).toEqual(["none", "none", "none"]);
     return { school, router, path, other, names, shown };
@@ -340,7 +411,7 @@ describeServer("a register two people have open", () => {
     const { school, router, path, other, names, shown } = await cannotReload();
     let answer = () => {};
     school.network.held = new Promise((resolve) => (answer = resolve));
-    await click(await findButton("Late", await findGroup(names[1]!)));
+    await click(await findMark("Late", await findGroup(names[1]!)));
     await click(await findButton("Save chosen marks"));
     expect(await shown()).toEqual(["none", "Late", "none"]);
     await findButton("Try again");
@@ -376,7 +447,7 @@ describeServer("a register two people have open", () => {
 
   it("keeps marks nobody could check blank when a second save is refused", async () => {
     const { school, names, shown } = await cannotReload();
-    await click(await findButton("Late", await findGroup(names[1]!)));
+    await click(await findMark("Late", await findGroup(names[1]!)));
     school.network.refuse = "attendance/takeGroup";
     await click(await findButton("Save chosen marks"));
     await findText("Attendance wasn't saved");
@@ -395,7 +466,7 @@ describeServer("a register two people have open", () => {
     const { date, entries } = await read();
     const names = entries.map(nameOf);
     const { router } = await renderApp(path, school);
-    await click(await findButton("Excused", await findGroup(names[0]!)));
+    await click(await findMark("Excused", await findGroup(names[0]!)));
     school.network.offline = true;
     await click(await findButton("Save: 1 not present"));
     await findText("Saved on this device");
@@ -412,8 +483,7 @@ describeServer("a register two people have open", () => {
         school.queue.storageChanged({ key: QUEUE_KEY, oldValue, newValue: null });
       });
     const row = () => findGroup(names[0]!);
-    const mark = async () =>
-      (await row()).querySelector('[aria-pressed="true"]')?.textContent ?? "none";
+    const mark = async () => shownIn(await row());
     return { school, router, path, read, takeOut, mark, row };
   }
 
@@ -480,7 +550,7 @@ describeServer("a register two people have open", () => {
     const row = await findGroup(nameOf(entries[0]!));
     const blanks: boolean[] = [];
     const seen = new MutationObserver(() =>
-      blanks.push(!row.querySelector('[aria-pressed="true"]') || queryText("Try again")),
+      blanks.push(shownIn(row) === "none" || queryText("Try again")),
     );
     seen.observe(document.body, { subtree: true, childList: true, attributes: true });
     await click(await findButton("Save: everyone present"));
@@ -500,7 +570,7 @@ describeServer("a register two people have open", () => {
     school.network.refuse = "attendance/groupToday";
     await click(await findButton("Save: everyone present"));
     await findButton("Try again");
-    await click(await findButton("Present", await findGroup(nameOf(first))));
+    await click(await findMark("Present", await findGroup(nameOf(first))));
     await click(await findButton("Save chosen marks"));
     school.network.refuse = undefined;
     const saved = await savedOnce(read, first.student.id, "present");
@@ -513,11 +583,11 @@ describeServer("a register two people have open", () => {
     const { entries } = await read();
     const [first, second] = [entries[0]!, entries[1]!];
     await renderApp(path, school);
-    await click(await findButton("Absent", await findGroup(nameOf(first))));
+    await click(await findMark("Absent", await findGroup(nameOf(first))));
     school.network.offline = true;
     await click(await findButton("Save: 1 not present"));
     await waitFor(() => school.queue.pending().length === 1, "the first save to wait");
-    await click(await findButton("Late", await findGroup(nameOf(second))));
+    await click(await findMark("Late", await findGroup(nameOf(second))));
     await click(await findButton("Save: 2 not present"));
     await waitFor(() => school.queue.pending().length === 2, "both saves to wait");
     school.network.offline = false;

@@ -168,6 +168,10 @@ export const classes = {
     title: "Today's attendance",
     notMeeting: "This group doesn't meet today, so there is no register to take.",
     alreadyTaken: "Already taken today. You can change it and save again.",
+    notTaken: "{{date}} · Not taken yet",
+    waiting: "Changes are waiting to be sent to the school.",
+    howTo: "Mark only who isn't here. To go back to present, press the mark again.",
+    markFor: "{{mark}}, {{name}}",
     status: {
       present: "Present",
       absent: "Absent",

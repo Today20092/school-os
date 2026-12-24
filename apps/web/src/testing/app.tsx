@@ -214,8 +214,11 @@ const squash = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").
 const accessibleName = (el: Element) =>
   squash(
     el.getAttribute("aria-label") ??
-      (el.getAttribute("aria-labelledby") &&
-        document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent) ??
+      el
+        .getAttribute("aria-labelledby")
+        ?.split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(" ") ??
       el.textContent,
   );
 const matches = (text: string, want: string | RegExp) =>

@@ -304,7 +304,7 @@ test("a group's owner turns its attendance on and both who run it take the regis
   const row = (page: Page, name: string) =>
     page.getByRole("main").getByRole("listitem").filter({ hasText: name });
   const mark = (page: Page, name: string, status: string) =>
-    row(page, name).getByRole("button", { name: status, exact: true });
+    row(page, name).getByRole("button", { name: `${status}, ${name}`, exact: true });
   const title = (page: Page) => page.getByRole("heading", { name: `Attendance: ${group}` });
   const principal = await as("staff-principal");
   const owner = await as("staff-quran", { refused: 404 }); // Sheikh Idris Diallo
@@ -358,12 +358,14 @@ test("a group's owner turns its attendance on and both who run it take the regis
     "Your child. Someone else who runs this group marks this child.",
   );
   await expect(row(helper, "Sofia Zaman").getByRole("button")).toHaveCount(0);
-  await mark(helper, "Fatima Bakr", "Present").click();
+  // Pressing the chosen mark again makes her present.
+  await mark(helper, "Fatima Bakr", "Absent").click();
   await helper.getByRole("button", { name: "Save: 1 not present" }).click();
   await expect(toast(helper, "Attendance saved")).toBeVisible();
   const path = new URL(owner.url()).pathname;
   await open(owner, path);
-  await expect(mark(owner, "Fatima Bakr", "Present")).toHaveAttribute("aria-pressed", "true");
+  await expect(owner.getByRole("group", { name: "Fatima Bakr Present" })).toBeVisible();
+  await expect(mark(owner, "Fatima Bakr", "Absent")).toHaveAttribute("aria-pressed", "false");
   await expect(mark(owner, "Sara Bakr", "Late")).toHaveAttribute("aria-pressed", "true");
 
   // Whoever doesn't run it is refused, the principal too, and its families have no way to it.
@@ -452,7 +454,10 @@ test("the office marks a child in a group only their own parent runs", async ({ 
   await open(phone, "/groups");
   await phone.getByRole("link", { name: `أخذ الحضور: ${group}` }).tap();
   await expect(phone.getByText("ولا يظهر هنا الطلاب الآخرون.")).toBeVisible();
-  await phone.getByRole("main").getByRole("button", { name: "متأخر", exact: true }).tap();
+  await phone
+    .getByRole("main")
+    .getByRole("button", { name: /^متأخر، / })
+    .tap();
   await phone.getByRole("button", { name: "حفظ: طالب واحد غير حاضر" }).tap();
   await expect(toast(phone, "تم حفظ الحضور")).toBeVisible();
 
@@ -511,7 +516,7 @@ test("on Arabic phones the principal makes a team and its coach takes the regist
   await coach.getByRole("checkbox", { name: `أخذ الحضور في ${team}` }).tap();
   await coach.getByRole("link", { name: `أخذ الحضور: ${team}` }).tap();
   await expect(coach.getByRole("heading", { name: `الحضور: ${team}` })).toBeVisible();
-  const late = coach.getByRole("main").getByRole("button", { name: "متأخر", exact: true });
+  const late = coach.getByRole("main").getByRole("button", { name: /^متأخر، / });
   await late.tap();
   await coach.getByRole("button", { name: "حفظ: طالب واحد غير حاضر" }).tap();
   await expect(toast(coach, "تم حفظ الحضور")).toBeVisible();

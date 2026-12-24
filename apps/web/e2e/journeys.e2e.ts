@@ -340,7 +340,8 @@ test("offline attendance: an absence corrected before it is sent tells nobody, a
   await mark("Tariq Barakat", "Absent").click();
   await save("Save: 2 not present").click();
   await expect(onDevice).toBeVisible();
-  await mark("Tariq Barakat", "Present").click();
+  await mark("Tariq Barakat", "Absent").click();
+  await expect(page.getByRole("group", { name: "Tariq Barakat Present" })).toBeVisible();
   await save("Save: 1 not present").click();
   await expect(page.getByText("You're offline")).toBeVisible();
   const waiting = () => page.evaluate(() => localStorage.getItem("school-os:queue"));
@@ -352,7 +353,8 @@ test("offline attendance: an absence corrected before it is sent tells nobody, a
   await page.reload();
   await settled(page);
   await expect(mark("Inaya Aziz", "Absent")).toHaveAttribute("aria-pressed", "true");
-  await expect(mark("Tariq Barakat", "Present")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Tariq Barakat Present" })).toBeVisible();
+  await expect(mark("Tariq Barakat", "Absent")).toHaveAttribute("aria-pressed", "false");
 
   for (const [guardian, child, told] of [
     ["guardian-6", "Inaya", 1],
@@ -438,7 +440,7 @@ test("offline attendance: a corrected absence stays gone when the device is full
           break;
         }
   });
-  await group.getByRole("button", { name: "Present" }).click();
+  await group.getByRole("button", { name: "Absent" }).click();
   await page.getByRole("button", { name: "Save: everyone present" }).click();
   await expect(page.getByText("Not sent yet — this device couldn't store it")).toBeVisible();
   await expect(toast(page, "Keep this page open until the connection comes back.")).toBeVisible();
@@ -494,8 +496,9 @@ test("offline attendance: a save that another tab sends shows as saved in the fi
   await expect(page.getByText("Not sent yet")).toHaveCount(0);
   await expect.poll(() => reads.length).toBeGreaterThan(0);
   await expect(page.getByRole("main").getByRole("button", { name: "Try again" })).toHaveCount(0);
-  // Every row shows the mark the school has.
-  await expect(page.getByRole("main").locator('[aria-pressed="true"]')).toHaveCount(entries.length);
+  // Every row shows the mark the school has: the others are present, so nothing else is pressed.
+  await expect(page.getByRole("main").locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(page.getByRole("group", { name: / Present$/ })).toHaveCount(entries.length - 1);
   await expect(excused).toHaveAttribute("aria-pressed", "true");
   await second.close();
 });
@@ -557,10 +560,9 @@ test("attendance that can't reload after a save says so, and the teacher can sti
   await page.reload();
   await settled(page);
   await expect(retry).toHaveCount(0);
-  await expect(child.getByRole("button", { name: "Present" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Checked again, the row is back to three marks, none of them pressed.
+  await expect(child).toHaveAccessibleName(`${givenName} ${familyName} Present`);
+  await expect(child.getByRole("button")).toHaveCount(3);
 });
 
 test("group attendance: the principal allows it, the coach switches it on and takes the register", async ({
