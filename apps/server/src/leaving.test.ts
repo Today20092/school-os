@@ -791,16 +791,12 @@ describePostgres("a student's last day (issue 948)", () => {
         reason: "graduated" as const,
         saveId: crypto.randomUUID(),
       };
-      // oxlint-disable-next-line no-await-in-loop -- one day after the other
       const first = await office().setLeavingGroup(send);
-      // oxlint-disable-next-line no-await-in-loop -- as above
       const lines = (await log()).length;
-      // oxlint-disable-next-line no-await-in-loop -- as above
       const again = await office().setLeavingGroup(send);
       expect(again.saved).toEqual(first.saved);
       expect(again.saved.map((s) => s.saveId)).toEqual([send.saveId, send.saveId]);
       expect(again.cancelled).toEqual(first.cancelled);
-      // oxlint-disable-next-line no-await-in-loop -- as above
       expect((await log()).length).toBe(lines);
       // Another save of the same thing is not this one: it changed nothing.
       expect(await office().setLeavingGroup({ ...send, saveId: crypto.randomUUID() })).toEqual({
