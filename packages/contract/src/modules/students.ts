@@ -228,6 +228,11 @@ export const studentsProcedures = {
         lastDay: LastDay,
         /** Left out: each student keeps the reason on record. */
         reason: LeavingReason.optional(),
+        /**
+         * Made by the screen for one set of students, day and reason, and sent again on a retry:
+         * the retry then answers for the first try, with the same Undo.
+         */
+        saveId: z.uuid().optional(),
       }),
     )
     .output(GroupLeavingResult),

@@ -243,7 +243,10 @@ async function namer(tx: SchoolDb, entries: Cancelled[]) {
   return { teachers, named };
 }
 
-type One = { studentId: PersonId } & (Omit<Input, "actorId" | "studentId"> | { undoOf: string });
+type One = { studentId: PersonId } & (
+  | (Omit<Input, "actorId" | "studentId"> & { saveId?: string | undefined })
+  | { undoOf: string }
+);
 
 /**
  * Sets, moves or clears the students' last days, inside the caller's transaction, which must also
@@ -321,6 +324,9 @@ export async function changeLeavings(tx: SchoolDb, actorId: PersonId, inputs: On
           oldReason,
           reason,
           undo,
+          /** The ID the screen made for this save, if it did. */
+          sentId: "undoOf" in input ? undefined : input.saveId,
+          keptId: kept?.undo?.id,
           dropped,
           stays,
           back,
@@ -364,8 +370,10 @@ export async function changeLeavings(tx: SchoolDb, actorId: PersonId, inputs: On
       plan.reason !== plan.oldReason ||
       cancelled.length + plan.restored.length + plan.lost.length > 0;
     // No Undo for a save that changed nothing: it would take back an older one.
-    const saveId = changed && !plan.undo ? crypto.randomUUID() : undefined;
-    return { ...plan, cancelled, changed, saveId };
+    const saveId = changed && !plan.undo ? (plan.sentId ?? crypto.randomUUID()) : undefined;
+    // A retry after a lost answer: the first try did it, so say what it left and offer its Undo.
+    const repeat = !changed && plan.sentId !== undefined && plan.sentId === plan.keptId;
+    return { ...plan, cancelled, changed, saveId, repeat };
   });
   const changes = done.filter((p) => p.changed);
   if (changes.length) {
@@ -429,7 +437,7 @@ export async function changeLeavings(tx: SchoolDb, actorId: PersonId, inputs: On
   );
   const { teachers, named } = await namer(
     tx,
-    done.flatMap((p) => [...p.cancelled, ...p.restored, ...p.lost]),
+    done.flatMap((p) => [...p.cancelled, ...p.restored, ...p.lost, ...(p.repeat ? p.stays : [])]),
   );
   // One notice per teacher: several meetings in one save are listed in one.
   const notices: NewNotice[] = [];
@@ -482,8 +490,8 @@ export async function changeLeavings(tx: SchoolDb, actorId: PersonId, inputs: On
     notices,
     students: done.map((p) => ({
       student: p.student,
-      saveId: p.saveId,
-      cancelled: p.cancelled.map(named),
+      saveId: p.repeat ? p.sentId : p.saveId,
+      cancelled: (p.repeat ? p.stays : p.cancelled).map(named),
       restored: p.restored.map(named),
       lost: p.lost.map(named),
       familyTold: told.has(p.student.id),

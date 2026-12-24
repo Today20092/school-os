@@ -27,6 +27,6 @@ Before the day, **Change** moves it and **Not leaving** clears it. Both book aga
 2. Choose a grade. Everyone in it is ticked. Tap a name to leave someone out.
 3. Choose one last day and, if you like, why.
 4. Read **What happens**. Tap a count to see the names. A student who already has a last day shows it; the new day replaces it.
-5. Tap **Save for ... students**. All are saved, or none. A teacher with several cancelled conferences gets one notice.
+5. Tap **Save for ... students in Grade ...**. All are saved, or none. A student who joins the grade while the page is open is marked new and not ticked. A teacher with several cancelled conferences gets one notice.
 
 **Undo** takes all of them back. A student you changed again since stays as they are, and the message names them.

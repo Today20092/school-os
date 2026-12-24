@@ -661,6 +661,8 @@ describePostgres("a student's last day (issue 948)", () => {
     const mine = (await as(DEMO.teacher).core.inbox()).filter((n) => /onference/.test(n.title));
     expect(mine.map((n) => n.title)).toEqual(["Conferences cancelled: 2"]);
     expect(mine[0]!.body.split("\n")).toHaveLength(3);
+    // The last day, as the notice for one meeting gives it.
+    expect(mine[0]!.body.match(/\(last day .*?December 9\)/g)).toHaveLength(2);
   });
 
   it("counts brothers and sisters leaving in the same save", async () => {
@@ -779,5 +781,36 @@ describePostgres("a student's last day (issue 948)", () => {
     // All of one save or all of the other.
     await Promise.all([code(together(ids, EARLY)), code(together(ids.toReversed(), LATE))]);
     expect(new Set(await lastDays(ids)).size).toBe(1);
+  });
+
+  it("answers a retry of its own save with the same Undo, past day or not", async () => {
+    for (const lastDay of [EARLY, "2026-12-08"]) {
+      const send = {
+        students: [kid, solo].map((studentId) => ({ studentId, seen: NONE })),
+        lastDay,
+        reason: "graduated" as const,
+        saveId: crypto.randomUUID(),
+      };
+      // oxlint-disable-next-line no-await-in-loop -- one day after the other
+      const first = await office().setLeavingGroup(send);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const lines = (await log()).length;
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const again = await office().setLeavingGroup(send);
+      expect(again.saved).toEqual(first.saved);
+      expect(again.saved.map((s) => s.saveId)).toEqual([send.saveId, send.saveId]);
+      expect(again.cancelled).toEqual(first.cancelled);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect((await log()).length).toBe(lines);
+      // Another save of the same thing is not this one: it changed nothing.
+      expect(await office().setLeavingGroup({ ...send, saveId: crypto.randomUUID() })).toEqual({
+        saved: [],
+        cancelled: [],
+        restored: [],
+        lost: [],
+      });
+      expect((await office().undoLeavingGroup({ saved: again.saved })).undone).toBe(2);
+      expect(await booked()).toEqual(all);
+    }
   });
 });

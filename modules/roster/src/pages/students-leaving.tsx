@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   errorKind,
+  newRequestId,
   type LeavingReason,
   type PersonId,
   type StudentBooking,
@@ -204,10 +205,27 @@ function SeveralForm({ students }: { students: StudentRow[] }) {
   const save = useSetLeavingGroup();
   // What was on screen when the page opened, to say who changed since.
   const [opened] = useState(() => students);
-  const grades = [...new Set(students.map(gradeOf))].toSorted((a, b) => b - a);
-  const [picked, setPicked] = useState<number>();
-  const grade = picked !== undefined && grades.includes(picked) ? picked : grades[0];
-  const [out, setOut] = useState<ReadonlySet<PersonId>>(new Set());
+  const gradesNow = [...new Set(students.map(gradeOf))].toSorted((a, b) => b - a);
+  // Only a press changes the grade, even when nobody is left in the one shown.
+  const [grade, setGrade] = useState(gradesNow[0]);
+  const grades =
+    grade === undefined || gradesNow.includes(grade)
+      ? gradesNow
+      : [...gradesNow, grade].toSorted((a, b) => b - a);
+  // Only those the person has seen ticked are saved: someone who joins or comes back is not.
+  const [ticked, setTicked] = useState<ReadonlySet<PersonId>>(
+    () => new Set(students.map((s) => s.id)),
+  );
+  const [away, setAway] = useState<ReadonlySet<PersonId>>(new Set());
+  const present = new Set(students.map((s) => s.id));
+  const justLeft = [...new Set([...opened.map((o) => o.id), ...ticked])].filter(
+    (id) => !present.has(id) && (!away.has(id) || ticked.has(id)),
+  );
+  if (justLeft.length) {
+    setAway(new Set([...away, ...justLeft]));
+    setTicked(new Set([...ticked].filter((id) => present.has(id))));
+  }
+  const isNew = (id: PersonId) => away.has(id) || !opened.some((o) => o.id === id);
   // The end of the school year, as the school's own grading periods have it.
   const [lastDay, setLastDay] = useState(() => {
     const end = me.school.gradingPeriods
@@ -219,7 +237,7 @@ function SeveralForm({ students }: { students: StudentRow[] }) {
   const [reason, setReason] = useState<LeavingReason | null>("graduated");
 
   const inGrade = students.filter((s) => gradeOf(s) === grade);
-  const chosen = inGrade.filter((s) => !out.has(s.id));
+  const chosen = inGrade.filter((s) => ticked.has(s.id));
   const valid = validLastDay(lastDay);
   const preview = useGroupLeavingPreview(
     chosen.map((s) => s.id),
@@ -227,43 +245,59 @@ function SeveralForm({ students }: { students: StudentRow[] }) {
   );
   const shown = valid && chosen.length ? preview.data : undefined;
 
+  /** Has what a save of `day` and `why` writes, so there is nothing of theirs to overwrite. */
+  const has = (s: StudentRow, last: string, why: LeavingReason | null | undefined) =>
+    s.lastDay === last && (!why || s.reason === why);
+  // Not the person's own save: what this page sent, whether or not the answer came back.
+  const sent = save.variables;
   const changed = chosen.filter((s) => {
     const was = opened.find((o) => o.id === s.id);
-    return was && (was.lastDay !== s.lastDay || was.reason !== s.reason);
+    if (!was || (was.lastDay === s.lastDay && was.reason === s.reason)) return false;
+    if (sent?.students.some((x) => x.studentId === s.id) && has(s, sent.lastDay, sent.reason))
+      return false;
+    return !has(s, lastDay, reason);
   });
-  const gone = opened.filter(
-    (o) => gradeOf(o) === grade && !out.has(o.id) && !students.some((s) => s.id === o.id),
-  );
+  const gone = opened.filter((o) => gradeOf(o) === grade && !present.has(o.id));
+  const conflict = save.isError && errorKind(save.error) === "conflict";
 
+  const run = (input: NonNullable<typeof sent>) =>
+    save.mutate(input, {
+      onSuccess: (result) => {
+        listMemory.group = { kind: "saved", count: result.saved.length, result, focus: true };
+        void navigate({ to: "/students" });
+      },
+    });
+  // The same students, day and reason keep the same ID, so a retry is known for one.
+  const [request, setRequest] = useState<{ content: string; id: string }>();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!shown || save.isPending) return;
-    save.mutate(
-      {
-        students: chosen.map((s) => ({
-          studentId: s.id,
-          seen: { lastDay: s.lastDay ?? null, reason: s.reason ?? null },
-        })),
-        lastDay,
-        ...(reason && { reason }),
-      },
-      {
-        onSuccess: (result) => {
-          listMemory.group = { kind: "saved", count: result.saved.length, result, focus: true };
-          void navigate({ to: "/students" });
-        },
-      },
-    );
+    const content = JSON.stringify([chosen.map((s) => s.id), lastDay, reason]);
+    const saveId = request?.content === content ? request.id : newRequestId();
+    setRequest({ content, id: saveId });
+    run({
+      students: chosen.map((s) => ({
+        studentId: s.id,
+        seen: { lastDay: s.lastDay ?? null, reason: s.reason ?? null },
+      })),
+      lastDay,
+      ...(reason && { reason }),
+      saveId,
+    });
   };
 
-  if (!students.length) return <p className="text-muted-foreground">{t("students.none")}</p>;
+  if (grade === undefined && !students.length)
+    return <p className="text-muted-foreground">{t("students.none")}</p>;
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <ToggleGroup
         aria-label={t("students.grade")}
         value={[String(grade)]}
         onValueChange={(v: string[]) => {
-          if (v[0]) setPicked(Number(v[0]));
+          if (!v[0]) return;
+          setGrade(Number(v[0]));
+          // A failed save of another grade is not this one's.
+          save.reset();
         }}
         variant="outline"
         className="flex-wrap"
@@ -274,49 +308,62 @@ function SeveralForm({ students }: { students: StudentRow[] }) {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <p id={hintId} className="text-sm text-muted-foreground">
-        {t("students.group.pick")}
-      </p>
-      <ul
-        aria-label={t("students.group.students")}
-        aria-describedby={hintId}
-        className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card"
-      >
-        {inGrade.map((s) => (
-          <li key={s.id}>
-            <label
-              htmlFor={`${hintId}-${s.id}`}
-              className="flex min-h-14 cursor-pointer items-center gap-3 p-3 hover:bg-muted/50 sm:px-4"
-            >
-              <Checkbox
-                id={`${hintId}-${s.id}`}
-                checked={!out.has(s.id)}
-                onCheckedChange={(on) => {
-                  const next = new Set(out);
-                  if (on) next.delete(s.id);
-                  else next.add(s.id);
-                  setOut(next);
-                }}
-              />
-              <span className="flex min-w-0 flex-col wrap-anywhere">
-                <span className="font-medium">
-                  <bdi>{personName(s)}</bdi>
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  {s.lastDay
-                    ? [
-                        t("students.group.already", { date: mediumDate(s.lastDay) }),
-                        s.reason && t(`students.leaving.reasons.${s.reason}`),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : list(s.parents.map(firstName))}
-                </span>
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      {inGrade.length === 0 ? (
+        <output>
+          {grade === undefined || grade === NO_GRADE
+            ? t("students.group.nobodyLeftNoGrade")
+            : t("students.group.nobodyLeft", { grade: gradeName(grade) })}
+        </output>
+      ) : (
+        <>
+          <p id={hintId} className="text-sm text-muted-foreground">
+            {t("students.group.pick")}
+          </p>
+          <ul
+            aria-label={t("students.group.students")}
+            aria-describedby={hintId}
+            className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card"
+          >
+            {inGrade.map((s) => (
+              <li key={s.id}>
+                <label
+                  htmlFor={`${hintId}-${s.id}`}
+                  className="flex min-h-14 cursor-pointer items-center gap-3 p-3 hover:bg-muted/50 sm:px-4"
+                >
+                  <Checkbox
+                    id={`${hintId}-${s.id}`}
+                    checked={ticked.has(s.id)}
+                    onCheckedChange={(on) => {
+                      const next = new Set(ticked);
+                      if (on) next.add(s.id);
+                      else next.delete(s.id);
+                      setTicked(next);
+                    }}
+                  />
+                  <span className="flex min-w-0 flex-col wrap-anywhere">
+                    <span className="font-medium">
+                      <bdi>{personName(s)}</bdi>
+                    </span>
+                    {isNew(s.id) && (
+                      <span className="text-sm font-medium">{t("students.group.new")}</span>
+                    )}
+                    <span className="text-sm text-muted-foreground">
+                      {s.lastDay
+                        ? [
+                            t("students.group.already", { date: mediumDate(s.lastDay) }),
+                            s.reason && t(`students.leaving.reasons.${s.reason}`),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : list(s.parents.map(firstName))}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <LeavingFields
         lastDay={lastDay}
         onLastDay={setLastDay}
@@ -349,21 +396,25 @@ function SeveralForm({ students }: { students: StudentRow[] }) {
       {gone.length > 0 && (
         <ErrorText>{t("students.group.gone", { names: list(gone.map(personName)) })}</ErrorText>
       )}
-      {save.isError && !(errorKind(save.error) === "conflict" && changed.length > 0) && (
+      {save.isError && !(conflict && changed.length > 0) && (
         <ErrorText>
-          {t(
-            errorKind(save.error) === "conflict"
-              ? "students.leaving.changed"
-              : "students.leaving.failed",
-          )}
+          {t(conflict ? "students.leaving.changed" : "students.group.unconfirmed")}
         </ErrorText>
+      )}
+      {/* Nobody left to press Save for, when the first try emptied the grade. */}
+      {save.isError && !conflict && sent && chosen.length === 0 && (
+        <Button type="button" variant="outline" className="self-start" onClick={() => run(sent)}>
+          {t("students.group.retry")}
+        </Button>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted-foreground">{t("students.group.later")}</span>
         <Button type="submit" disabled={!shown || save.isPending}>
-          {chosen.length
-            ? t("students.group.save", { count: chosen.length })
-            : t("students.group.none")}
+          {!chosen.length || grade === undefined
+            ? t("students.group.none")
+            : grade === NO_GRADE
+              ? t("students.group.saveNoGrade", { count: chosen.length })
+              : t("students.group.save", { count: chosen.length, grade: gradeName(grade) })}
         </Button>
       </div>
     </form>
@@ -388,6 +439,7 @@ function Happens({
   const gone = new Date(`${lastDay}T00:00:00Z`);
   gone.setUTCDate(gone.getUTCDate() + 1);
   const replaced = chosen.filter((s) => s.lastDay && s.lastDay !== lastDay).length;
+  const reasons = chosen.filter((s) => reason && s.reason && s.reason !== reason).length;
   const staying = preview.stays.reduce((n, s) => n + s.parents.length, 0);
   const booked = [...preview.cancelled, ...preview.restored];
   const teachers = new Set(
@@ -402,6 +454,7 @@ function Happens({
         })}
       </li>
       {replaced > 0 && <li>{t("students.group.replaces", { count: replaced })}</li>}
+      {reasons > 0 && <li>{t("students.group.replacesReason", { count: reasons })}</li>}
       {!reason && chosen.some((s) => s.reason) && <li>{t("students.group.reasonsStay")}</li>}
       {preview.stops.length > 0 && (
         <Counted

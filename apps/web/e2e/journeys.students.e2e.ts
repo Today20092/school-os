@@ -404,7 +404,9 @@ for (const { who, grade, going, stays } of [
       // The highest grade is chosen to start with, and everyone in it.
       const grades = main.getByRole("group", { name: "Grade" });
       await expect(grades.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
-      await expect(main.getByRole("button", { name: /^Save for \d+ students$/ })).toBeVisible();
+      await expect(
+        main.getByRole("button", { name: /^Save for \d+ students? in Grade \d+$/ }),
+      ).toBeVisible();
       await grades.getByRole("button", { name: grade, exact: true }).click();
       const boxes = main.getByRole("list", { name: "Who is leaving" }).getByRole("checkbox");
       await expect(boxes.first()).toBeChecked();
@@ -417,7 +419,9 @@ for (const { who, grade, going, stays } of [
           .innerText();
         if (!names.some((name) => label.includes(name))) await box.click();
       }
-      await expect(main.getByRole("button", { name: "Save for 3 students" })).toBeVisible();
+      await expect(
+        main.getByRole("button", { name: `Save for 3 students in ${grade}` }),
+      ).toBeVisible();
       await expect(main.getByText("Last day is already Apr 30, 2027")).toBeVisible();
 
       // Pressing a name leaves them out, by keyboard too.
@@ -425,7 +429,7 @@ for (const { who, grade, going, stays } of [
       await out.focus();
       await page.keyboard.press("Space");
       await expect(out).not.toBeChecked();
-      const save = main.getByRole("button", { name: "Save for 2 students" });
+      const save = main.getByRole("button", { name: `Save for 2 students in ${grade}` });
       const date = main.getByLabel("Last day at school");
       await expect(main.getByRole("button", { name: "Graduated" })).toHaveAttribute(
         "aria-pressed",

@@ -299,12 +299,13 @@ export const students = {
 
   setLeavingGroup: os.students.setLeavingGroup.handler(({ context, input }) => {
     can.manageStudents(context.viewer);
-    const { lastDay, reason } = input;
+    const { lastDay, reason, saveId } = input;
     const inputs = [...new Map(input.students.map((s) => [s.studentId, s])).values()].map(
       ({ studentId, seen }) => ({
         studentId,
         leftOn: addDays(lastDay, 1),
         reason,
+        saveId,
         seen: { leftOn: seen.lastDay && addDays(seen.lastDay, 1), reason: seen.reason },
       }),
     );
