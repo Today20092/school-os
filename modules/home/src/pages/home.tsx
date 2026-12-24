@@ -36,7 +36,8 @@ export function HomePage({
   if (announcementId) return <AnnouncementSource id={announcementId} />;
   if (hasRole(person, "student")) return isK5(person) ? <K5Home /> : <StudentHome />;
   if (hasRole(person, "teacher")) return <TeacherHome manifests={manifests} />;
-  // Staff who are also parents open to their work; their children are under Grades (issue 119).
+  // Staff who are also parents open to their work; their children are under Grades (issue 119),
+  // except a child of theirs who is away today, whom each staff Home shows (issue 769).
   if (hasRole(person, "parent") && !hasRole(person, "admin"))
     return <ParentHome studentId={studentId} />;
   return <OfficeHome />;

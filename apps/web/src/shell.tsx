@@ -12,6 +12,7 @@ import {
   usesStaffHub,
 } from "@school-os/contract";
 import { ReadingTopic, StaffStatus, useStaffLive } from "@school-os/module-staff-hub";
+import { MarksLeft } from "@school-os/module-attendance";
 import { useUnreadCount } from "@school-os/module-messages";
 import { CloudOffIcon, EllipsisIcon, SquarePenIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@school-os/ui/components/alert";
@@ -46,7 +47,7 @@ import {
   useUnsentCount,
   useUnsentKept,
 } from "./lib/device.ts";
-import type { RefusedChange } from "./lib/offline-queue.ts";
+import { isRegister, type RefusedChange } from "./lib/offline-queue.ts";
 import i18next, { storedLanguage } from "./lib/i18n.ts";
 import { manifests, recordLabels } from "./menu.ts";
 
@@ -327,8 +328,13 @@ function UnsentBanner() {
   );
 }
 
+/** Marks someone else changed, before this save arrived or after: the rest of that save is in. */
+const marksLeft = (r: RefusedChange) => isRegister(r.change.path) && r.kind === "recordChanged";
 const canRetry = (r: RefusedChange) =>
-  r.change.input !== null && r.kind !== "attachmentUnavailable" && r.kind !== "topicMerged";
+  !marksLeft(r) &&
+  r.change.input !== null &&
+  r.kind !== "attachmentUnavailable" &&
+  r.kind !== "topicMerged";
 const clearedStaffMessage = (r: RefusedChange) =>
   r.change.path === "staffHub.send" && r.change.input === null;
 
@@ -348,7 +354,9 @@ function RefusedBanner() {
     <Alert variant="destructive" className="mb-4">
       <statusIcon.destructive aria-hidden />
       <AlertTitle>
-        {separate.length ? t("offline.refusedTitle") : t("offline.accessChanged")}
+        {!separate.length
+          ? t("offline.accessChanged")
+          : t(separate.every(marksLeft) ? "attendance.left.title" : "offline.refusedTitle")}
         {!separate.length && cleared.length > 1 && ` (${cleared.length})`}
       </AlertTitle>
       {!separate.length && <AlertAction className="top-1">{dismissCleared}</AlertAction>}
@@ -367,14 +375,18 @@ function RefusedBanner() {
           )}
           {separate.map((r) => (
             <li key={r.change.key} className="flex flex-col gap-2">
-              <span>
-                <span className="font-medium">{changeLabel(r.change.path)}</span>:{" "}
-                {r.change.input === null
-                  ? t("offline.retryStopped")
-                  : r.kind === "attachmentUnavailable"
-                    ? t("offline.replaceAttachment")
-                    : t(`errors.${r.kind}`)}
-              </span>
+              {marksLeft(r) ? (
+                <MarksLeft input={r.change.input} />
+              ) : (
+                <span>
+                  <span className="font-medium">{changeLabel(r.change.path)}</span>:{" "}
+                  {r.change.input === null
+                    ? t("offline.retryStopped")
+                    : r.kind === "attachmentUnavailable"
+                      ? t("offline.replaceAttachment")
+                      : t(`errors.${r.kind}`)}
+                </span>
+              )}
               {!canRetry(r) && r.change.input !== null && <UnsentMessage input={r.change.input} />}
               <span className="flex flex-wrap gap-2">
                 {canRetry(r) && (

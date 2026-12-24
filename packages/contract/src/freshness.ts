@@ -50,6 +50,24 @@ export const refresh = (
     ),
   );
 
+const again = new WeakSet<Query>();
+/**
+ * Is this query already trying again after a failure? A change that restarted it would start its
+ * tries over, so where changes keep coming its error, and "Try again", would never show (issue 998).
+ * Leave it: when it succeeds it loads once more, because its answer may be from before the change.
+ */
+export function leaveRetrying(query: Query) {
+  if (query.state.fetchStatus !== "fetching" || !query.state.fetchFailureCount) return false;
+  if (!again.has(query)) {
+    again.add(query);
+    query.promise
+      ?.then(() => setTimeout(() => query.isActive() && query.fetch().catch(() => undefined)))
+      .catch(() => undefined)
+      .finally(() => again.delete(query));
+  }
+  return true;
+}
+
 /**
  * Refreshes like `refresh`, waits for any queries that starts (such as a new week's list), then
  * says whether every query on screen under these scopes came back from the server since: none

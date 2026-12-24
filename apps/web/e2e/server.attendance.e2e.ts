@@ -81,6 +81,7 @@ test("the office sees what attendance is missing, then that everyone is here", a
       date: TODAY,
       sectionId: null,
       status: "present",
+      was: record.status,
       reason: "Arrived",
     });
   await open(office, "/");

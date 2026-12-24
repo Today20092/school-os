@@ -1,6 +1,21 @@
 // The only file in this module that talks to the API (ADR 0002).
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AttendanceStatus, type Person, type PersonId } from "@school-os/contract";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import {
+  AttendanceStatus,
+  DEFAULT_ABSENCE_REASONS,
+  holds,
+  SectionId,
+  type AttendanceRecord,
+  type Person,
+  type PersonId,
+} from "@school-os/contract";
+import { useTranslation } from "react-i18next";
 import {
   useApi,
   useChangesKept,
@@ -12,8 +27,14 @@ import { z } from "zod";
 /** A class's register, or a group's (issue 511). */
 export type RegisterOf = { sectionId: string } | { groupId: string };
 
+/** Whether this person keeps the school's register, so their marks can replace a teacher's. */
+export function useKeepsRegister() {
+  const api = useApi();
+  return holds(useSuspenseQuery(api.core.me.queryOptions()).data.person, "keepRegister");
+}
+
 /** Today's register; a group's also says its name and whether it meets today. */
-export function useRegister(of: RegisterOf) {
+export function useRegister(of: RegisterOf, enabled = true) {
   const api = useApi();
   return useQuery<{
     date: string;
@@ -24,6 +45,7 @@ export function useRegister(of: RegisterOf) {
       status: AttendanceStatus | null;
       ownChild?: true | undefined;
       officeMarks?: true | undefined;
+      officeSet?: AttendanceStatus | undefined;
       /**
        * Shown from a save here, not known to be the server's: a default gives way to someone else's
        * mark, and a queued save may be refused. "saving" while that save and its reload run;
@@ -33,11 +55,12 @@ export function useRegister(of: RegisterOf) {
     }[];
     name?: string;
     meets?: boolean;
-  }>(
-    "groupId" in of
+  }>({
+    ...("groupId" in of
       ? api.attendance.groupToday.queryOptions({ input: of })
-      : api.attendance.sectionToday.queryOptions({ input: of }),
-  );
+      : api.attendance.sectionToday.queryOptions({ input: of })),
+    enabled,
+  });
 }
 
 /** Starts the register's fetch when a link to it is hovered or tapped; Query skips it while fresh. */
@@ -50,6 +73,13 @@ export function preloadAttendance({ api, queryClient }: ApiCache, sectionId: str
 const isUnconfirmed = (row: object) => "unconfirmed" in row && row.unconfirmed !== undefined;
 
 type Marks = Record<string, AttendanceStatus>;
+/** A mark to save, as the contract's `take` and `takeGroup` read it. */
+export type NewMark = {
+  studentId: PersonId;
+  status: AttendanceStatus;
+  byDefault?: true;
+  seen?: AttendanceStatus[] | undefined;
+};
 /**
  * Shows the register as taken the moment it is saved; `onSaving` runs in the same update, so the
  * screen never shows the old marks in between. A refused save puts the register back and hands its
@@ -61,7 +91,9 @@ export function useTakeAttendance(
   of: RegisterOf,
   options: {
     onSaving: () => void;
-    onSuccess: (outcome: "saved" | "unchecked" | "queued" | "notKept") => void;
+    onSuccess: (outcome: "saved" | "changed" | "unchecked" | "queued" | "notKept") => void;
+    /** Chosen marks that weren't saved, as someone else had changed those students' marks meanwhile. */
+    onChanged: (marks: Marks) => void;
     onError: (marks: Marks) => void;
   },
 ) {
@@ -72,10 +104,9 @@ export function useTakeAttendance(
     "groupId" in of
       ? api.attendance.groupToday.queryKey({ input: of })
       : api.attendance.sectionToday.queryKey({ input: of });
-  type Entries = { studentId: PersonId; status: AttendanceStatus; byDefault?: true }[];
   return useMutation({
     // Both go through the offline queue (ADR 0003); a queued save resolves to undefined.
-    mutationFn: ({ date, entries }: { date: string; entries: Entries }) =>
+    mutationFn: ({ date, entries }: { date: string; entries: NewMark[] }) =>
       "groupId" in of
         ? api.attendance.takeGroup.call({ ...of, date, entries })
         : api.attendance.take.call({ ...of, date, entries }),
@@ -113,8 +144,13 @@ export function useTakeAttendance(
         options.onSuccess(kept() ? "queued" : "notKept");
         return;
       }
-      // The server always takes a chosen mark; only a default may have given way.
-      const chosen = new Set(entries.flatMap((e) => (e.byDefault ? [] : [e.studentId])));
+      const changed = entries.filter((e) => result.changed?.includes(e.studentId));
+      if (changed.length)
+        options.onChanged(Object.fromEntries(changed.map((e) => [e.studentId, e.status])));
+      // The server took every other chosen mark; a default may have given way.
+      const chosen = new Set(
+        entries.flatMap((e) => (e.byDefault || changed.includes(e) ? [] : [e.studentId])),
+      );
       queryClient.setQueryData(queryKey, (now) =>
         now?.date === date
           ? {
@@ -130,13 +166,13 @@ export function useTakeAttendance(
       const query = queryClient.getQueryCache().find({ queryKey });
       const unchecked =
         query?.isActive() && queryClient.getQueryData(queryKey)?.entries.some(isUnconfirmed);
-      options.onSuccess(unchecked ? "unchecked" : "saved");
+      options.onSuccess(changed.length ? "changed" : unchecked ? "unchecked" : "saved");
     },
   });
 }
 
 const PendingTake = z.object({
-  sectionId: z.string().optional(),
+  sectionId: SectionId.optional(),
   groupId: z.string().optional(),
   date: z.string(),
   entries: z.array(
@@ -144,6 +180,7 @@ const PendingTake = z.object({
       studentId: z.string(),
       status: AttendanceStatus,
       byDefault: z.literal(true).optional(),
+      seen: z.array(AttendanceStatus).optional(),
     }),
   ),
 });
@@ -165,19 +202,124 @@ export function usePendingMarks(
   return marks;
 }
 
-/** Records the reason for a mark, or changes it; the server audits it. */
-export function useCorrectAttendance(options: { onSuccess: () => void; onError: () => void }) {
+/**
+ * A save sent late from this device whose marks (`input`, unknown data from storage) stayed as
+ * someone else had changed them: which register and day, and whom it was about.
+ */
+export function useMarksLeft(input: unknown) {
+  const api = useApi();
+  const take = PendingTake.safeParse(input).data;
+  const { sectionId, groupId } = take ?? {};
+  const of = groupId ? { groupId } : { sectionId: sectionId ?? "" };
+  const register = useRegister(of, Boolean(groupId ?? sectionId)).data;
+  const sections = useQuery({
+    ...api.core.sections.queryOptions({ input: {} }),
+    enabled: Boolean(sectionId),
+  });
+  if (!take) return undefined;
+  return {
+    sectionId,
+    groupId,
+    date: take.date,
+    name: register?.name ?? sections.data?.find((s) => s.id === sectionId)?.courseName,
+    /** The register opens on today only. */
+    opens: register?.date === take.date,
+    marks: take.entries.map((e) => ({
+      ...e,
+      student: register?.entries.find((x) => x.student.id === e.studentId)?.student,
+    })),
+  };
+}
+
+/** Records the reason for a mark, or changes it, never the mark itself; the server audits it. */
+export function useSaveReason(options: {
+  /** Gets the mark as it is now, which someone may have changed since the page loaded. */
+  onSuccess: (now: AttendanceRecord) => void;
+  onError: () => void;
+}) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation(
     api.attendance.correct.mutationOptions({
       ...options,
-      onSuccess: async () => {
+      onSuccess: async (now) => {
         await queryClient.invalidateQueries({ queryKey: api.attendance.key() });
-        options.onSuccess();
+        options.onSuccess(now);
       },
     }),
   );
+}
+
+/** Is this child of mine absent or late today, and what has my home said about it (issue 769)? */
+export function useMyAbsence(studentId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    ...api.attendance.myAbsence.queryOptions({ input: { studentId } }),
+    enabled,
+  });
+}
+
+/** The same for each of these children, in their order: a member of staff's own. */
+export function useMyAbsences(studentIds: string[]) {
+  const api = useApi();
+  return useQueries({
+    queries: studentIds.map((studentId) =>
+      api.attendance.myAbsence.queryOptions({ input: { studentId } }),
+    ),
+  });
+}
+
+/** Tells the office why. Nothing shows as sent before the server has it; it isn't queued offline. */
+export function useGiveReason() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.attendance.giveReason.mutationOptions({
+      // The form says so itself; the general toast would cover its Send button on a phone.
+      meta: { reportsItself: true },
+      onSuccess: (_, { studentId, date, reason }) => {
+        queryClient.setQueryData(
+          api.attendance.myAbsence.queryKey({ input: { studentId } }),
+          (now) => (now?.date === date ? { ...now, mine: reason } : now),
+        );
+        return queryClient.invalidateQueries({ queryKey: api.attendance.key() });
+      },
+    }),
+  );
+}
+
+export function useReasonChoices() {
+  const api = useApi();
+  return useQuery(api.attendance.reasonChoices.queryOptions());
+}
+
+export function useSetReasonChoices() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.attendance.setReasonChoices.mutationOptions({
+      onSuccess: (saved) => {
+        queryClient.setQueryData(api.attendance.reasonChoices.queryKey(), saved);
+        return queryClient.invalidateQueries({ queryKey: api.attendance.key() });
+      },
+    }),
+  );
+}
+
+/**
+ * A reason in the reader's language: one the school started with is translated, anything else stays as
+ * written. `stored` goes back, so the same reason is saved whatever language it was picked in.
+ */
+export function useReasonWords() {
+  const { t } = useTranslation();
+  const shown = (reason: string) => {
+    const starter = DEFAULT_ABSENCE_REASONS.find((d) => d === reason);
+    return starter ? t(`attendance.reasons.${starter}`) : reason;
+  };
+  return {
+    shown,
+    stored: (typed: string) => DEFAULT_ABSENCE_REASONS.find((d) => shown(d) === typed) ?? typed,
+  };
 }
 
 /** Fetches the daily register between two dates, for the office's export. */

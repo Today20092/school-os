@@ -14,7 +14,14 @@ import { useDraft } from "@school-os/ui/lib/drafts";
 import { longDate, personName } from "@school-os/ui/lib/format";
 import { attendanceIcon } from "@school-os/ui/lib/icons";
 
-import { type RegisterOf, usePendingMarks, useRegister, useTakeAttendance } from "../hooks.ts";
+import {
+  type NewMark,
+  type RegisterOf,
+  useKeepsRegister,
+  usePendingMarks,
+  useRegister,
+  useTakeAttendance,
+} from "../hooks.ts";
 
 /** The chosen mark has the toggle's selected style; only absent and tardy add a colour when chosen. */
 const markTone: Partial<Record<AttendanceStatus, string>> = {
@@ -25,6 +32,7 @@ const markTone: Partial<Record<AttendanceStatus, string>> = {
 
 const outcomeText = {
   saved: "classes.attendance.saved",
+  changed: "classes.attendance.changed",
   unchecked: "classes.attendance.savedUnchecked",
   queued: "classes.attendance.savedOnDevice",
   notKept: "offline.notKept",
@@ -56,6 +64,8 @@ function Register({ of }: { of: RegisterOf }) {
       ? JSON.stringify({ date, marks: next } satisfies MarksDraft)
       : "";
   const setMarks = (next: MarksDraft["marks"]) => setDraft(draftOf(next));
+  const putBack = (unsaved: MarksDraft["marks"]) =>
+    setDraft((saved) => draftOf({ ...unsaved, ...readMarks(saved, date) }));
   // Saved offline and not sent yet: shown until the server has them.
   const waiting = usePendingMarks(of, date);
   // The register shows as saved at once; the save button stays free for the next change.
@@ -67,9 +77,10 @@ function Register({ of }: { of: RegisterOf }) {
         // Anything else isn't finished yet, so it gets no tick.
         ...(outcome === "saved" && { type: "success" }),
       }),
+    onChanged: (left) => putBack(left),
     // Refused: the marks go back to unsaved, under any made since, so the teacher can save again.
     onError: (failed) => {
-      setDraft((saved) => draftOf({ ...failed, ...readMarks(saved, date) }));
+      putBack(failed);
       toast.add({ title: t("classes.attendance.notSaved"), type: "error" });
     },
   });
@@ -96,6 +107,24 @@ function Register({ of }: { of: RegisterOf }) {
   const settled = (id: string) => {
     const mark = waiting[id];
     return mark ? !mark.byDefault : !rowOf(id)?.unconfirmed;
+  };
+  const keepsRegister = useKeepsRegister();
+  /** The saved mark each choice was made over, so one that changed since shows beside the choice. */
+  const [over, setOver] = useState<Record<string, AttendanceStatus | null | undefined>>({});
+  const replaces = (id: string) => {
+    const saved = savedOf(id);
+    return marks[id] && saved && saved !== marks[id] && saved !== over[id] ? saved : undefined;
+  };
+  /**
+   * The marks this screen has shown for the student, and those waiting here, which may have arrived
+   * though their answer was lost. The office sends them so it never replaces a teacher's newer one
+   * unseen (issue 1002). A class's own staff send none: their mark, also one sent late, stands.
+   */
+  const seenOf = (id: string) => {
+    if (!keepsRegister) return undefined;
+    const mark = waiting[id];
+    const seen = [...(mark?.seen ?? []), mark?.status, savedOf(id)];
+    return [...new Set(seen.flatMap((s) => s ?? []))];
   };
   const statusOf = (id: string) => marks[id] ?? savedOf(id) ?? "present";
   /**
@@ -183,13 +212,13 @@ function Register({ of }: { of: RegisterOf }) {
               date: today.data.date,
               // Only what differs from the saved mark, so a register someone else also has open keeps
               // their marks. A student nobody marked goes as a default, which never replaces one.
-              entries: mine.flatMap(({ student: { id } }) => {
+              entries: mine.flatMap(({ student: { id } }): NewMark[] => {
                 const chosen = marks[id];
                 if (!chosen)
                   return savedOf(id) ? [] : [{ studentId: id, status: "present", byDefault: true }];
                 return chosen === savedOf(id) && settled(id)
                   ? []
-                  : [{ studentId: id, status: chosen }];
+                  : [{ studentId: id, status: chosen, seen: seenOf(id) }];
               }),
             });
           }}
@@ -206,14 +235,21 @@ function Register({ of }: { of: RegisterOf }) {
             <p className="text-sm text-muted-foreground">{t("classes.attendance.howTo")}</p>
           )}
           <ul className="flex flex-col divide-y rounded-xl border bg-card">
-            {entries.map(({ student, status, ownChild, officeMarks }) => {
+            {entries.map(({ student, status, ownChild, officeMarks, officeSet }) => {
               const { id } = student;
               // The one who took it left out their own child, so "present" here isn't saved.
-              const note = unchecked(id)
-                ? "classes.attendance.notChecked"
-                : today.data.taken && !ownChild && !savedOf(id)
-                  ? "classes.attendance.notMarkedYet"
-                  : undefined;
+              const newer = replaces(id);
+              const markWord = (s: AttendanceStatus) => t(`classes.attendance.status.${s}`);
+              const note = [
+                unchecked(id)
+                  ? t("classes.attendance.notChecked")
+                  : today.data.taken && !ownChild && !savedOf(id)
+                    ? t("classes.attendance.notMarkedYet")
+                    : newer && t("classes.attendance.replaces", { mark: markWord(newer) }),
+                officeSet && t("classes.attendance.officeSet", { mark: markWord(officeSet) }),
+              ]
+                .filter(Boolean)
+                .join(" ");
               return (
                 // The marks go under the name when both don't fit: large text, or a school's many marks.
                 <li key={id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
@@ -229,7 +265,7 @@ function Register({ of }: { of: RegisterOf }) {
                     )}
                     {note && (
                       <p id={`note-${id}`} className="text-sm text-muted-foreground">
-                        {t(note)}
+                        {note}
                       </p>
                     )}
                   </div>
@@ -249,12 +285,13 @@ function Register({ of }: { of: RegisterOf }) {
                   ) : (
                     <ToggleGroup
                       aria-labelledby={`name-${id} mark-${id}`}
-                      aria-describedby={note && `note-${id}`}
+                      aria-describedby={note ? `note-${id}` : undefined}
                       value={unchecked(id) ? [] : [statusOf(id)]}
                       onValueChange={(v) => {
                         // Pressing the chosen mark again gives none: the student is present.
                         const next = AttendanceStatus.catch("present").parse(v[0]);
                         setMarks({ ...marks, [id]: next });
+                        setOver({ ...over, [id]: savedOf(id) });
                         setSaid(markFor(next, student));
                       }}
                       onKeyDown={(e) => {

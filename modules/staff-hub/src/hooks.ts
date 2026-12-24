@@ -39,6 +39,7 @@ import {
   type HubTopic,
 } from "@school-os/contract";
 import {
+  leaveRetrying,
   refresh,
   useApi,
   useFiles,
@@ -171,8 +172,9 @@ const ownRecently = (topicId: string) => Date.now() - (ownWrites.get(topicId) ??
  * is asked again, so what comes back when access does still appears. Reconnecting the live stream
  * reloads failed ones too, all but the staff directory; the polling fallback doesn't.
  */
-const worthReloading = ({ state }: Query) =>
-  state.status !== "error" || state.data !== undefined || refused(state.error);
+const worthReloading = (query: Query) =>
+  !leaveRetrying(query) &&
+  (query.state.status !== "error" || query.state.data !== undefined || refused(query.state.error));
 
 function refreshHistory(client: QueryClient, hub: Hub, topicId: string | null | undefined) {
   for (const [queryKey, data] of client.getQueriesData<HistoryData>({

@@ -262,6 +262,31 @@ describe("offline queue", () => {
       await expect(refused.call("attendance.take", save({ a: "absent" }))).rejects.toThrow("422");
     });
 
+    it("asks which marks of a save that did arrive differ now, and never calls that save refused", async () => {
+      const seen = (list: string[]) => ({
+        ...save({}),
+        entries: [{ studentId: "a", status: "absent", seen: list }],
+      });
+      const reused = Object.assign(answered(422), { code: "IDEMPOTENCY_KEY_REUSED" });
+      const inputs: unknown[] = [];
+      let second = () => offline();
+      const queue = owned({
+        storage: memory(),
+        send: ({ input }) => {
+          inputs.push(input);
+          return inputs.length % 2 ? Promise.reject(reused) : second();
+        },
+      });
+      await queue.call("attendance.take", seen(["present"]));
+      inputs.length = 0;
+      await queue.flush();
+      expect(inputs).toEqual([seen(["present"]), seen([])]);
+      expect(queue.pending()).toHaveLength(1); // Not answered: asked again later.
+      second = () => Promise.reject(answered(403));
+      await queue.flush();
+      expect([queue.pending(), queue.refused()]).toEqual([[], []]);
+    });
+
     it("isn't sent from a queue that an older version stored with both saves", async () => {
       const storage = memory();
       const byDefault = { studentId: "c", status: "present", byDefault: true };

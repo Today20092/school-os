@@ -41,6 +41,7 @@ export type Go = {
 /** Messages this close together, by one person, share one name and time. */
 const GROUP_MS = 10 * 60_000;
 type HistoryPage = NonNullable<ReturnType<typeof useHistory>["data"]>;
+const noMessages: HubMessage[] = [];
 type Props = Go & {
   topicId: string | undefined;
   messageId: string | undefined;
@@ -50,54 +51,96 @@ type Props = Go & {
   channelShown: (channelId: string | undefined) => void;
 };
 
+/** Where the address puts the reader. A load of the place before keeps its own `tailRef`. */
+function arrive({ messageId, topicId }: Props): {
+  place: string | undefined;
+  cursor: HubHistory;
+  tailRef: AtEnd;
+} {
+  return {
+    place: messageId ?? topicId,
+    cursor: messageId ? { anchor: messageId } : { topicId, firstUnread: true },
+    tailRef: { current: true },
+  };
+}
+const takeFocus = (el: HTMLElement | null) => el?.focus();
+
 export function Conversation(props: Props) {
   const { t } = useHub();
-  const [cursor, navigate] = useState<HubHistory>(() =>
-    props.messageId ? { anchor: props.messageId } : { topicId: props.topicId, firstUnread: true },
-  );
-  const tailRef: AtEnd = useRef<AtEnd["current"]>(true);
+  const { messageId, topicId } = props;
+  const [{ place, cursor, tailRef }, navigate] = useState(() => arrive(props));
+  /**
+   * The last page that loaded stays while the next one of its conversation loads or fails, so the
+   * unsent reply does too: on a shared device it is nowhere else (issue 997). `draft` is the topic the
+   * reply is for. `hidden`: the next page was refused, so nothing shows until the school answers again.
+   * `cursor`: where it last answered or refused.
+   */
+  const [shown, show] = useState<{
+    data: HistoryPage;
+    draft: string;
+    hidden: boolean;
+    cursor: HubHistory;
+  } | null>(null);
   const query = useHistory(cursor, tailRef);
   const go = (next: HubHistory) => {
     tailRef.current = false;
-    navigate({ ...next });
+    navigate({ place, tailRef, cursor: { ...next } });
   };
   const gone = query.error && refused(query.error);
+  const { data } = query;
+  if (place !== (messageId ?? topicId)) {
+    navigate(arrive(props));
+    // A linked message may be in this conversation; only its page can tell.
+    if (!messageId && topicId !== shown?.draft) show(null);
+  } else if (data && (data !== shown?.data || shown.hidden)) {
+    const { id } = data.topic;
+    const draft = messageId ? (shown?.data.topic.id === id ? shown.draft : id) : (topicId ?? id);
+    show({ data, draft, hidden: false, cursor });
+  } else if (!data && gone && shown && !(shown.hidden && shown.cursor === cursor)) {
+    // One link that never opened can be refused by itself. Any other refusal means access is lost.
+    const link = cursor.anchor && !shown.hidden && shown.cursor !== cursor;
+    show(link ? { ...shown, hidden: true, cursor } : null);
+  }
   // An unavailable message says nothing about a topic supplied alongside it
   // in the URL. The live destination check handles access loss for saved drafts.
   const draftTopic = cursor.anchor ? undefined : cursor.topicId;
   useEffect(() => {
     if (gone && draftTopic) discardReply(draftTopic);
   }, [gone, draftTopic]);
-  // On a phone the app's bars are away, so Back is here from the start, loading or not.
-  // A failed reload keeps the conversation, and any reply still being sent, on screen.
-  if (!query.data)
-    return (
-      <section className="flex min-w-0 flex-col items-start gap-3 p-5">
-        <Button variant="outline" onClick={props.back}>
-          <ArrowLeftIcon className="rtl:rotate-180" aria-hidden />
-          {t("back")}
-        </Button>
-        {!query.error ? (
-          <div className="w-full">
-            <Loading />
-          </div>
-        ) : gone ? (
-          <p role="alert">{t("missing")}</p>
-        ) : (
-          <QueryError kind={errorKind(query.error)} onRetry={query.refetch} />
-        )}
-      </section>
-    );
   return (
-    <Discussion
-      {...props}
-      data={query.data}
-      loadError={query.error}
-      reload={query.refetch}
-      cursor={cursor}
-      go={go}
-      tailRef={tailRef}
-    />
+    <>
+      {/* On a phone the app's bars are away, so Back is here from the start, loading or not. */}
+      {(!shown || shown.hidden) && (
+        <section className="flex min-w-0 flex-col items-start gap-3 p-5">
+          <Button ref={shown ? takeFocus : undefined} variant="outline" onClick={props.back}>
+            <ArrowLeftIcon className="rtl:rotate-180" aria-hidden />
+            {t("back")}
+          </Button>
+          {!query.error ? (
+            <div className="w-full">
+              <Loading />
+            </div>
+          ) : gone ? (
+            <p role="alert">{t("missing")}</p>
+          ) : (
+            <QueryError kind={errorKind(query.error)} onRetry={query.refetch} />
+          )}
+        </section>
+      )}
+      {shown && (
+        <Discussion
+          key={shown.draft}
+          {...props}
+          {...shown}
+          loading={!data}
+          loadError={query.error}
+          reload={query.refetch}
+          cursor={cursor}
+          go={go}
+          tailRef={tailRef}
+        />
+      )}
+    </>
   );
 }
 
@@ -115,6 +158,9 @@ function TypingIndicator({ topicId, fallback }: { topicId: string; fallback: Per
 
 function Discussion({
   data,
+  draft,
+  hidden,
+  loading,
   loadError,
   reload,
   cursor,
@@ -130,6 +176,10 @@ function Discussion({
   channelShown,
 }: Props & {
   data: HistoryPage;
+  draft: string;
+  hidden: boolean;
+  /** `data` is the page before: its messages are away, and the rest stays. */
+  loading: boolean;
   loadError: unknown;
   reload: () => unknown;
   cursor: HubHistory;
@@ -137,7 +187,8 @@ function Discussion({
   tailRef: AtEnd;
 }) {
   const { d, t, channels, channelName, dateOf, time, title, name } = useHub();
-  const { topic: h, messages, older, newer, focus, opened } = data;
+  const { topic: h, older, newer, focus, opened } = data;
+  const messages = loading ? noMessages : data.messages;
   const reportReading = useContext(ReadingTopic);
   useEffect(() => {
     reportReading(h.id);
@@ -164,21 +215,44 @@ function Discussion({
   const [selected, pick] = useState<string[]>([]);
   const [forwarding, forward] = useState(false);
   const { mutate: mark, error: readError } = useTopicState();
-  const [firstUnread] = useState(h.readSeq);
+  const place = messageId ?? topicId;
+  const [{ firstUnread, ...page }, turn] = useState({ firstUnread: h.readSeq, loading, place });
+  // Another page starts afresh. The header and the reply stay.
+  if (page.loading !== loading || page.place !== place) {
+    turn({ firstUnread: h.readSeq, loading, place });
+    setAtEnd(true);
+    edit(null);
+    pick([]);
+    forward(false);
+  }
+  // The pressed button often goes with its page, so the messages take the focus.
+  const focusPane = useCallback(() => pane.current?.focus({ preventScroll: true }), [pane]);
+  useEffect(() => (hidden ? focusPane : undefined), [hidden, focusPane]);
+  const follow = useCallback<Go["jump"]>(
+    (id, ...from) => {
+      if (id !== messageId) focusPane();
+      jump(id, ...from);
+    },
+    [jump, messageId, focusPane],
+  );
+  const here = useRef(cursor);
+  useLayoutEffect(() => {
+    here.current = cursor;
+  }, [cursor]);
   const first = messages[0];
   const last = messages.at(-1);
   const unread = messages.find((row) => row.seq > firstUnread && row.authorId !== d.viewerId);
   const latest = () => {
     if (messageId) {
-      open(h.id);
+      open(draft);
       return;
     }
-    if (cursor.before || cursor.after || cursor.day || (cursor.firstUnread && newer)) {
+    if (cursor.before || cursor.after || cursor.day || (cursor.firstUnread && (newer || loading))) {
       go({ topicId: h.id });
       return;
     }
-    // Its page is open already, but no longer has the newest message.
-    if (newer) {
+    // Its page is open already, but didn't load or no longer has the newest message.
+    if (newer || loading) {
       tailRef.current = "latest";
       void reload();
       return;
@@ -257,7 +331,7 @@ function Discussion({
     };
   }, [h.id, h.unread, h.readSeq, mark, last?.seq]);
 
-  const nav = { open, back, jump, day: (day: string) => go({ day, topicId: h.id }) };
+  const nav = { open, back, jump: follow, day: (day: string) => go({ day, topicId: h.id }) };
   const spacing = d.preferences.density === "compact" ? "px-3" : "px-4 sm:px-6";
   const canEdit = messages.findLast((m) => m.canEdit);
   const select = useCallback(
@@ -280,7 +354,11 @@ function Discussion({
   }, [messages, dateOf]);
   const when = h.resolvedAt ? dateOf(h.resolvedAt) + " " + time(h.resolvedAt) : "";
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col bg-background" aria-label={title(h)}>
+    <section
+      className="flex h-full min-h-0 min-w-0 flex-col bg-background"
+      aria-label={title(h)}
+      hidden={hidden}
+    >
       <div className="flex min-w-0 items-center gap-1 border-b px-2 py-2.5 sm:px-4">
         <Button size="icon" variant="ghost" aria-label={t("back")} title={t("back")} onClick={back}>
           <ArrowLeftIcon aria-hidden className="rtl:rotate-180" />
@@ -296,10 +374,10 @@ function Discussion({
         </div>
         <TopicActions
           topic={h}
-          messages={messages}
+          messages={data.messages}
           moveAudiences={data.moveAudiences}
           {...nav}
-          latestSeq={last?.seq ?? 0}
+          latestSeq={data.messages.at(-1)?.seq ?? 0}
           firstUnread={() => go({ topicId: h.id, firstUnread: true })}
         />
       </div>
@@ -324,12 +402,13 @@ function Discussion({
               {h.summary}
             </p>
           )}
-          <DecisionSources receipts={data.receipts} jump={jump} />
+          <DecisionSources receipts={data.receipts} jump={follow} />
         </div>
       )}
       <section
         aria-label={t("history")}
         ref={pane}
+        tabIndex={-1}
         className={cn(
           // Relative, so the screen-reader-only text in it scrolls with it and never lengthens the page.
           "relative min-h-16 flex-1 overflow-y-auto overscroll-contain py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [@media(max-height:400px)]:min-h-10",
@@ -343,12 +422,27 @@ function Discussion({
           setAtEnd(tailRef.current);
         }}
       >
+        {loading &&
+          (loadError ? (
+            <QueryError
+              kind={errorKind(loadError)}
+              onRetry={() => {
+                focusPane();
+                return reload();
+              }}
+            />
+          ) : (
+            <Loading />
+          ))}
         {older && first && (
           <div className="mb-2 flex justify-center">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => go({ topicId: h.id, before: first.seq })}
+              onClick={() => {
+                focusPane();
+                go({ topicId: h.id, before: first.seq });
+              }}
             >
               {t("oldest")}
             </Button>
@@ -392,7 +486,7 @@ function Discussion({
                 topic={h}
                 first={startsRun}
                 open={open}
-                jump={jump}
+                jump={follow}
                 passage={messageId === m.id ? passage : undefined}
                 chat={chat}
                 selected={picked}
@@ -410,26 +504,43 @@ function Discussion({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => go({ topicId: h.id, after: last.seq })}
+              onClick={() => {
+                focusPane();
+                go({ topicId: h.id, after: last.seq });
+              }}
             >
               {t("newer")}
             </Button>
           </div>
         )}
-        <TypingIndicator topicId={h.id} fallback={data.typing} />
+        {!loading && <TypingIndicator topicId={h.id} fallback={data.typing} />}
       </section>
-      {!!loadError && (
+      {!loading && !!loadError && (
         <QueryError className={cn("py-1", spacing)} kind={errorKind(loadError)} onRetry={reload} />
       )}
       <Failure error={readError} />
-      {(!atEnd || newer || messageId) && (
+      {(!atEnd || newer || messageId || loading) && (
         <div className="flex justify-center gap-2 py-1">
           {messageId && (
-            <Button size="sm" variant="ghost" onClick={back}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                focusPane();
+                back();
+              }}
+            >
               {t("returnQuote")}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={latest}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              focusPane();
+              latest();
+            }}
+          >
             <ArrowDownIcon aria-hidden />
             {t("latest")}
           </Button>
@@ -461,8 +572,7 @@ function Discussion({
       {h.canReply ? (
         <div className="relative max-h-[50%] shrink-0 overflow-y-auto overscroll-contain px-2 pt-1 pb-2 sm:px-4 sm:pb-4 [@media(max-height:680px)]:max-h-[60%]">
           <Composer
-            key={messageId ? h.id : topicId}
-            requestedTopic={messageId ? undefined : topicId}
+            requestedTopic={draft}
             target={{ kind: "topic", topicId: h.id, audience: h.audience }}
             participants={participants}
             channel={c}
@@ -470,8 +580,11 @@ function Discussion({
             quote={selection}
             onQuoted={() => setQuote(null)}
             onSent={() => {
-              if (!messageId && topicId !== h.id) open(h.id);
+              // Reading another page since: the receipt leaves them there.
+              if (here.current !== cursor) return false;
+              if (draft !== h.id) open(h.id);
               else latest();
+              return true;
             }}
             onEditLast={() => {
               if (canEdit) edit(canEdit.id);

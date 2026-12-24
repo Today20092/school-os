@@ -35,6 +35,7 @@ import {
   sql,
   type Column,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import { addDays, school as schoolRow, schoolToday, todayIn } from "./clock.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
@@ -663,6 +664,15 @@ const allow = (ok: boolean) => {
   if (!ok) throw new ORPCError("FORBIDDEN");
 };
 
+/**
+ * SQL: may this staff member read a reason this guardian gave for this student (issue 769)? What
+ * another guardian said about the staff member's own child stays between that guardian and the school.
+ */
+export const knowsAbsenceReason = (viewerId: PersonId, guardianId: SQLWrapper, studentId: Column) =>
+  sql`(${guardianId} = ${viewerId} or not exists (
+    select 1 from ${t.guardianship} own where own.guardian_id = ${viewerId} and own.student_id = ${studentId}
+  ))`;
+
 /** A row the database must have: one just written or read by key, or one a foreign key guarantees. None is a server bug. */
 export function mustExist<T>(row: T | undefined): T {
   if (row === undefined) throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -1096,6 +1106,17 @@ export const can = {
   setFeeds: (viewing: Viewer) => allow(holds(viewing, "manageCalendarFeeds")),
   /** Staff never mark or correct their own child's record (issue 119). */
   markStudent: async (v: Viewing, studentId: PersonId) => allow(!(await isOwnChild(v, studentId))),
+  /**
+   * Saying why a child is away (issue 769): a guardian whose own child it is, still at the school.
+   * Never a student or staff, whatever roles they also hold.
+   */
+  giveAbsenceReason: async (v: Viewing, studentId: PersonId) => {
+    const f = await factsOf(v);
+    allow(
+      policy.isOwnChild(f, studentId) &&
+        !f.children.some((c) => c.studentId === studentId && c.left),
+    );
+  },
   /** The school's daily register: absences, corrections and export. Principal and Office. */
   keepRegister: (viewing: Viewer) => allow(holds(viewing, "keepRegister")),
   /** Granting substitute cover: Principal and Office. */

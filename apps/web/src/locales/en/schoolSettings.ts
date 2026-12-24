@@ -47,6 +47,13 @@ export const schoolSettings = {
     staffHelp:
       "Each alert and its “All clear” show at the top of Home for every staff member. When this is off, only families get them, and staff who may read every notice, such as the office, still find them under Announcements. A change counts from the next alert.",
   },
+  absence: {
+    title: "Reasons for an absence",
+    choices: "Ready-made reasons parents can pick, one on each line",
+    help: "Parents see them on Home when a child is marked absent or late, and can always write their own. Up to 8 reasons of 40 characters. Reasons already sent keep their words.",
+    wrong: "Use up to 8 different reasons, each with up to 40 characters.",
+    save: "Save reasons",
+  },
   categories: {
     title: "Grade categories",
     teachers: "Let teachers change the categories of their own classes",

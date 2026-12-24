@@ -223,6 +223,7 @@ export function useOutbox(path: string) {
 export {
   FRESH_FOR,
   type QueryScope,
+  leaveRetrying,
   refresh,
   refreshConfirmed,
   setFreshness,

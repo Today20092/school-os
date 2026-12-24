@@ -9,6 +9,10 @@ export const ErrorReason = z.enum([
   "privateEndpoint",
   /** Attendance taken outside the day it was for (an offline register sent too late). */
   "takeWindowClosed",
+  /** A reason for a child who isn't marked absent or late any more (issue 769). */
+  "notMarkedAway",
+  /** A reason for a day that is over by the school's clock (issue 769). */
+  "absenceDayOver",
   /** A draft references a file that can no longer be attached. */
   "attachmentUnavailable",
   /** A queued reply still points to an earlier conversation. */

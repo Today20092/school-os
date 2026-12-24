@@ -1,5 +1,6 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "@school-os/ui/components/button";
 import { IconTile } from "@school-os/ui/components/icon-tile";
@@ -7,10 +8,12 @@ import { messageIcon, statusIcon } from "@school-os/ui/lib/icons";
 
 export type AttentionItem = {
   id: string;
-  tone: "urgent" | "warning" | "info";
+  tone: "urgent" | "warning" | "info" | "done";
   title: string;
   detail?: string | undefined;
   action?: { label: string; link: LinkProps };
+  /** What can be done right in the row, below its text. */
+  body?: ReactNode;
 };
 
 // Info items are unread messages, so they take the message shape.
@@ -18,8 +21,14 @@ const icons: Record<AttentionItem["tone"], LucideIcon> = {
   urgent: statusIcon.destructive,
   warning: statusIcon.warning,
   info: messageIcon.message,
+  done: statusIcon.done,
 };
-const tileTone = { urgent: "destructive", warning: "warning", info: "quiet" } as const;
+const tileTone = {
+  urgent: "destructive",
+  warning: "warning",
+  info: "quiet",
+  done: "quiet",
+} as const;
 
 /**
  * What needs this person now. It is the loudest part of a home screen and only
@@ -58,6 +67,7 @@ export function Attention({ items }: { items: AttentionItem[] }) {
                 {item.action.label}
               </Link>
             )}
+            {item.body}
           </li>
         );
       })}

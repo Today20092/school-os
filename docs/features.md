@@ -264,7 +264,7 @@ Modules are listed in the order the [roadmap](roadmap.md) proposes to build them
 | Daily attendance | The homeroom teacher marks each student present, absent or late. | T | School Pro | pilot | Planned |
 | Class attendance | Each teacher marks attendance for their own class. | T | School Pro | pilot | Working |
 | Attendance codes | The school sets its own codes, for example excused or tardy. | A | School Pro | pilot | Planned |
-| Alert to parents | Parents get a notice when their child is marked absent or late. If the office messages them about an absence, they can reply with the reason. | P | new | pilot | Working |
+| Alert to parents | Parents get a notice when their child is marked absent or late. From Home they tell the office why, with a ready-made reason or their own words ([#769](https://github.com/Today20092/school-os/issues/769)). | P | new | pilot | Working |
 | Today's absences | The office sees which absences have no reason yet. | A | new | pilot | Working |
 | Attendance history | Parents and students see the attendance record. | P, 612 | School Pro | pilot | Planned |
 | Report an absence | A parent reports an absence ahead of time, and the office sees it. | P, A | new | beta | Planned |

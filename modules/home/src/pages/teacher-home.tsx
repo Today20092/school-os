@@ -6,6 +6,7 @@ import { Page, PageHeader } from "@school-os/ui/components/page";
 import { firstName, greetingKey, longDate } from "@school-os/ui/lib/format";
 import { cn } from "@school-os/ui/lib/utils";
 
+import { OwnChildAway } from "../widgets/absence-item.tsx";
 import { StaffAlerts } from "../widgets/staff-alerts.tsx";
 import { useMe } from "../hooks.ts";
 
@@ -23,6 +24,7 @@ export function TeacherHome({ manifests }: { manifests: readonly ModuleManifest[
         description={longDate(me.today)}
       />
       <StaffAlerts />
+      <OwnChildAway />
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
         {homeLayout(manifests, me.person, "teacher").map(({ id, width, component: Widget }) => (
           <div

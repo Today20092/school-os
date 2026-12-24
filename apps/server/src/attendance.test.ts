@@ -1,6 +1,6 @@
 // Needs PostgreSQL: set CONTROL_DATABASE_URL (CI does). The legal daily register (issue 130): teachers
 // and covering substitutes mark today's class, guardians hear of absences, the office corrects past days.
-import { PersonId, starterAccess } from "@school-os/contract";
+import { AttendanceStatus, changedVersion, PersonId, starterAccess } from "@school-os/contract";
 import { ORPCError } from "@orpc/client";
 import { DEMO } from "@school-os/fake-data";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -326,6 +326,9 @@ describePostgres("attendance on PostgreSQL", () => {
       date: today,
       sectionId: null,
       status: "absent",
+      was: (await office.attendance.register({ from: today, to: today })).find(
+        (r) => r.student.id === student.id,
+      )!.record.status,
       reason: "Ill",
     });
     const { absences } = await office.attendance.absencesToday();
@@ -376,7 +379,7 @@ describePostgres("attendance on PostgreSQL", () => {
     );
   });
 
-  it("corrections of one day at once each audit the status they replaced", async () => {
+  it("corrections of one day at once each say what they replace, and audit it", async () => {
     const office = as(DEMO.office);
     const { today } = await office.core.me();
     const date = dayFrom(today, -20);
@@ -386,11 +389,12 @@ describePostgres("attendance on PostgreSQL", () => {
       .delete(m)
       .where(and(eq(m.studentId, studentId), eq(m.date, date), isNull(m.sectionId)));
     const statuses = ["absent", "tardy", "excused", "present"] as const;
-    await Promise.all(
-      statuses.map((status) =>
-        office.attendance.correct({ studentId, date, sectionId: null, status, reason: "Check" }),
-      ),
-    );
+    // Each opened on an empty day. All but the first are told of the mark there now, and save over it.
+    const save = async (status: AttendanceStatus, was: AttendanceStatus | null): Promise<unknown> =>
+      office.attendance
+        .correct({ studentId, date, sectionId: null, status, was, reason: "Check" })
+        .catch((e: unknown) => save(status, AttendanceStatus.parse(changedVersion(e))));
+    await Promise.all(statuses.map((status) => save(status, null)));
     const [principal] = await schoolDb
       .select()
       .from(index.schoolSchema.person)
@@ -503,6 +507,7 @@ describePostgres("attendance on PostgreSQL", () => {
     // Nothing taken: the empty absence list says nothing about who is here.
     expect(await status()).toEqual({
       absences: [],
+      alsoGiven: [],
       registers: { expected, missing: expected },
       needsMark: [],
       otherAway: 0,
@@ -518,6 +523,7 @@ describePostgres("attendance on PostgreSQL", () => {
     await take(last!);
     expect(await status()).toEqual({
       absences: [],
+      alsoGiven: [],
       registers: { expected, missing: 0 },
       needsMark: [],
       otherAway: 0,
@@ -530,6 +536,7 @@ describePostgres("attendance on PostgreSQL", () => {
       date: today,
       sectionId: null,
       status: "excused",
+      was: "present",
       reason: "Appointment",
     });
     await office.attendance.correct({
@@ -537,6 +544,7 @@ describePostgres("attendance on PostgreSQL", () => {
       date: today,
       sectionId: last!.sectionId,
       status: "absent",
+      was: "present",
       reason: "Left early",
     });
     expect(await status()).toMatchObject({ absences: [], otherAway: 2 });

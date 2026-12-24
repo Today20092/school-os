@@ -607,7 +607,6 @@ function Hub({ topic, message, channel, view, person }: Route) {
           <div className="min-h-0 min-w-0 flex-1">
             {expanded ? (
               <Conversation
-                key={message ?? topic}
                 topicId={topic}
                 messageId={message}
                 passage={selection && selection.id === message ? selection.passage : undefined}

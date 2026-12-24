@@ -63,6 +63,7 @@ These doors are what make "integrate with anything" true. The column "In feature
 | Google Workspace (Directory, Drive, Calendar, Classroom) | Accounts, mail, files, calendars | No | `google-workspace` module: Admin SDK Directory sync, Drive copy per student, Calendar push; Classroom import is in [#22](https://github.com/Today20092/school-os/issues/22) | [Admin SDK Directory](https://developers.google.com/admin-sdk/directory) | beta (Calendar push later) | high (pilot school) |
 | Microsoft 365 | Accounts, Outlook, OneDrive, Teams | No | `microsoft-365` module through Microsoft Graph; School Data Sync takes SDS v2.1 CSV or the OneRoster REST API, not OneRoster CSV ([#40](https://github.com/Today20092/school-os/issues/40)) | [Microsoft Graph](https://learn.microsoft.com/en-us/graph/overview) | later | high (most schools) |
 | Zoho Workplace | Mail and office suite, common outside the US | No | OIDC, SMTP, iCal (unverified for schools) | not checked | later | low |
+| ArtCraft (WordCraft, GridCraft, DeckCraft and others) | Free editors for documents, sheets and slides that run in the browser | Yes | Possible: editor in a frame, files passed by its `postMessage` bridge, after a trial ([#1014](https://github.com/Today20092/school-os/issues/1014), [research](research/2026-12-24-embedding-artcraft-apps.md)) | [Bridge](https://github.com/storytold/wordcraft/blob/main/packaging/web/README.md) | later | low |
 
 ### Video meetings
 

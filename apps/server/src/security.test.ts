@@ -285,6 +285,11 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "attendance.take": (c) =>
       c.attendance.take({ sectionId: A.section, entries: [], date: "2026-01-01" }),
     "attendance.absencesToday": (c) => c.attendance.absencesToday(),
+    "attendance.myAbsence": (c) => c.attendance.myAbsence({ studentId: DEMO.student612 }),
+    "attendance.giveReason": (c) =>
+      c.attendance.giveReason({ studentId: DEMO.student612, date: "2026-12-09", reason: "x" }),
+    "attendance.reasonChoices": (c) => c.attendance.reasonChoices(),
+    "attendance.setReasonChoices": (c) => c.attendance.setReasonChoices({ choices: ["x"] }),
     "attendance.correct": (c) =>
       c.attendance.correct({
         studentId: DEMO.student612,
@@ -1845,6 +1850,25 @@ describePostgres("forbidden calls on PostgreSQL", () => {
         }),
     ],
     "attendance.absencesToday": [officeOnly, (c) => c.attendance.absencesToday()],
+    // Only a child's own guardians (issue 769); who may is in absence-reasons.test.ts.
+    "attendance.myAbsence": [
+      nobody,
+      (c, f) => c.attendance.myAbsence({ studentId: f.notTaught.student }),
+    ],
+    "attendance.giveReason": [
+      nobody,
+      (c, f) =>
+        c.attendance.giveReason({
+          studentId: f.notTaught.student,
+          date: "2026-12-09",
+          reason: "x",
+        }),
+    ],
+    "attendance.reasonChoices": [nobody, (c) => c.attendance.reasonChoices()],
+    "attendance.setReasonChoices": [
+      nobody,
+      (c) => c.attendance.setReasonChoices({ choices: ["x"] }),
+    ],
     "attendance.correct": [
       officeOnly,
       (c, f) =>
@@ -2774,6 +2798,10 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "attendance.sectionToday": "read",
     "attendance.take": "not-logged", // The first marks of the day; corrections are logged.
     "attendance.absencesToday": "read",
+    "attendance.myAbsence": "read",
+    "attendance.giveReason": "absenceReason.given",
+    "attendance.reasonChoices": "read",
+    "attendance.setReasonChoices": "not-logged", // Like the other ready-made lists; no reason given changes.
     "attendance.correct": "attendance.changed",
     "attendance.register": "read",
     "gradebook.studentGrades": "read",
@@ -3727,12 +3755,26 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       "attendance.correct": {
         actor: DEMO.office,
         call: async (c) => {
-          // Two different marks, so one of them is a change whatever the day held.
+          // The first is refused if the day already holds another mark; either way it then holds one.
           const day = { studentId: student, date: yesterday, sectionId: null, reason: "Audit" };
-          await c.attendance.correct({ ...day, status: "excused" });
-          await c.attendance.correct({ ...day, status: "absent" });
+          await c.attendance.correct({ ...day, status: "absent" }).catch(() => {});
+          await c.attendance.correct(day);
         },
         subject: student,
+      },
+      "attendance.giveReason": {
+        actor: DEMO.parent,
+        call: async (c) => {
+          const day = { studentId: DEMO.studentK5, date: today };
+          await fresh(DEMO.office).attendance.correct({
+            ...day,
+            sectionId: null,
+            status: "absent",
+            reason: "Audit",
+          });
+          await c.attendance.giveReason({ ...day, reason: "Audit" });
+        },
+        subject: DEMO.studentK5,
       },
       "gradebook.setFinalGrade": {
         actor: DEMO.teacher,

@@ -282,6 +282,49 @@ describePostgres("admin command line on PostgreSQL", { timeout: 60_000 }, () => 
     await db.delete(people).where(sql`${people.id} in (${first}, ${second})`);
   });
 
+  it("restores parents' reasons for an absence, and an older backup without them", async () => {
+    const { db } = await admin.connect(b);
+    const { absenceReason, person: people, school } = index.schoolSchema;
+    const [child, guardian] = [PersonId.parse(`${b}-kid769`), PersonId.parse(`${b}-g769`)];
+    await db.insert(people).values([child, guardian].map((id) => person(id, b, "Reason")));
+    await db.insert(absenceReason).values({
+      studentId: child,
+      guardianId: guardian,
+      schoolId: b,
+      date: "2026-12-09",
+      reason: "Sick",
+      at: "2026-12-09T08:00:00",
+    });
+    await db.update(school).set({ absenceReasons: ["Unwell"] });
+    const stored = async () => {
+      const now = (await admin.connect(b)).db;
+      return {
+        reasons: (await now.select().from(absenceReason)).map((r) => r.reason),
+        choices: (await now.select().from(school))[0]?.absenceReasons,
+      };
+    };
+    const file = (await admin.backup({ school: b, dir: join(dir, "reasons") })).schools[0]!.file;
+    await db.delete(absenceReason);
+    await admin.restore({ file, yes: true });
+    expect(await stored()).toEqual({ reasons: ["Sick"], choices: ["Unwell"] });
+
+    // Taken before migration 0083: no reasons, and the school starts with the usual ones.
+    const content = z
+      .looseObject({ tables: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))) })
+      .parse(JSON.parse(await readFile(file, "utf8")));
+    delete content.tables["absence_reason"];
+    for (const row of content.tables["school"]!) delete row["absence_reasons"];
+    const older = join(dir, "reasons", "older.json");
+    await writeFile(older, seal(content));
+    await admin.restore({ file: older, yes: true });
+    expect(await stored()).toEqual({
+      reasons: [],
+      choices: ["Sick", "Appointment", "Family travel"],
+    });
+    const now = (await admin.connect(b)).db;
+    await now.delete(people).where(sql`${people.id} in (${child}, ${guardian})`);
+  });
+
   it("restores No school contact, and an older backup without it", async () => {
     const { db } = await admin.connect(b);
     const { messageThread, noSchoolContact, person: people, staffRole } = index.schoolSchema;

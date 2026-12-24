@@ -263,6 +263,8 @@ export const shell = {
   errors: {
     privateEndpoint: "That address is on the school's own network.",
     takeWindowClosed: "Attendance can only be taken on the day itself.",
+    notMarkedAway: "Nothing was sent: your child is no longer marked absent or late today.",
+    absenceDayOver: "Nothing was sent: that day is over. Write to the school office instead.",
     attachmentUnavailable: "An attachment is unavailable. Remove it and attach it again.",
     smsNotSetUp:
       "Nothing was sent: text messages aren't set up on this server. Ask whoever runs it for your school.",

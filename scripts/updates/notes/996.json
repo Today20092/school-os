@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "en": {
+    "title": "Tell the office why your child is away",
+    "detail": "When a child is marked absent or late, a parent can give the reason on Home: tap a ready-made one or write a short one. The office sees it with the parent's name. Schools choose the ready-made reasons in School settings."
+  },
+  "ar": {
+    "title": "أخبر المكتب بسبب غياب طفلك",
+    "detail": "عندما يُسجَّل طفل غائبًا أو متأخرًا، يستطيع ولي الأمر ذكر السبب في الصفحة الرئيسية: يضغط سببًا جاهزًا أو يكتب سببًا قصيرًا. ويراه المكتب مع اسم ولي الأمر. وتختار المدرسة الأسباب الجاهزة في إعدادات المدرسة."
+  }
+}

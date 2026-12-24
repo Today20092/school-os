@@ -240,6 +240,7 @@ const WRITERS: Record<string, string[]> = {
   gradingRules: [GRADEBOOK],
   closedGradingRules: [GRADEBOOK],
   noSchoolContact: ["apps/server/src/no-contact.ts"],
+  absenceReason: ["apps/server/src/absence-reasons.ts"],
   // The school's setup file adds categories and changes their weights with the rest of the setup.
   category: [GRADEBOOK, "apps/server/src/setup.ts"],
 };

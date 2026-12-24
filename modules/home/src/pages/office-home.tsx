@@ -16,6 +16,7 @@ import {
   greetingKey,
   longDate,
   personName,
+  time,
 } from "@school-os/ui/lib/format";
 import {
   alertNoticeId,
@@ -27,7 +28,13 @@ import {
   sectionsHeld,
   STARTER_ROLES,
 } from "@school-os/contract";
-import { ExportRegister, ReasonForm } from "@school-os/module-attendance";
+import {
+  CorrectReason,
+  ExportRegister,
+  ReasonForm,
+  useReasonWords,
+} from "@school-os/module-attendance";
+import { OwnChildAway } from "../widgets/absence-item.tsx";
 import { AnnouncementList } from "../widgets/announcement-list.tsx";
 import { NewAnnouncementButton } from "../widgets/announcement-form.tsx";
 import { UpcomingEvents } from "../widgets/upcoming-events.tsx";
@@ -97,6 +104,7 @@ export function OfficeHome() {
       )}
       {/* The line above already shows the open alert to whoever sends them. */}
       <StaffAlerts except={open ? alertNoticeId(latest.id) : undefined} />
+      <OwnChildAway />
       {billingOnly && <BillingNotice tool={me.school.billingTool} />}
       <MemoNeeds />
       {!keepsRegister && !inClasses ? (
@@ -164,7 +172,7 @@ function Absences() {
   const today = useAbsencesToday();
   const online = useOnline();
   const absences = today.data?.absences ?? [];
-  const unexplained = absences.filter((a) => !a.record.reason);
+  const unexplained = absences.filter((a) => !a.record.reason && a.given.length === 0);
   return (
     <PageSection
       title={t("home.office.absences")}
@@ -193,80 +201,118 @@ function Absences() {
       {today.data && <NeedsMark students={today.data.needsMark} />}
       {absences.length > 0 && (
         <ul className="flex flex-col divide-y rounded-xl border bg-card">
-          {absences.map(({ record, student, guardians }) => {
+          {absences.map(({ record, student, guardians, given }) => {
             const contact = guardians.find((g) => g.phone);
+            const explained = Boolean(record.reason) || given.length > 0;
             return (
               <li key={record.id} className="flex flex-wrap items-center gap-3 p-3">
-                <span className="flex min-w-0 flex-1 flex-col large-text:min-w-24">
-                  <span className="truncate font-medium large-text:break-words large-text:whitespace-normal">
-                    {personName(student)}
-                  </span>
-                  <span className="truncate text-sm text-muted-foreground large-text:break-words large-text:whitespace-normal">
+                <span className="flex min-w-[min(10rem,100%)] flex-1 flex-col">
+                  <span className="font-medium wrap-anywhere">{personName(student)}</span>
+                  <span className="text-sm text-muted-foreground">
                     {gradeName(student.gradeLevel ?? 0)}
-                    {record.reason ? ` · ${record.reason}` : ""}
                   </span>
+                  <Reasons record={record} given={given} />
                 </span>
                 <Badge
                   variant={
-                    record.reason
-                      ? "secondary"
-                      : record.status === "tardy"
-                        ? "warning"
-                        : "destructive"
+                    explained ? "secondary" : record.status === "tardy" ? "warning" : "destructive"
                   }
                 >
-                  {record.reason && <statusIcon.info data-icon="inline-start" aria-hidden />}
-                  {record.reason
-                    ? t("home.office.explained")
-                    : t(`attendance.status.${record.status}`)}
+                  {explained && <statusIcon.info data-icon="inline-start" aria-hidden />}
+                  {explained ? t("home.office.explained") : t(`attendance.status.${record.status}`)}
                 </Badge>
-                {!record.reason && (
-                  <span className="flex flex-wrap gap-1 large-text:min-w-0">
-                    {contact?.phone && (
-                      <a
-                        href={`tel:${contact.phone}`}
-                        className={buttonVariants({
-                          variant: "outline",
-                          size: "sm",
-                        })}
-                        aria-label={t("home.office.call", {
-                          name: personName(contact),
-                        })}
-                      >
-                        <PhoneIcon />
-                        <span className="max-sm:sr-only">{contact.phone}</span>
-                      </a>
-                    )}
-                    <ReasonForm record={record} name={personName(student)} />
-                    <Link
-                      to="/inbox"
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                      aria-label={t("home.office.messageFamily", {
-                        name: personName(student),
-                      })}
+                {/* On a line of its own, so the name and grade are always whole. */}
+                <span className="flex min-w-0 basis-full flex-wrap gap-1">
+                  {contact?.phone && (
+                    <a
+                      href={`tel:${contact.phone}`}
+                      className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                      aria-label={`${t("home.office.call", { name: personName(contact) })}, ${contact.phone}`}
                     >
-                      <messageIcon.message />
-                    </Link>
-                  </span>
-                )}
+                      <PhoneIcon />
+                      <span className="max-sm:sr-only">{contact.phone}</span>
+                    </a>
+                  )}
+                  <Link
+                    to="/inbox"
+                    className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                    aria-label={t("home.office.messageFamily", {
+                      name: personName(student),
+                    })}
+                  >
+                    <messageIcon.message />
+                  </Link>
+                  {explained ? (
+                    <CorrectReason record={record} name={personName(student)} />
+                  ) : (
+                    <ReasonForm record={record} name={personName(student)} />
+                  )}
+                </span>
               </li>
             );
           })}
         </ul>
       )}
+      {today.data && <AlsoGiven rows={today.data.alsoGiven} />}
     </PageSection>
   );
 }
 
+type AbsencesToday = NonNullable<ReturnType<typeof useAbsencesToday>["data"]>;
+
+/** Why a student is away: the office's own reason, and what each parent said, always with who said it. */
+function Reasons({ record, given }: Pick<AbsencesToday["alsoGiven"][number], "record" | "given">) {
+  const { t } = useTranslation();
+  const words = useReasonWords();
+  return (
+    <span className="flex flex-col text-sm wrap-anywhere">
+      {record.reason && (
+        <span>
+          <span className="text-muted-foreground">{t("home.office.byOffice")}</span>{" "}
+          <bdi>{record.reason}</bdi>
+        </span>
+      )}
+      {given.map((g) => (
+        <span key={g.by.id}>
+          <span className="text-muted-foreground">
+            {t("home.office.byParent", { name: personName(g.by), time: time(g.at) })}
+          </span>{" "}
+          <bdi>{words.shown(g.reason)}</bdi>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Parents' reasons for students who aren't on the list above: late, or away from one class only. */
+function AlsoGiven({ rows }: { rows: AbsencesToday["alsoGiven"] }) {
+  const { t } = useTranslation();
+  if (rows.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="font-medium">{t("home.office.alsoGiven")}</h3>
+      <p className="text-sm text-muted-foreground">{t("home.office.alsoGivenDetail")}</p>
+      <ul className="flex flex-col divide-y rounded-xl border bg-card">
+        {rows.map(({ record, student, given }) => (
+          <li key={student.id} className="flex flex-wrap items-center gap-3 p-3">
+            <span className="flex min-w-[min(10rem,100%)] flex-1 flex-col">
+              <span className="font-medium wrap-anywhere">{personName(student)}</span>
+              <span className="text-sm text-muted-foreground">
+                {gradeName(student.gradeLevel ?? 0)}
+              </span>
+              <Reasons record={record} given={given} />
+            </span>
+            <Badge variant="secondary">{t(`attendance.status.${record.status}`)}</Badge>
+            <CorrectReason record={record} name={personName(student)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Children only the office may mark: their parent teaches the class (issue 804) or runs the group (815). */
-function NeedsMark({
-  students,
-}: {
-  students: NonNullable<ReturnType<typeof useAbsencesToday>["data"]>["needsMark"];
-}) {
+function NeedsMark({ students }: { students: AbsencesToday["needsMark"] }) {
   const { t } = useTranslation();
   const sections = useSections();
   if (students.length === 0) return null;
@@ -298,8 +344,8 @@ function NeedsMark({
               key={`${row.kind === "class" ? row.sectionId : row.groupId}:${student.id}`}
               className="flex flex-wrap items-center gap-3 p-3"
             >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{personName(student)}</span>
+              <span className="flex min-w-[min(10rem,100%)] flex-1 flex-col">
+                <span className="font-medium wrap-anywhere">{personName(student)}</span>
                 <span className="truncate text-sm text-muted-foreground">
                   <bdi>{place}</bdi>
                 </span>
@@ -333,7 +379,7 @@ function RegisterStatus({
   needsMark,
   fresh,
   loading,
-}: NonNullable<ReturnType<typeof useAbsencesToday>["data"]> & {
+}: AbsencesToday & {
   fresh: boolean;
   loading: boolean;
 }) {

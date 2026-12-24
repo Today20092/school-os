@@ -64,7 +64,8 @@ export type Destination = {
   channel: HubChannel | undefined;
 };
 type ComposerProps = Destination & {
-  onSent: (topicId: string | null) => void;
+  /** Answers false when the writer has moved on, so the box doesn't take the focus. */
+  onSent: (topicId: string | null) => unknown;
   requestedTopic?: string | undefined;
   quote?: Quote | null;
   /** Clear the parent's selection once the draft holds it: a remount must not replay it. */
@@ -233,8 +234,7 @@ export function Composer({
           toast.add({
             title: !receipt ? t("waiting") : receipt.scheduled ? t("later") : t("sent"),
           });
-        onSent(receipt?.topicId ?? null);
-        area.current?.focus();
+        if (onSent(receipt?.topicId ?? null) !== false) area.current?.focus();
       },
     });
   };

@@ -2,7 +2,14 @@
 // @school-os/contract; this file reads the school's records and logs the disclosure (docs/privacy.md).
 import { buildOneRoster, holds } from "@school-os/contract";
 import { and, getTableName, inArray, ne, not } from "drizzle-orm";
-import { authed, can, closedByOffice, knowsNoContact, withAccess } from "./access.ts";
+import {
+  authed,
+  can,
+  closedByOffice,
+  knowsAbsenceReason,
+  knowsNoContact,
+  withAccess,
+} from "./access.ts";
 import * as audit from "./audit.ts";
 import { schoolRecord, sectionsWhere, toPerson } from "./core.ts";
 import { schoolSchema as t } from "./db/index.ts";
@@ -16,7 +23,8 @@ const os = authed;
  * notices, webhook endpoints and deliveries (a sealed signing key, and logs of what was sent), and
  * survey tables (single answers, and who answered; docs/privacy.md, Surveys), and why a student is
  * leaving (docs/privacy.md). "No school contact" goes in only for those who may set it, and a
- * conversation it closes to the person exporting never does (issue 789). Private messages, and the reasons in the audit log for opening one or exporting them (a reason can
+ * conversation it closes to the person exporting never does (issue 789). Nor does what another guardian
+ * said about the exporter's own child being away (issue 769). Private messages, and the reasons in the audit log for opening one or exporting them (a reason can
  * quote a message), go in only when the principal gives a reason, which the audit log records (docs/privacy.md, Messages; issue 283).
  */
 const exported = [
@@ -80,7 +88,13 @@ export const exports = {
     const reason = input?.messagesReason;
     return audit.change(db, async (tx) => {
       await holdContact(tx, actor.id);
-      const { messageThread: th, threadParticipant: tp, message: m, noSchoolContact: nc } = t;
+      const {
+        messageThread: th,
+        threadParticipant: tp,
+        message: m,
+        noSchoolContact: nc,
+        absenceReason: ar,
+      } = t;
       const open = tx
         .select({ id: th.id })
         .from(th)
@@ -105,6 +119,13 @@ export const exports = {
               ? { ...e, details: { ...e.details, reason: undefined } }
               : e,
           ),
+        ),
+        file(
+          ar,
+          await tx
+            .select()
+            .from(ar)
+            .where(knowsAbsenceReason(actor.id, ar.guardianId, ar.studentId)),
         ),
         ...(holds(actor, "setNoContact")
           ? [file(nc, await tx.select().from(nc).where(knowsNoContact(actor, nc.studentId)))]

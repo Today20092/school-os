@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "en": {
+    "title": "Look back in Staff Hub without losing your reply",
+    "detail": "On a shared device, an unsent reply now stays while staff read older messages or follow a quote in the same conversation. It still goes when they leave the conversation or sign out."
+  },
+  "ar": {
+    "title": "ارجع إلى الرسائل السابقة في ملتقى الموظفين دون أن تفقد ردك",
+    "detail": "على الجهاز المشترك، يبقى الرد غير المرسل عندما يقرأ الموظف رسائل أقدم أو يفتح رسالة مقتبسة في المحادثة نفسها. ويُحذف كالمعتاد عند مغادرة المحادثة أو تسجيل الخروج."
+  }
+}

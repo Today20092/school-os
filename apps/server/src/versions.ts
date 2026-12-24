@@ -50,7 +50,7 @@ export const contentsVersion = (contents: unknown) =>
   createHash("sha256").update(JSON.stringify(contents, sortedKeys)).digest("base64url");
 export const NONE = "";
 
-const changedSince = (version: string) =>
+export const changedSince = (version: string) =>
   new ORPCError("BAD_REQUEST", {
     message: "This changed since you read it.",
     data: { reason: "recordChanged", version },

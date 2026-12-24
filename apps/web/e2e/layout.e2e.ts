@@ -17,6 +17,13 @@ async function open(page: Page, viewer: string, path: string, language: Language
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
 }
 
+/** On a parent's Home, opens the form that asks why their child is away (issue 769). */
+async function openReason(page: Page, viewer: string, path: string) {
+  if (viewer !== parent || path !== "/") return;
+  await page.getByRole("button", { name: /^(Give a reason|اذكر السبب): / }).click();
+  await expect(page.locator("main form")).toBeVisible();
+}
+
 /** The first link on `path` whose href matches, so the check needs no generated IDs. */
 async function firstHref(page: Page, viewer: string, path: string, href: string) {
   await open(page, viewer, path);
@@ -135,6 +142,7 @@ const inClass = "/classes/$sectionId";
 const screens: Record<string, Screen> = {
   "teacher home": { route: "/", viewer: teacher, path: "/" },
   more: { route: "/more", viewer: teacher, path: "/more" },
+  "office home": { route: "/", viewer: "staff-office", path: "/" },
   "parent home": { route: "/", viewer: parent, path: "/" },
   "student home": { route: "/", viewer: student, path: "/" },
   "K-5 home": { route: "/", viewer: studentK5, path: "/" },
@@ -301,6 +309,7 @@ for (const [label, screen] of Object.entries(screens)) {
       for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });
         await open(page, screen.viewer, path, language);
+        await openReason(page, screen.viewer, path);
         problems.push(
           ...(await page.evaluate(layoutProblems)).map((p) => `${width}px ${path}: ${p}`),
         );
@@ -360,6 +369,7 @@ for (const [viewer, paths] of Object.entries(largeText)) {
       for (const next of paths) {
         path = next === "conversation" ? await firstHref(page, viewer, "/inbox", "?c=") : next;
         await open(page, viewer, path, language);
+        await openReason(page, viewer, path);
         await page.addStyleTag({ content: "html { font-size: 200% }" });
         await expect(page.locator("html")).toHaveCSS("font-size", "32px");
         await expect(page.locator("html")).toHaveAttribute("data-large-text", "");
@@ -413,6 +423,37 @@ test("large text keeps the names of students falling behind", async ({ page }) =
   await expect(names.first()).toBeVisible();
   const seen = await names.evaluateAll((all) => all.map((el) => el.clientWidth));
   expect(seen.filter((width) => width < 100)).toEqual([]);
+});
+
+// The phone number, the reason box and the buttons once squeezed the name to "No…" (issue 769).
+test("the office reads every absent child's whole name and grade", async ({ page }) => {
+  const cut: string[] = [];
+  for (const [width, size] of [
+    [320, "200%"],
+    [375, "100%"],
+    [768, "100%"],
+    [1024, "100%"],
+    [1024, "200%"],
+    [1280, "100%"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, "staff-office", "/", "en");
+    await page.addStyleTag({ content: `html { font-size: ${size} }` });
+    await expect(page.locator("html")).toHaveCSS("font-size", size === "200%" ? "32px" : "16px");
+    const rows = page.getByRole("region", { name: "Today's absences" }).getByRole("listitem");
+    await expect(rows.filter({ hasText: /Grade \d+/ }).first()).toBeVisible();
+    for (const lines of await rows.locator("> span:first-child > span").all())
+      cut.push(
+        ...(
+          await lines.evaluateAll((all) =>
+            all.flatMap((el) =>
+              el.clientWidth < 100 || el.scrollWidth > el.clientWidth ? [el.textContent] : [],
+            ),
+          )
+        ).map((text) => `${width}px at ${size}: ${text}`),
+      );
+  }
+  expect(cut).toEqual([]);
 });
 
 test("large text keeps the date and time readable in the add event form", async ({ page }) => {

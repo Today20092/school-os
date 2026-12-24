@@ -12,6 +12,13 @@ The principal can do this, and any staff member the school gives **Change school
 
 Each of these changes saves at once. The next printout or alert uses it.
 
+## Reasons for an absence
+
+When a child is marked absent or late, parents can pick a ready-made reason on their home page. They can always write their own.
+
+1. Under **Reasons for an absence**, write one reason on each line. You can have up to 8, with up to 40 characters each. To offer none, clear the box.
+2. Choose **Save reasons**. Reasons that parents already sent keep their words.
+
 ## Grade categories
 
 Every new class starts with a copy of the school's list of categories and weights.

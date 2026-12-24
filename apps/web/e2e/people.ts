@@ -32,6 +32,8 @@ export const test = base.extend<{ as: (personId: string, options?: Options) => P
       page.on("console", (message) => {
         if (
           message.type() === "error" &&
+          // Only a test that takes its own device offline can cause this.
+          !message.text().includes("net::ERR_INTERNET_DISCONNECTED") &&
           ![403, refused].some((status) => message.text().includes(`status of ${status}`))
         )
           problems.push(`${personId}: ${message.text()}`);

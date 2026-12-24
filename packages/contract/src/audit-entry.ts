@@ -195,6 +195,16 @@ export const AuditEntry = z.discriminatedUnion("action", [
     groupId: Id.optional(),
     reason: z.string().optional(),
   }),
+  /**
+   * A guardian said why their child is away, or changed it; the subject is the student (issue 769).
+   * Staff never read one about their own child from another guardian (access.ts: knowsAbsenceReason).
+   */
+  AuditBase.extend({
+    action: z.literal("absenceReason.given"),
+    date: IsoDate,
+    before: z.string().nullable(),
+    after: z.string(),
+  }),
   /** A hosting operator opened this school's data; the subject is the school (ADR 0007). */
   AuditBase.extend({ action: z.literal("host.accessed"), reason: z.string() }),
   /** Principal or Office opened a thread they are not in; the subject is the thread. */

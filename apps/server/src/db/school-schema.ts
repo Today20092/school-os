@@ -23,6 +23,7 @@ import {
   type LunchOrderer,
   type LeavingReason,
   type PersonId,
+  DEFAULT_ABSENCE_REASONS,
   STARTER_DRILL_KINDS,
   type QuizAccommodation,
   type QuizAnswer,
@@ -109,6 +110,11 @@ export const school = pgTable("school", {
     .array()
     .notNull()
     .default(["present", "absent", "tardy", "excused"]),
+  /** The ready-made reasons parents pick from for an absence (issue 769); the school changes them. */
+  absenceReasons: text("absence_reasons")
+    .array()
+    .notNull()
+    .default([...DEFAULT_ABSENCE_REASONS]),
   /** Calendar feed switches (#36). The public feed starts off until an admin turns it on. */
   feedSettings: jsonb("feed_settings")
     .$type<FeedSettings>()
@@ -466,6 +472,31 @@ export const attendanceMark = pgTable(
       .references(() => section.id),
   },
   (t) => [index().on(t.date, t.sectionId), index().on(t.studentId, t.date)],
+);
+
+/**
+ * Why a student was away, as one guardian told the office (issue 769): one row for each guardian and
+ * day, so no one replaces another's words. Apart from `attendanceMark`, so a corrected mark keeps it
+ * and it never changes a mark. Only absence-reasons.ts writes it.
+ */
+export const absenceReason = pgTable(
+  "absence_reason",
+  {
+    studentId: text("student_id")
+      .$type<PersonId>()
+      .notNull()
+      .references(() => person.id),
+    date: date({ mode: "string" }).notNull(),
+    guardianId: text("guardian_id")
+      .$type<PersonId>()
+      .notNull()
+      .references(() => person.id),
+    schoolId: schoolId(),
+    reason: text().notNull(),
+    /** The school's wall-clock time it was last changed. */
+    at: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.studentId, t.date, t.guardianId] }), index().on(t.date)],
 );
 
 /** Append-only (a trigger refuses update and delete). Fields beyond the common ones go in `details`. */

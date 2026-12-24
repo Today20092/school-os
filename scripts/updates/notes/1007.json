@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "en": {
+    "title": "An absence reason no longer changes the mark",
+    "detail": "When the office saves a reason for an absence, a teacher's correction now stays. If the office changes a mark that someone else changed meanwhile, it sees the new mark first."
+  },
+  "ar": {
+    "title": "سبب الغياب لم يعد يغيّر حالة الحضور",
+    "detail": "عندما يحفظ المكتب سبب الغياب، يبقى تصحيح المعلّم كما هو. وإذا غيّر المكتب حالة غيّرها شخص آخر في هذه الأثناء، فإنه يرى الحالة الجديدة أولًا."
+  }
+}

@@ -340,6 +340,9 @@ importers:
       '@school-os/contract':
         specifier: workspace:*
         version: link:../../packages/contract
+      '@school-os/module-attendance':
+        specifier: workspace:*
+        version: link:../attendance
       '@school-os/module-gradebook':
         specifier: workspace:*
         version: link:../gradebook

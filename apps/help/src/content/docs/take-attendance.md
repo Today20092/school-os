@@ -13,6 +13,14 @@ In the office, these children are on your home page under **Still needs a mark**
 
 To correct a mistake, open the class again, change the student and save again. If a student marked **Absent** is present, tap **Absent** again and save.
 
+If the page says **The office set … for the whole day**, your mark counts for your class only. The day stays as the office set it.
+
+In the office, you may see **Someone else changed a mark** when you save. Your other marks are saved. The new mark shows under the student's name. Save again to replace it, or choose the new mark to keep it.
+
+If you saved without a connection, a message tells you later which marks someone else changed. Those marks stay. Open the register to change them.
+
+When the office saves a reason for an absence, the mark doesn't change.
+
 If the page says **Couldn't check the saved mark**, tap **Try again**. Or choose the student's mark, which can be **Present**, and save.
 
 To see the students of a class and their parents, open the class's **People** page.

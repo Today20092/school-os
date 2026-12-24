@@ -1,4 +1,5 @@
 import { errorKind, holds, MemoSettings, PrintSettings } from "@school-os/contract";
+import { ReasonChoicesSection } from "@school-os/module-attendance";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, FieldDescription, FieldLabel } from "@school-os/ui/components/field";
@@ -26,7 +27,7 @@ import { CategorySection } from "./category-settings.tsx";
 import { CheckSetting } from "./check-setting.tsx";
 import { ClosedGradesSection } from "./closed-grades-settings.tsx";
 
-/** The school's own settings (issue 672): its printouts, emergency alerts, weekly memo, grade categories and closed quarters. */
+/** The school's own settings (issue 672): its printouts, emergency alerts, weekly memo, absence reasons, grade categories and closed quarters. */
 export function SchoolSettingsPage() {
   const { t } = useTranslation();
   const me = useMe();
@@ -43,6 +44,7 @@ export function SchoolSettingsPage() {
       <PrintSection settings={me.school.print} />
       <AlertSection staffAlerts={me.school.staffAlerts} />
       <MemoSection />
+      <ReasonChoicesSection />
       <CategorySection />
       <ClosedGradesSection />
     </Page>

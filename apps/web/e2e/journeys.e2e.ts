@@ -3788,6 +3788,18 @@ test.describe("Staff Hub", () => {
       await writer.route(history, (route) => route.fulfill({ status: 500 }));
       receipt.release();
       const retry = writer.locator("button", { hasText: "Try again" });
+      // Also in a busy school, where a new channel makes every open conversation load again (issue 998).
+      const busy = await browser.newPage();
+      await start(busy, "staff-principal");
+      let channels = 0;
+      await expect(async () => {
+        if (await retry.count()) return;
+        channels += 1;
+        const name = `${source} ${channels}`;
+        await postToOwnChannel(busy, name, name, "Please check today.");
+        expect(await retry.count()).toBe(1);
+      }).toPass({ intervals: [0], timeout: 20_000 });
+      await busy.close();
       await expect(retry).toHaveCount(1);
       await stays();
       await expect(rows).not.toContainText("Sending…");

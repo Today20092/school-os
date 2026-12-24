@@ -180,6 +180,7 @@ describePostgres("class lists and a student who left (issue 947)", () => {
           sectionId,
           date,
           status: "excused",
+          was: "absent",
           reason: "test",
         }),
       );

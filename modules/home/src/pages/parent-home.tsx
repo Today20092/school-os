@@ -1,8 +1,11 @@
-import { errorKind, periodOn, type Person } from "@school-os/contract";
-import { useNavigate } from "@tanstack/react-router";
+import { errorKind, hasRole, periodOn, type Person } from "@school-os/contract";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useMyAbsence } from "@school-os/module-attendance";
+import { buttonVariants } from "@school-os/ui/components/button";
 import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
 
+import { useAbsenceItem } from "../widgets/absence-item.tsx";
 import { AnnouncementList } from "../widgets/announcement-list.tsx";
 import { TodoList } from "../widgets/todo-list.tsx";
 import { AttendanceSummary } from "../widgets/attendance-summary.tsx";
@@ -14,6 +17,7 @@ import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { QueryError } from "@school-os/ui/components/query-error";
 import { GradeList } from "../widgets/grade-list.tsx";
 import { LeftNote } from "../widgets/left-note.tsx";
+import { cn } from "@school-os/ui/lib/utils";
 import { addDays, firstName, greetingKey, longDate } from "@school-os/ui/lib/format";
 import {
   useAnnouncements,
@@ -61,12 +65,15 @@ function ChildOverview({ child }: { child: Person & { left?: true | undefined } 
   const grades = useStudentGrades(child.id);
   const todo = useTodo(child.id);
   const attendance = useStudentAttendance(child.id);
+  // Nothing is asked about a child who left: past records stay, without actions.
+  const absence = useMyAbsence(child.id, !child.left);
   const announcements = useAnnouncements(child.id);
   const events = useEvents(me.today, addDays(me.today, 21), child.id);
   // Every child's, not only the one shown: a meeting called off today can't wait for a switch.
   const today = useEvents(me.today, me.today);
   const threads = useThreads();
   const name = firstName(child);
+  const absenceItem = useAbsenceItem();
 
   const attention: AttentionItem[] = [];
   // An emergency alert from today leads, above everything about the child (#23).
@@ -90,35 +97,31 @@ function ChildOverview({ child }: { child: Person & { left?: true | undefined } 
   const unreadAboutChild = (threads.data ?? []).filter(
     (th) => th.studentId === child.id && th.unread && !th.archived,
   );
-  const todayRecord = attendance.data?.records.find((r) => r.date === me.today);
-  // The office's message about today's absence is answered from the absence item, not listed twice.
-  let absenceThreadId: string | undefined;
-  // Nothing is asked about a child who left: past records stay, without actions.
-  if (
-    !child.left &&
-    todayRecord &&
-    (todayRecord.status === "absent" || todayRecord.status === "tardy") &&
-    !todayRecord.reason
-  ) {
-    absenceThreadId = unreadAboutChild.find((th) =>
-      th.participantIds.some((id) => id.startsWith("staff-office")),
-    )?.id;
-    attention.push({
-      id: "absent-today",
-      tone: "urgent",
-      title: t(`home.parent.${todayRecord.status}Today`, { name }),
-      detail: t("home.parent.tellOffice"),
-      // shortcut: replying to the office's message is the reason; a reason form comes with the attendance port.
-      ...(absenceThreadId && {
-        action: {
-          label: t("home.parent.giveReason"),
-          link: { to: "/inbox", search: { c: absenceThreadId } },
-        },
-      }),
-    });
-  }
+  // The office's message about today's absence is opened from the absence item, not listed twice.
+  const away = absence.data;
+  const absenceThreadId =
+    away &&
+    unreadAboutChild.find((th) => {
+      const last = th.messages.at(-1);
+      const from = th.participants.find((p) => p.id === last?.authorId);
+      return last?.sentAt.startsWith(away.date) && from && hasRole(from, "admin");
+    })?.id;
+  const absent = absenceItem(
+    child,
+    away,
+    absenceThreadId && (
+      <Link
+        to="/inbox"
+        search={{ c: absenceThreadId }}
+        className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}
+      >
+        {t("home.parent.officeMessage")}
+      </Link>
+    ),
+  );
+  if (absent) attention.push(absent);
   for (const th of unreadAboutChild) {
-    if (th.id === absenceThreadId) continue;
+    if (absent && th.id === absenceThreadId) continue;
     attention.push({
       id: th.id,
       tone: "info",
@@ -142,7 +145,13 @@ function ChildOverview({ child }: { child: Person & { left?: true | undefined } 
   }
 
   // "Nothing needs you" only when every source answered: a failed one shows its error instead.
-  const attentionSources = [grades, attendance, threads, announcements, today];
+  const attentionSources = [
+    grades,
+    threads,
+    announcements,
+    today,
+    ...(child.left ? [] : [absence]),
+  ];
   const failed = attentionSources.find((q) => q.isLoadingError);
   const loadingAttention = attentionSources.some((q) => q.isPending);
   return (
