@@ -2,6 +2,7 @@ import * as z from "zod";
 import { api, id } from "../procedure.ts";
 import { IsoDate, IsoDateTime, SchoolScoped } from "../record.ts";
 import { Person, PersonId } from "../schemas.ts";
+import { GroupAudience } from "./announcements.ts";
 
 /**
  * The weekly memo (issue 481): one set of parts a week, each for its own audience, so every reader
@@ -12,12 +13,16 @@ import { Person, PersonId } from "../schemas.ts";
 /** Who of a school or grade a part reaches. "both" also reaches the staff a school notice reaches. */
 export const MemoReaders = z.enum(["parents", "students", "both"]);
 
-/** The whole school's families, one grade's, all staff or one staff group. A memo has no class parts. */
+/**
+ * The whole school's families, one grade's, all staff, one staff group, or the families or staff of a
+ * group that isn't a class (issue 609). A memo has no class parts.
+ */
 export const MemoAudience = z.discriminatedUnion("scope", [
   z.object({ scope: z.literal("school"), to: MemoReaders }),
   z.object({ scope: z.literal("grade"), gradeLevel: z.number().int(), to: MemoReaders }),
   z.object({ scope: z.literal("staff") }),
   z.object({ scope: z.literal("staffGroup"), groupId: z.string() }),
+  GroupAudience,
 ]);
 
 /** The pages a part's one button may open. Never an outside address. */
@@ -65,8 +70,10 @@ export const MemoItem = SchoolScoped.extend({
    * they can't use (`usable: false`), so that changing the part keeps it.
    */
   button: z.object({ place: MemoPlace, usable: z.boolean() }).optional(),
-  /** The staff group's name for a group item. */
+  /** The staff group's or group's name; left out for someone who may not be told of the group. */
   groupName: z.string().optional(),
+  /** It goes to a private group (or a deleted one): a writer's printed copy leaves it out. */
+  privateGroup: z.literal(true).optional(),
   status: MemoStatus,
   /** Why the reviewer sent it back; only its author and reviewers get it. */
   note: z.string().optional(),
@@ -77,10 +84,10 @@ export const MemoItem = SchoolScoped.extend({
   /** The week it left unsent; only its author and reviewers get it. */
   movedFrom: IsoDate.optional(),
   /**
-   * Its date or event is over before its memo goes out, or its linked event was deleted: it doesn't
-   * go until someone changes or removes it. Only its author and reviewers get this.
+   * Its date or event is over before its memo goes out, or its linked event or group was deleted: it
+   * doesn't go until someone changes or removes it. Only its author and reviewers get this.
    */
-  held: z.enum(["past", "eventGone"]).optional(),
+  held: z.enum(["past", "eventGone", "groupGone"]).optional(),
   /** Taken out of its memo; only given to whoever can still put it back. */
   removed: z.literal(true).optional(),
   /** What undoes the last checking action or removal, for whoever may; gone once a memo goes out. */

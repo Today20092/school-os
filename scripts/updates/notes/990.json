@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "en": {
+    "title": "Keep your place in Staff Hub",
+    "detail": "Staff reading earlier messages in a conversation stay where they are when a colleague writes. A reaction stays visible while it is being sent."
+  },
+  "ar": {
+    "title": "ابقَ في مكانك في ملتقى الموظفين",
+    "detail": "يبقى الموظف في مكانه وهو يقرأ رسائل سابقة في محادثة عندما يكتب زميل. ويبقى التفاعل ظاهرًا أثناء إرساله."
+  }
+}

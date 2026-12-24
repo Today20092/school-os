@@ -5,6 +5,8 @@ import {
   useQuery,
   useQueryClient,
   useSuspenseQuery,
+  type Mutation,
+  type MutationStatus,
   type Query,
   type QueryClient,
   type QueryKey,
@@ -17,6 +19,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from "react";
 import { z } from "zod";
 import {
@@ -71,8 +74,13 @@ const viewReads = liveReads.filter((scope) => scope !== "staffHub.directory");
 
 type Hub = ReturnType<typeof useApi>["staffHub"];
 type Read<K extends keyof ApiClient["staffHub"]> = Awaited<ReturnType<ApiClient["staffHub"][K]>>;
-type HistoryData = Read<"history">;
+/** `opened` counts the times the page on screen opened again, elsewhere in the conversation. */
+type HistoryData = Read<"history"> & { opened?: number | undefined };
+/** Whether the reader is at the end of the page, or asked for the newest message and waits for it. */
+export type AtEnd = RefObject<boolean | "latest">;
+type Load = (cursor: HubHistory) => Promise<HistoryData>;
 type InboxData = Read<"inbox">;
+type Act = Parameters<ApiClient["staffHub"]["act"]>[0];
 type ActivityData = Read<"activity">;
 
 /** One cancellable wait per signed-in tab, including when a different module is open.
@@ -590,23 +598,110 @@ function withWaiting(data: HistoryData, replies: WaitingReply[] | undefined): Hi
   const seq = data.messages.at(-1)?.seq ?? 0;
   return { ...data, messages: [...data.messages, ...rows.map(({ row }) => ({ ...row, seq }))] };
 }
-/** The message a first-unread page opened on. Later loads keep that page. */
-function anchorOf(input: HubHistory, data: HistoryData) {
-  if (!input.firstUnread || !data.newer || !data.focus) return undefined;
-  return data.messages.find((item) => item.seq === data.focus)?.id;
+type SentAct = { act: Act | undefined; status: MutationStatus };
+const sentAct = ({ state }: Mutation<unknown, Error, Act>): SentAct => ({
+  act: state.variables,
+  status: state.status,
+});
+/** The person's later choice for the same thing (that emoji, the save, the pin, the vote), unless refused. */
+function laterChoice(sent: SentAct[], act: Act) {
+  const thing = ({ messageId, action }: Act) =>
+    [messageId, action.kind, action.kind === "react" ? action.emoji : ""].join(" ");
+  return sent
+    .slice(sent.findIndex((s) => s.act === act) + 1)
+    .findLast((s) => s.act && s.status !== "error" && thing(s.act) === thing(act));
+}
+/** Reactions, saves, pins and votes still being sent, on whatever page a load brings meanwhile. */
+function withPending(data: HistoryData, sent: SentAct[], me: PersonId): HistoryData {
+  const drawn = sent.flatMap(({ act, status }) =>
+    act && status === "pending" && !laterChoice(sent, act) ? [act] : [],
+  );
+  if (!drawn.length) return data;
+  return {
+    ...data,
+    messages: data.messages.map((m) =>
+      drawn.reduce((row, act) => (act.messageId === m.id ? acted(row, act.action, me) : row), m),
+    ),
+  };
+}
+/** How many messages the school puts on one page. */
+const PAGE = 40;
+/** The most pages one walk asks for: 120 messages. Past that, "Newer messages" has the rest. */
+const MAX_PAGES = 3;
+/** A page on screen again: from its first message, as far as it reached, or to the newest if it reached that. */
+async function kept(load: Load, shown: HistoryData, most: number): Promise<HistoryData> {
+  const topicId = shown.topic.id;
+  const first = shown.messages[0];
+  const until = shown.newer ? (shown.messages.at(-1)?.seq ?? 0) : Infinity;
+  // The school's very first message has nothing before it to ask after.
+  let page = await load(
+    first && first.seq > 1 ? { topicId, after: first.seq - 1 } : { anchor: first?.id },
+  );
+  for (let pages = 1; pages < most && page.newer; pages += 1) {
+    const last = page.messages.at(-1)?.seq;
+    if (!last || last >= until) break;
+    const next = await load({ topicId, after: last });
+    const waits = [page.refreshAfter, next.refreshAfter].filter((ms) => ms !== null);
+    page = {
+      ...next,
+      messages: [...page.messages, ...next.messages],
+      older: page.older,
+      refreshAfter: waits.length ? Math.min(...waits) : null,
+    };
+  }
+  return page;
+}
+/**
+ * What a refresh puts on the page (issue 989). The reader keeps their place; one at the end of a full
+ * page gets the newest. But when that has unread messages before it, or nothing is left of it, the
+ * conversation opens again at the first unread one: a receipt counts everything before it as read, so
+ * it may pass only what was on the page or what the reader jumped over themselves, as with "Latest".
+ */
+async function refreshed(
+  load: Load,
+  input: HubHistory,
+  shown: HistoryData,
+  atEnd: AtEnd,
+  me: PersonId,
+  marked: () => Promise<void>,
+): Promise<HistoryData> {
+  const topicId = shown.topic.id;
+  const latest = atEnd.current === "latest";
+  // A picked day stays on its page.
+  const follows = latest || (atEnd.current && !shown.newer && !input.day);
+  let page =
+    follows && shown.messages.length >= PAGE
+      ? await load({ topicId })
+      : await kept(load, shown, follows ? 1 : MAX_PAGES);
+  if (follows && page.newer) page = await load({ topicId });
+  const start = page.messages[0]?.seq ?? Infinity;
+  const { unread, readSeq } = page.topic;
+  const isUnread = (m: HubMessage) => m.seq > readSeq && !m.deleted && m.authorId !== me;
+  // Where "First unread" or the same day goes when picked again.
+  const focus = page.messages.find((m) =>
+    input.firstUnread ? isUnread(m) : m.seq >= (shown.focus ?? Infinity),
+  );
+  let answer: HistoryData = { ...page, focus: focus?.seq ?? null, opened: shown.opened };
+  if (
+    start > readSeq + 1 &&
+    (!page.messages.length || (!latest && page.messages.filter(isUnread).length < unread))
+  ) {
+    await marked();
+    const fresh = await load({ topicId, firstUnread: true });
+    const unreadAt = fresh.focus ?? Infinity;
+    const jumped = unreadAt > shown.topic.readSeq && unreadAt < (shown.messages[0]?.seq ?? 0);
+    if (!page.messages.length || (unreadAt < start && !jumped))
+      answer = { ...fresh, opened: (shown.opened ?? 0) + 1 };
+  }
+  // They scrolled up while it was on its way: what they went back to stays.
+  return follows && !atEnd.current ? refreshed(load, input, shown, atEnd, me, marked) : answer;
 }
 export const refused = (error: unknown) => ["forbidden", "notFound"].includes(errorKind(error));
-export function useHistory(input: HubHistory) {
+export function useHistory(input: HubHistory, atEnd: AtEnd) {
   const api = useApi().staffHub;
   const client = useQueryClient();
+  const me = useMe().person.id;
   const queryKey = api.history.queryKey({ input });
-  // While paging through a backlog keep the initial unread message as an anchor.
-  // Advancing the read marker must not move the next query to a different page.
-  const first = useRef<{ cursor: HubHistory; anchor: string } | null>(null);
-  // A new change restarts the load, and TanStack's retry count with it. Count failures across
-  // restarts, or a busy conversation never says that its reload fails (issue 998).
-  const failed = useRef({ cursor: input, times: 0 });
-  const retry = client.getDefaultOptions().queries?.retry;
   useEffect(
     () => () => {
       // A hover-loaded page keeps a short gcTime. Leaving the screen still drops it.
@@ -624,42 +719,43 @@ export function useHistory(input: HubHistory) {
     queryKey: waitingReplies,
     queryFn: skipToken,
   }).data;
+  const acts = useMutationState({
+    filters: { mutationKey: api.act.mutationKey() },
+    select: sentAct,
+  });
   return useQuery<HistoryData>({
     queryKey,
     gcTime: 0,
-    ...(typeof retry === "function" && {
-      retry: (_: number, error: Error) => retry(failed.current.times - 1, error),
-    }),
-    select: useCallback((data: HistoryData) => withWaiting(data, waiting), [waiting]),
+    select: useCallback(
+      (data: HistoryData) => withPending(withWaiting(data, waiting), acts, me),
+      [waiting, acts, me],
+    ),
     // The stream announces typing. Only the long-poll needs the page to ask again.
     refetchInterval: (query) =>
       !typing.open && query.state.data?.typing.length
         ? Math.min(query.state.data.refreshAfter ?? 5000, 5000)
         : (query.state.data?.refreshAfter ?? false),
     queryFn: async ({ signal }) => {
-      if (failed.current.cursor !== input) failed.current = { cursor: input, times: 0 };
-      if (first.current?.cursor !== input) {
-        // A hover may have loaded the first page already.
-        const cached = client.getQueryData<HistoryData>(queryKey);
-        const anchor = cached && anchorOf(input, cached);
-        first.current = anchor ? { cursor: input, anchor } : null;
-      }
-      const anchor = first.current?.anchor;
       const received = client
         .getQueryData<WaitingReply[]>(waitingReplies)
         ?.flatMap(({ row, received: known }) => (known ? [row.id] : []));
-      const data = await api.history
-        .call(anchor ? { anchor } : input, { signal })
-        .catch((error: unknown) => {
-          // Forget a page the reader lost, so a later error can't bring it back.
-          if (refused(error))
-            client.getQueryCache().find({ queryKey })?.setState({ data: undefined });
-          if (!signal.aborted) failed.current.times += 1;
-          throw error;
-        });
-      failed.current.times = 0;
-      const opened = !anchor && anchorOf(input, data);
-      if (opened && !signal.aborted) first.current = { cursor: input, anchor: opened };
+      const load: Load = (cursor) => api.history.call(cursor, { signal });
+      /** Waits for a receipt on its way, so the school's first unread message is the real one. */
+      const marked = async () => {
+        while (!signal.aborted && client.isMutating({ mutationKey: api.state.mutationKey() }))
+          await new Promise((next) => setTimeout(next, 50));
+      };
+      const shown = client.getQueryData<HistoryData>(queryKey);
+      // An older page, and one around a linked message, answer the same when asked again.
+      const again = shown?.messages.length && !input.before && !input.anchor;
+      const data = await (
+        again ? refreshed(load, input, shown, atEnd, me, marked) : load(input)
+      ).catch((error: unknown) => {
+        // Forget a page the reader lost, so a later error can't bring it back.
+        if (refused(error))
+          client.getQueryCache().find({ queryKey })?.setState({ data: undefined });
+        throw error;
+      });
       // A page asked for after the receipt has the last word. Once it is on screen, stop waiting.
       if (!signal.aborted)
         setTimeout(() =>
@@ -1011,6 +1107,18 @@ const messageViews = [
 export function useAct() {
   const { api, client, me, onSuccess } = useWrite();
   const pages = [api.history.key(), api.activity.key()];
+  /** Draws what the person chose last, when an earlier answer comes after it. */
+  const drawLatest = (act: Act, own: Act | undefined) => {
+    const cache = client.getMutationCache();
+    const sent = cache.findAll({ mutationKey: api.act.mutationKey() }).flatMap((found) => {
+      // Only find() gives a mutation its own type.
+      const mutation = cache.find<unknown, Error, Act>({ predicate: (m) => m === found });
+      return mutation ? [sentAct(mutation)] : [];
+    });
+    const later = laterChoice(sent, act);
+    const saved = later ? (later.status === "success" ? later.act : undefined) : own;
+    if (saved) patchMessage(client, api, saved.messageId, (m) => acted(m, saved.action, me()));
+  };
   return useMutation(
     api.act.mutationOptions({
       onMutate: async ({ messageId, action }) => {
@@ -1021,12 +1129,15 @@ export function useAct() {
           patchMessage(client, api, messageId, (m) => acted(m, action, viewer)),
         );
       },
-      onSuccess: (_, { action }) => {
-        void refresh(client, instantActs.has(action.kind) ? messageViews : viewReads);
+      onSuccess: (_, act) => {
+        // A load since the click may have replaced the page. Saved now, so it stays until the next one.
+        drawLatest(act, act);
+        void refresh(client, instantActs.has(act.action.kind) ? messageViews : viewReads);
       },
-      onError: (_, __, saved) => {
+      onError: (_, act, saved) => {
         if (!saved) return;
         restore(client, saved);
+        drawLatest(act, undefined);
         onSuccess();
       },
     }),

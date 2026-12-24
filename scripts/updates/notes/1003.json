@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "en": {
+    "title": "Memo items for a group",
+    "detail": "Whoever may post announcements to a group can send a weekly memo item to that group's families or its staff. It reaches whoever is in the group now, and a private group's item is not shown to others."
+  },
+  "ar": {
+    "title": "بنود المذكرة لمجموعة",
+    "detail": "يمكن لمن يحق له نشر الإعلانات لمجموعة أن يرسل بندًا في المذكرة الأسبوعية إلى عائلاتها أو موظفيها. يصل من هم في المجموعة الآن، ولا يظهر بند المجموعة الخاصة لغيرهم."
+  }
+}

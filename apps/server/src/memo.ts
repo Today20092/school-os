@@ -3,6 +3,7 @@
 // whose audience reaches them (docs/privacy.md).
 import { ORPCError } from "@orpc/server";
 import {
+  canAnnounce,
   holds,
   MemoSettings,
   PersonId,
@@ -36,6 +37,7 @@ import {
 } from "./access.ts";
 import { reachedBy, reachFilter } from "./announcements.ts";
 import * as audit from "./audit.ts";
+import { settingsOf } from "./groups.ts";
 import { seenSchoolEvents } from "./calendar.ts";
 import { addDays, school as schoolRow, schoolNow as stamp } from "./clock.ts";
 import { peopleById } from "./core.ts";
@@ -45,6 +47,8 @@ import { eatersOf } from "./lunch.ts";
 import {
   addByAt,
   awaitingCheck,
+  seenGroups,
+  toldAbout,
   changeNotice,
   dateTrouble,
   lockMemo,
@@ -70,23 +74,37 @@ type Row = typeof t.memoItem.$inferSelect;
 const mayReview = (p: Viewer) => holds(p, "reviewMemo");
 
 /**
- * A staff group is picked only by someone the school lets see the groups for this; a part that
- * already goes to one keeps it.
+ * A staff group is picked only by someone the school lets see the groups for this, and a group that
+ * isn't a class only by who may post an announcement to it; a part that already goes to one keeps it.
  */
 async function groupMustExist(
   { db, viewer }: SignedIn,
   audience: MemoAudience,
   saved?: MemoAudience,
 ) {
-  if (audience.scope !== "staffGroup") return;
-  const kept = saved?.scope === "staffGroup" && saved.groupId === audience.groupId;
-  if (!kept && !mayReview(viewer) && !holds(viewer, "contributeToMemo"))
+  if (audience.scope !== "staffGroup" && audience.scope !== "group") return;
+  const kept = saved?.scope === audience.scope && saved.groupId === audience.groupId;
+  if (audience.scope === "group") {
+    // Kept even once the group is deleted, so a sent part's words can still be corrected.
+    if (kept && saved.scope === "group" && saved.to === audience.to) return;
+    // NOT_FOUND, not FORBIDDEN: nobody learns here that a private group exists.
+    if (!canAnnounce(viewer, audience)) throw new ORPCError("NOT_FOUND");
+  } else if (!kept && !mayReview(viewer) && !holds(viewer, "contributeToMemo"))
     throw new ORPCError("FORBIDDEN");
+  const table = audience.scope === "group" ? t.studentGroup : t.staffGroup;
   const [group] = await db
-    .select({ id: t.staffGroup.id })
-    .from(t.staffGroup)
-    .where(eq(t.staffGroup.id, audience.groupId));
+    .select({ id: table.id })
+    .from(table)
+    .where(eq(table.id, audience.groupId));
   if (!group) throw new ORPCError("NOT_FOUND");
+}
+
+/** The rows of an audience column that name no group hidden from this person. Undefined: all. */
+async function unhidden(context: SignedIn, a: Column | SQL) {
+  const ids = await seenGroups(context);
+  return (
+    ids && or(sql`${a}->>'scope' is distinct from 'group'`, inArray(sql`${a}->>'groupId'`, ids))
+  );
 }
 
 /** A new link must be to a shared event its writer sees; a kept one may since have gone. */
@@ -110,6 +128,11 @@ async function placesFor(context: SignedIn, children?: Viewer[]) {
 async function found(context: SignedIn, id: string, removed = false) {
   const [row] = await context.db.select().from(t.memoItem).where(eq(t.memoItem.id, id));
   if (!row || (row.removedAt && !removed)) throw new ORPCError("NOT_FOUND");
+  const { audience, authorId } = row;
+  if (audience.scope === "group" && authorId !== context.viewer.id) {
+    const ids = await seenGroups(context);
+    if (ids && !ids.includes(audience.groupId)) throw new ORPCError("NOT_FOUND");
+  }
   return row;
 }
 
@@ -304,6 +327,7 @@ async function items(
         .from(t.staffGroup)
         .where(inArray(t.staffGroup.id, groupIds))
     : [];
+  const memberGroups = await groupsNamed(context, rows);
   const events = await reader.events(
     rows.flatMap((r) => (r.when?.kind === "event" ? [r.when.eventId] : [])),
   );
@@ -326,7 +350,8 @@ async function items(
     rows.map(async ({ note, editedAt, movedFrom, when, button, removedAt, undo, told, ...r }) => {
       const author = mustExist(authors.get(r.authorId));
       const groupId = r.audience.scope === "staffGroup" ? r.audience.groupId : undefined;
-      const groupName = groups.find((g) => g.id === groupId)?.name;
+      const member = r.audience.scope === "group" ? memberGroups(r.audience.groupId) : undefined;
+      const groupName = member ? member.name : groups.find((g) => g.id === groupId)?.name;
       const writer = mayReview(viewer) || r.authorId === viewer.id;
       const event = when?.kind === "event" ? events.get(when.eventId) : undefined;
       const usable = button ? places.has(button) : false;
@@ -369,6 +394,7 @@ async function items(
         ...(shownWhen && { when: shownWhen }),
         ...(button && (usable || writer) && { button: { place: button, usable } }),
         ...(groupName && { groupName }),
+        ...(member?.private && { privateGroup: true as const }),
         // A reviewer's words to the writer: never a reader's to see.
         ...(note && writer && { note }),
         ...(changedAt && { editedAt: changedAt }),
@@ -386,6 +412,29 @@ async function items(
       };
     }),
   );
+}
+
+/** How each group these rows go to may be named to the signed-in person, and whether it is private. */
+async function groupsNamed(context: SignedIn, rows: Pick<Row, "audience">[]) {
+  const ids = rows.flatMap(({ audience }) =>
+    audience.scope === "group" ? [audience.groupId] : [],
+  );
+  if (!ids.length) return () => undefined;
+  const g = t.studentGroup;
+  const groups = await context.db
+    .select({ id: g.id, name: g.name, kindId: g.kindId })
+    .from(g)
+    .where(inArray(g.id, ids));
+  const { kinds } = await settingsOf(context.db, context.schoolId);
+  const told = await seenGroups(context);
+  return (id: string) => {
+    const group = groups.find((f) => f.id === id);
+    return {
+      name: !told || told.includes(id) ? group?.name : undefined,
+      // A deleted group, or a kind since removed, counts as private.
+      private: kinds.find((k) => k.id === group?.kindId)?.private !== false,
+    };
+  };
 }
 
 /** Which of these items are held from their memo now. One that is out never is. */
@@ -424,22 +473,27 @@ const one = async (context: SignedIn, row: Row | undefined) =>
  * a part is for only one of them. Undefined: everything, for someone who sees every notice.
  */
 const forReaders = (viewer: Viewer, a: Column | SQL) =>
-  inArray(sql`coalesce(${a}->>'to', 'both')`, ["both", ...can.memoReaderGroups(viewer)]);
+  or(
+    // A group's "to" is families or staff, which the announcements rule has already applied.
+    sql`${a}->>'scope' = 'group'`,
+    inArray(sql`coalesce(${a}->>'to', 'both')`, ["both", ...can.memoReaderGroups(viewer)]),
+  );
 
 async function memoReaches(context: SignedIn, a: Column | SQL) {
   const reached = await reachedBy(context, a);
-  return reached && and(reached, forReaders(context.viewer, a));
+  // Someone who reads every notice still isn't told of a group hidden from them.
+  return and(reached && and(reached, forReaders(context.viewer, a)), await unhidden(context, a));
 }
 
 /** The published audience, an author's own items and the review queue, removed ones too. */
 async function readable(context: SignedIn) {
   const m = t.memoItem;
-  return mayReview(context.viewer)
-    ? undefined
-    : or(
-        eq(m.authorId, context.viewer.id),
-        and(eq(m.status, "published"), await memoReaches(context, m.audience)),
-      );
+  const own = eq(m.authorId, context.viewer.id);
+  if (mayReview(context.viewer)) {
+    const shown = await unhidden(context, m.audience);
+    return shown && or(own, shown);
+  }
+  return or(own, and(eq(m.status, "published"), await memoReaches(context, m.audience)));
 }
 
 /** What anyone finds by looking: never a removed item. Shared with search. */
@@ -775,6 +829,7 @@ export const memo = {
       .where(
         and(
           isNull(m.removedAt),
+          await readable(context),
           or(
             and(eq(m.authorId, viewer.id), eq(m.status, "returned")),
             checks ? eq(m.status, "submitted") : sql`false`,
@@ -817,7 +872,12 @@ export const memo = {
       if (!done) throw new ORPCError("CONFLICT");
       // With the week's claim: it is never left sent with nobody told.
       await context.storeNotices?.(tx, done.notices);
-      return { published: done.published, moved: done.moved };
+      // Counted as this person sees them: a private group's item isn't in the numbers.
+      const [published, moved] = await Promise.all([
+        toldAbout({ ...context, db: tx }, done.published),
+        toldAbout({ ...context, db: tx }, done.moved),
+      ]);
+      return { published: published.length, moved: moved.length };
     });
   }),
   sendPlan: os.memo.sendPlan.handler(async ({ context, input }) => {
@@ -827,10 +887,12 @@ export const memo = {
     const { memoSettings } = await schoolRow(db);
     const at = await stamp(db);
     const ready = mustExist(await readyIn(db, weekOf, memoSettings, at));
-    const rows = await db.select().from(t.memoItem).where(ready);
+    // The numbers are only of what this person may be told of; sending takes the hidden ones too.
+    const shown = await unhidden(context, t.memoItem.audience);
+    const rows = await db.select().from(t.memoItem).where(and(ready, shown));
     const unchecked = await db.$count(
       t.memoItem,
-      and(await movable(db, weekOf, memoSettings, at), not(ready)),
+      and(await movable(db, weekOf, memoSettings, at), not(ready), shown),
     );
     const reach = await reachOfParts(db, rows, context.today);
     const links = await guardianLinks(db, reach.guardiansOf);

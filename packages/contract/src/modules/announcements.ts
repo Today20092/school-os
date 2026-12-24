@@ -8,15 +8,18 @@ import { Audience, Person, PersonId } from "../schemas.ts";
  * school's own staff groups (issue 492), or a group that isn't a class: its families or the staff who
  * run it (issue 509). Staff audiences never reach families or students.
  */
+/** A group that isn't a class: its families or the staff who run it. Memo items use it too. */
+export const GroupAudience = z.object({
+  scope: z.literal("group"),
+  groupId: z.string(),
+  to: z.enum(["families", "staff"]),
+});
+
 export const AnnouncementAudience = z.discriminatedUnion("scope", [
   ...Audience.options,
   z.object({ scope: z.literal("staff") }),
   z.object({ scope: z.literal("staffGroup"), groupId: z.string() }),
-  z.object({
-    scope: z.literal("group"),
-    groupId: z.string(),
-    to: z.enum(["families", "staff"]),
-  }),
+  GroupAudience,
 ]);
 
 /** Who an emergency alert's notice in the app is for: the school's setting at the moment it was sent. */

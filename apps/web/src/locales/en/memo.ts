@@ -22,6 +22,8 @@ export const memo = {
   staff: "Staff",
   wholeSchool: "Whole school",
   allStaff: "All staff",
+  aGroup: "Group",
+  printLeavesOut: "Printing leaves out items for private groups.",
   schoolReaders: { both: "All families", parents: "All parents", students: "All students" },
   gradeReaders: {
     both: "{{grade}} families",
@@ -64,6 +66,7 @@ export const memo = {
     notSent: "Not sent",
     past: "Date over",
     eventGone: "Event deleted",
+    groupGone: "Group deleted",
   },
   yourItems: "Your items",
   waiting: "To check",
@@ -105,6 +108,7 @@ export const memo = {
       "Its event is over before it can go out. It won’t be sent until you change or remove the event.",
     eventGone:
       "Its linked event was deleted. It won’t be sent until you pick another or remove the event.",
+    groupGone: "Its group was deleted. It won’t be sent until you choose who it is for.",
   },
   weekPassed: "The week of {{date}} has passed and this didn’t go out.",
   removeDate: "Remove the date",
@@ -205,6 +209,7 @@ export const memo = {
   addedApproved: "Added to the memo.",
   saved: "Saved.",
   failed: "That didn't save. Try again.",
+  chooseAgain: "Not saved. That group is gone: choose who this is for.",
   errors: {
     heading: "Write a heading.",
     body: "Write the text.",

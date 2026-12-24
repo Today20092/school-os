@@ -12,7 +12,7 @@ The memo has two parts. **Dates** lists what happens on a day, soonest first. **
 2. To see another week, tap **Previous week** or **Next week**.
 3. To get the memo on paper, tap **Print**.
 
-Some items have a button, such as **Order lunch** or **Pick your times**. It opens that page. You see it only if you can use that page. An item for one grade or one staff group says which, under its heading. If you write or check items, you see who every item is for, and the name of a button you can’t use yourself.
+Some items have a button, such as **Order lunch** or **Pick your times**. It opens that page. You see it only if you can use that page. An item for one grade, one staff group or one group says which, under its heading. If you write or check items, you see who every item is for, and the name of a button you can’t use yourself.
 
 An item marked **Changed today**, or **Changed** with a date, was changed after the memo went out. A line saying an item was **taken out** means you had it and no longer do.
 
@@ -22,6 +22,7 @@ Any staff member can add an item. Your school can limit this to people it choose
 
 1. Tap **Add to the memo**.
 2. Write a short heading and the text. Choose who the item is for. For the whole school or one grade, also choose **Parents and students**, **Parents only** or **Students only**.
+   If you post announcements to families or to all staff, you can also send an item to a group's families or its staff. It reaches whoever is in the group now: someone who joins later can read it too, and someone who leaves no longer can. Printing by someone who writes or checks the memo leaves out items for private groups.
    If it happens on a day, choose **A day**, or **A calendar event** to show that event's own day and time. If people have something to do, choose a button. If the form says some readers can’t see the event, they get the item without its date.
 3. Tap **Send for review**. Where the school checks no items, tap **Save**.
 
@@ -42,6 +43,7 @@ Some items do not move and do not go out until someone changes them:
 - an item that was sent back
 - an item whose date or event is over before it can go out
 - an item whose linked event was deleted
+- an item whose group was deleted
 
 They show under **Needs a change** at the top of this week’s memo, whatever their week, to the writer and to the people who check. The writer also gets one notice. Tap **Change**, or **Remove the date** or **Remove the event**. Approving does not send an item with an old date or a deleted event, even where the school checks no items. Once fixed or approved, the item joins the next memo that has not gone out. If you wrote it and changed it, it is checked again.
 

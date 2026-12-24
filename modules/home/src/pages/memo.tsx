@@ -1,5 +1,6 @@
 import { useSourceTarget } from "@school-os/ui/lib/source-target";
 import {
+  canAnnounce,
   errorKind,
   hasRole,
   holds,
@@ -71,6 +72,7 @@ import {
   useUndoMemoItem,
   useStaffGroups,
 } from "../hooks.ts";
+import { chosenGroup, groupValue, useGroupChoices } from "../widgets/group-choices.ts";
 
 type Week = {
   weekOf: string;
@@ -141,6 +143,7 @@ export function MemoPage({ initialWeek }: { initialWeek?: string | undefined }) 
     .filter(Boolean)
     .join(" ");
   const edit = (item: MemoItem) => setEditing(item);
+  const forWriters = data.mayReview || data.mayContribute;
   const title = t("memo.title", { date: longDate(data.weekOf) });
 
   return (
@@ -199,19 +202,20 @@ export function MemoPage({ initialWeek }: { initialWeek?: string | undefined }) 
         items={published}
         onEdit={data.mayReview ? edit : undefined}
         titled={data.mayReview || mine.length > 0}
-        forWriters={data.mayReview || data.mayContribute}
+        forWriters={forWriters}
         today={data.today}
         takenOut={data.takenOut}
       />
 
-      {/* On paper: what a reader gets, this week's published items, without the review tools. */}
+      {/* On paper: what a reader gets, this week's published items, without the review tools. A
+          writer's copy gets handed on, so it leaves out parts for private groups (docs/privacy.md). */}
       <PrintDocument schoolName={me.school.name} title={title} settings={print}>
         <PublishedMemo
-          items={published}
+          items={forWriters ? published.filter((i) => !i.privateGroup) : published}
           onEdit={undefined}
           titled={false}
           printed
-          forWriters={data.mayReview || data.mayContribute}
+          forWriters={forWriters}
         />
       </PrintDocument>
 
@@ -610,7 +614,7 @@ function ItemList({ items, week, onEdit }: { items: MemoItem[]; week: Week; onEd
             {item.held && (
               <p className="text-sm">
                 {t(
-                  `memo.held.${item.held === "eventGone" ? "eventGone" : item.when?.kind === "event" ? "event" : "day"}`,
+                  `memo.held.${item.held !== "past" ? item.held : item.when?.kind === "event" ? "event" : "day"}`,
                 )}
               </p>
             )}
@@ -660,7 +664,7 @@ function ItemList({ items, week, onEdit }: { items: MemoItem[]; week: Week; onEd
                   {t("memo.edit")}
                 </Button>
               )}
-              {item.held && (week.mayReview || week.mayContribute) && (
+              {item.held && item.held !== "groupGone" && (week.mayReview || week.mayContribute) && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -831,7 +835,9 @@ function usePlaceLabel() {
 
 /** Whether a part's readers are families, so its conference button books a time. */
 const parentsBook = (audience: MemoAudience) =>
-  audience.scope === "school" || audience.scope === "grade";
+  audience.scope === "school" ||
+  audience.scope === "grade" ||
+  (audience.scope === "group" && audience.to === "families");
 
 /** The calendar opens a linked event only when told its day too, the school's own day. */
 function calendarSearch(when: MemoItem["when"]) {
@@ -883,10 +889,19 @@ function PublishedMemo({
   const body =
     items.length === 0 && takenOut.length === 0 ? (
       <p className="text-sm text-muted-foreground">
-        {titled ? t("memo.none") : t("memo.nothingForYou")}
+        {/* A writer's copy may have lost items, so it can't say there is nothing. */}
+        {printed && forWriters
+          ? t("memo.printLeavesOut")
+          : titled
+            ? t("memo.none")
+            : t("memo.nothingForYou")}
       </p>
     ) : (
       <div className="flex flex-col gap-6">
+        {/* Every writer's printout says it, whether or not they may know there was such an item. */}
+        {forWriters && (printed || items.some((i) => i.privateGroup)) && (
+          <p className="text-sm text-muted-foreground">{t("memo.printLeavesOut")}</p>
+        )}
         {parts.map((part) => (
           <section key={part.title} className="flex flex-col gap-2">
             {/* Under "Published", a step quieter so the two levels read apart. */}
@@ -908,12 +923,12 @@ function PublishedMemo({
                 const full = i.when?.kind === "day" ? longDate(i.when.day) : event?.day;
                 // Paper never carries the writer's "linked event" line.
                 const gone = !printed && i.when?.kind === "event" && !i.when.event;
-                // Readers are told only what tells parts apart: one grade's, or one staff group's.
+                // Readers are told only what tells parts apart: one grade's, or one group's name.
                 const who = forWriters
                   ? audience(i.audience, i.groupName)
                   : i.audience.scope === "grade"
                     ? gradeName(i.audience.gradeLevel)
-                    : i.audience.scope === "staffGroup"
+                    : i.audience.scope === "staffGroup" || i.audience.scope === "group"
                       ? i.groupName
                       : undefined;
                 return (
@@ -1035,24 +1050,31 @@ function useAudienceLabel() {
         ? t(`memo.gradeReaders.${a.to}`, { grade: gradeName(a.gradeLevel) })
         : a.scope === "staff"
           ? t("memo.allStaff")
-          : (groupName ?? t("memo.staff"));
+          : a.scope === "group"
+            ? t(a.to === "staff" ? "announcements.groupStaff" : "announcements.groupFamilies", {
+                group: groupName ?? t("memo.aGroup"),
+              })
+            : (groupName ?? t("memo.staff"));
 }
 
 const audienceOf = (choice: string, to: MemoReaders): MemoAudience =>
-  choice === "staff"
+  chosenGroup(choice) ??
+  (choice === "staff"
     ? { scope: "staff" }
     : choice.startsWith("group-")
       ? { scope: "staffGroup", groupId: choice.slice("group-".length) }
       : choice.startsWith("grade-")
         ? { scope: "grade", gradeLevel: Number(choice.slice("grade-".length)), to }
-        : { scope: "school", to };
+        : { scope: "school", to });
 
 const choiceOf = (a: MemoAudience) =>
   a.scope === "grade"
     ? `grade-${a.gradeLevel}`
     : a.scope === "staffGroup"
       ? `group-${a.groupId}`
-      : a.scope;
+      : a.scope === "group"
+        ? groupValue(a.to, a.groupId)
+        : a.scope;
 
 type Errors = {
   heading?: string | undefined;
@@ -1145,7 +1167,10 @@ const draftOf = (item: MemoItem | undefined): Draft => ({
   heading: item?.heading ?? "",
   body: item?.body ?? "",
   choice: item ? choiceOf(item.audience) : "school",
-  to: item && "to" in item.audience ? item.audience.to : "both",
+  to:
+    item?.audience.scope === "school" || item?.audience.scope === "grade"
+      ? item.audience.to
+      : "both",
   dateKind: item?.when?.kind ?? "none",
   day: item?.when?.kind === "day" ? item.when.day : "",
   eventId: item?.when?.kind === "event" ? item.when.eventId : "",
@@ -1279,10 +1304,14 @@ function ItemDialog({
       });
       onClose();
     };
+    const onError = (error: unknown) => {
+      if (errorKind(error) === "notFound" && sent.audience.scope === "group")
+        void others.query.refetch();
+    };
     if (editing)
       change.mutate(
         { id: editing.id, version: state.version, ...sent },
-        { onSuccess: done(t("memo.saved")) },
+        { onSuccess: done(t("memo.saved")), onError },
       );
     else
       add.mutate(
@@ -1293,10 +1322,22 @@ function ItemDialog({
               ? t("memo.addedApproved")
               : t("memo.added"),
           ),
+          onError,
         },
       );
   };
   const audienceLabel = useAudienceLabel();
+  const others = useGroupChoices(
+    canAnnounce(me.person, { scope: "group", groupId: "", to: "families" }),
+    canAnnounce(me.person, { scope: "group", groupId: "", to: "staff" }),
+  );
+  // One a part already goes to stays chosen, when the writer can't pick it or it is gone.
+  const keptGroup =
+    item?.audience.scope === "group" &&
+    !others.items.some((g) => g.value === choiceOf(item.audience))
+      ? [{ value: choiceOf(item.audience), label: audienceLabel(item.audience, item.groupName) }]
+      : [];
+  const otherGroups = [...others.items, ...keptGroup];
   const whenLabel = useWhenLabel();
   const locked = lockedFor(week, live, Boolean(editing));
   const goneOut = state.startedAs !== "published" && live?.status === "published";
@@ -1315,6 +1356,11 @@ function ItemDialog({
     ],
   });
   // Refused, and the item is in neither week: it moved, so saving from here can't work.
+  // Refused for a group audience: the group was deleted while the pop-up was open.
+  const groupGone =
+    save.isError &&
+    errorKind(save.error) === "notFound" &&
+    save.variables?.audience.scope === "group";
   const moved =
     Boolean(editing) &&
     !live &&
@@ -1333,7 +1379,7 @@ function ItemDialog({
     if (unsureSave(kind)) return t(editing ? "saveProblem.unsure" : "memo.unsureNew");
     // Once the pop-up shows the newer item, its notice at the top says it.
     if (kind === "recordChanged") return news ? undefined : t("memo.notReloaded");
-    return t("memo.failed");
+    return t(groupGone ? "memo.chooseAgain" : "memo.failed");
   };
   const message = problem();
   // The Save button is off while a save runs, so without this keyboard focus falls to the page.
@@ -1348,7 +1394,11 @@ function ItemDialog({
     ...week.gradeLevels.map((g) => ({ value: `grade-${g}`, label: gradeName(g) })),
     { value: "staff", label: t("memo.allStaff") },
     ...groups.map((g) => ({ value: `group-${g.id}`, label: g.name })),
+    ...otherGroups,
   ];
+  // The deleted group stays chosen, under a name that says so, until another is picked.
+  if (groupGone && !audiences.some((a) => a.value === choice))
+    audiences.push({ value: choice, label: t("memo.held.groupGone") });
   const readers = MemoReaders.options.map((r) => ({ value: r, label: t(`memo.readers.${r}`) }));
   const dateKinds = (["none", "day", "event"] as const).map((k) => ({
     value: k,
@@ -1509,6 +1559,16 @@ function ItemDialog({
                       </SelectItem>
                     ))}
                 </SelectGroup>
+                {otherGroups.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{t("announcements.groups")}</SelectLabel>
+                    {otherGroups.map((g) => (
+                      <SelectItem key={g.value} value={g.value}>
+                        {g.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
                 <SelectGroup>
                   <SelectLabel>{t("memo.staff")}</SelectLabel>
                   {audiences
@@ -1522,6 +1582,9 @@ function ItemDialog({
               </SelectContent>
             </Select>
           </Field>
+          {others.query.isError && (
+            <QueryError kind={errorKind(others.query.error)} onRetry={others.query.refetch} />
+          )}
           {(choice === "school" || choice.startsWith("grade-")) && (
             <ChoiceField
               id="memo-readers"

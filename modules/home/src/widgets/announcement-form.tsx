@@ -37,7 +37,6 @@ import { gradeName } from "@school-os/ui/lib/format";
 import { useDraft } from "@school-os/ui/lib/drafts";
 
 import {
-  useAnnouncementGroups,
   useAnnouncementReach,
   useCreateAnnouncement,
   useMe,
@@ -45,6 +44,7 @@ import {
   useStaffGroups,
   useUpdateAnnouncement,
 } from "../hooks.ts";
+import { chosenGroup, useGroupChoices } from "./group-choices.ts";
 
 /**
  * Write or edit an announcement. A class notice comes with its audience; otherwise the poster picks
@@ -116,19 +116,8 @@ export function AnnouncementDialog({
   const staffGroups = loaded.filter((g) =>
     canAnnounce(me.person, { scope: "staffGroup", groupId: g.id }, undefined, mine),
   );
-  const others = useAnnouncementGroups(toFamilies || toStaff);
-  const halves = [
-    ...(toFamilies ? ["families" as const] : []),
-    ...(toStaff ? ["staff" as const] : []),
-  ];
-  const otherGroups = (others.isSuccess ? others.data : []).flatMap((g) =>
-    halves.map((to) => ({
-      value: `${to}-${g.id}`,
-      label: t(to === "staff" ? "announcements.groupStaff" : "announcements.groupFamilies", {
-        group: g.name,
-      }),
-    })),
-  );
+  const others = useGroupChoices(toFamilies, toStaff);
+  const otherGroups = others.items;
   const staffItems = [
     ...(toStaff ? [{ value: "staff", label: t("announcements.allStaff") }] : []),
     ...staffGroups.map((g) => ({ value: `group-${g.id}`, label: g.name })),
@@ -218,8 +207,8 @@ export function AnnouncementDialog({
               {groups.isError && (
                 <QueryError kind={errorKind(groups.error)} onRetry={groups.refetch} />
               )}
-              {others.isError && (
-                <QueryError kind={errorKind(others.error)} onRetry={others.refetch} />
+              {others.query.isError && (
+                <QueryError kind={errorKind(others.query.error)} onRetry={others.query.refetch} />
               )}
             </div>
           )}
@@ -313,12 +302,11 @@ export function NewAnnouncementButton({ audience }: { audience?: Audience }) {
 
 /** The audience a choice in the "Send to" list stands for. */
 function chosenAudience(choice: string): AnnouncementAudience {
+  const group = chosenGroup(choice);
+  if (group) return group;
   if (choice === "staff") return { scope: "staff" };
   if (choice.startsWith("group-"))
     return { scope: "staffGroup", groupId: choice.slice("group-".length) };
-  for (const to of ["families", "staff"] as const)
-    if (choice.startsWith(`${to}-`))
-      return { scope: "group", groupId: choice.slice(`${to}-`.length), to };
   if (choice.startsWith("grade-"))
     return { scope: "grade", gradeLevel: Number(choice.slice("grade-".length)) };
   return { scope: "school" };

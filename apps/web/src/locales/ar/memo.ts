@@ -27,6 +27,8 @@ export const memo = {
   staff: "الموظفون",
   wholeSchool: "المدرسة كلها",
   allStaff: "كل الموظفين",
+  aGroup: "مجموعة",
+  printLeavesOut: "لا تشمل الطباعة بنود المجموعات الخاصة.",
   schoolReaders: { both: "كل الأسر", parents: "كل أولياء الأمور", students: "كل الطلاب" },
   gradeReaders: {
     both: "أسر {{grade}}",
@@ -69,6 +71,7 @@ export const memo = {
     notSent: "لم يُرسل",
     past: "انقضى التاريخ",
     eventGone: "حُذف الحدث",
+    groupGone: "حُذفت المجموعة",
   },
   yourItems: "بنودك",
   waiting: "للمراجعة",
@@ -111,6 +114,7 @@ export const memo = {
     day: "ينقضي تاريخه قبل أن يمكن إرساله. لن يُرسل حتى تغيّر التاريخ أو تزيله.",
     event: "ينتهي الحدث المرتبط به قبل أن يمكن إرساله. لن يُرسل حتى تغيّر الحدث أو تزيله.",
     eventGone: "حُذف الحدث المرتبط به. لن يُرسل حتى تختار حدثًا آخر أو تزيل الحدث.",
+    groupGone: "حُذفت مجموعته. لن يُرسل حتى تختار لمن هو.",
   },
   weekPassed: "مضى أسبوع {{date}} ولم يُرسل هذا.",
   removeDate: "إزالة التاريخ",
@@ -225,6 +229,7 @@ export const memo = {
   addedApproved: "أُضيف إلى المذكرة.",
   saved: "حُفظ.",
   failed: "لم يُحفظ. حاول مرة أخرى.",
+  chooseAgain: "لم يُحفظ. لم تعد تلك المجموعة موجودة: اختر لمن هذا البند.",
   errors: {
     heading: "اكتب عنوانًا.",
     body: "اكتب النص.",

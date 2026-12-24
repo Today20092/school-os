@@ -20,7 +20,14 @@ import { Button } from "@school-os/ui/components/button";
 import { QueryError } from "@school-os/ui/components/query-error";
 import { cn } from "@school-os/ui/lib/utils";
 import { discardReply } from "../draft.ts";
-import { ReadingTopic, refused, useHistory, useTopicState, useTopicTyping } from "../hooks.ts";
+import {
+  ReadingTopic,
+  refused,
+  useHistory,
+  type AtEnd,
+  useTopicState,
+  useTopicTyping,
+} from "../hooks.ts";
 import { Composer } from "./composer.tsx";
 import { Forward, Message } from "./message.tsx";
 import { Failure, Loading, useHub } from "./parts.tsx";
@@ -48,8 +55,12 @@ export function Conversation(props: Props) {
   const [cursor, navigate] = useState<HubHistory>(() =>
     props.messageId ? { anchor: props.messageId } : { topicId: props.topicId, firstUnread: true },
   );
-  const query = useHistory(cursor);
-  const go = (next: HubHistory) => navigate({ ...next });
+  const tailRef: AtEnd = useRef<AtEnd["current"]>(true);
+  const query = useHistory(cursor, tailRef);
+  const go = (next: HubHistory) => {
+    tailRef.current = false;
+    navigate({ ...next });
+  };
   const gone = query.error && refused(query.error);
   // An unavailable message says nothing about a topic supplied alongside it
   // in the URL. The live destination check handles access loss for saved drafts.
@@ -85,6 +96,7 @@ export function Conversation(props: Props) {
       reload={query.refetch}
       cursor={cursor}
       go={go}
+      tailRef={tailRef}
     />
   );
 }
@@ -107,6 +119,7 @@ function Discussion({
   reload,
   cursor,
   go,
+  tailRef,
   open,
   chat,
   back,
@@ -121,9 +134,10 @@ function Discussion({
   reload: () => unknown;
   cursor: HubHistory;
   go: (next: HubHistory) => void;
+  tailRef: AtEnd;
 }) {
   const { d, t, channels, channelName, dateOf, time, title, name } = useHub();
-  const { topic: h, messages, older, newer, focus } = data;
+  const { topic: h, messages, older, newer, focus, opened } = data;
   const reportReading = useContext(ReadingTopic);
   useEffect(() => {
     reportReading(h.id);
@@ -133,9 +147,8 @@ function Discussion({
   useEffect(() => channelShown(c?.id), [channelShown, c?.id]);
   const participants = h.participants.length ? h.participants : (c?.members ?? []);
   const pane = useRef<HTMLElement>(null);
-  const tail = useRef(true);
   const paneHeight = useRef(0);
-  const drawn = useRef<HubHistory | null>(null);
+  const drawn = useRef<{ cursor: HubHistory; opened: number | undefined } | null>(null);
   const [atEnd, setAtEnd] = useState(true);
   const [quote, setQuote] = useState<HubSend["quote"]>(null);
   // A lock or live edit may have arrived with the click. Only hand the
@@ -160,8 +173,14 @@ function Discussion({
       open(h.id);
       return;
     }
-    if (cursor.before || cursor.after || cursor.day || newer) {
+    if (cursor.before || cursor.after || cursor.day || (cursor.firstUnread && newer)) {
       go({ topicId: h.id });
+      return;
+    }
+    // Its page is open already, but no longer has the newest message.
+    if (newer) {
+      tailRef.current = "latest";
+      void reload();
       return;
     }
     const el = pane.current;
@@ -171,18 +190,19 @@ function Discussion({
   useLayoutEffect(() => {
     const el = pane.current;
     if (!el || !messages.length) return;
-    if (drawn.current !== cursor) {
+    const waits = tailRef.current === "latest" && newer;
+    if (drawn.current?.cursor !== cursor || drawn.current.opened !== opened) {
       const row = focus ? el.querySelector<HTMLElement>(`[data-seq="${focus}"]`) : null;
       if (row)
         el.scrollTop +=
           row.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 4;
-      else el.scrollTop = cursor.after ? 0 : el.scrollHeight;
-      drawn.current = cursor;
-    } else if (tail.current && !newer) el.scrollTop = el.scrollHeight;
-    tail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      else el.scrollTop = cursor.after && !opened ? 0 : el.scrollHeight;
+      drawn.current = { cursor, opened };
+    } else if (tailRef.current && !newer) el.scrollTop = el.scrollHeight;
+    if (!waits) tailRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     // Every message, not only the last: a reaction makes an earlier one taller, and following it later
     // would move the buttons under a finger (issue 980).
-  }, [focus, messages, newer, cursor]);
+  }, [focus, messages, newer, cursor, opened, tailRef]);
 
   // A longer draft, an error line or a phone's keyboard shortens the pane, which would hide the newest reply.
   useEffect(() => {
@@ -190,11 +210,11 @@ function Discussion({
     if (!el || typeof ResizeObserver !== "function") return undefined;
     const observer = new ResizeObserver(() => {
       paneHeight.current = el.clientHeight;
-      if (tail.current) el.scrollTop = el.scrollHeight;
+      if (tailRef.current === true) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [tailRef]);
 
   // A page fetch is not a read receipt. Advance only to the last row actually visible
   // in a foreground tab, including when the person stops partway through an older page.
@@ -318,9 +338,9 @@ function Discussion({
         onScroll={(e) => {
           const el = e.currentTarget;
           // The browser moved it for a new height, not the person; the observer above follows.
-          if (tail.current && el.clientHeight !== paneHeight.current) return;
-          tail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-          setAtEnd(tail.current);
+          if (tailRef.current && el.clientHeight !== paneHeight.current) return;
+          tailRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          setAtEnd(tailRef.current);
         }}
       >
         {older && first && (

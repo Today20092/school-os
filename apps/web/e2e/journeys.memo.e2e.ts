@@ -954,3 +954,137 @@ test("weekly memo: a checker moves a sent item's day and takes it out, and a tea
   await taking.getByRole("button", { name: "Cancel" }).click();
   await expect(changing).toContainText("removed");
 });
+
+test("weekly memo: a part for a group's families and one for its staff reach only them (issue 609)", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(30_000);
+  const week = "/memo?week=2027-06-07";
+  const [forFamilies, forStaff] = ["Journey: reading books", "Journey: reading rota"];
+  const main = page.getByRole("main");
+  await start(page, "staff-principal");
+  await go(page, week);
+  const adding = page.getByRole("dialog", { name: "Add to the memo" });
+  for (const [heading, to] of [
+    [forFamilies, "Reading intervention families"],
+    [forStaff, "Reading intervention staff"],
+  ] as const) {
+    await page.getByRole("button", { name: "Add to the memo" }).click();
+    await adding.getByLabel("Heading").fill(heading);
+    await adding.getByLabel("Text").fill("This week.");
+    await choose(page, adding, "For", to);
+    await adding.getByRole("button", { name: "Save" }).click();
+    await expect(adding).toHaveCount(0);
+    await expect(main.getByRole("listitem").filter({ hasText: heading })).toContainText(to);
+  }
+  await page.getByRole("button", { name: "Send it now" }).click();
+  await page
+    .getByRole("dialog", { name: "Send the memo now?" })
+    .getByRole("button", { name: "Send it now" })
+    .click();
+  await expect(toast(page, "The memo is out.")).toBeVisible();
+  await expect(main.getByText("Printing leaves out items for private groups.")).toBeVisible();
+
+  // A family in the group, one outside it, and the teacher who runs it.
+  for (const [personId, sees, hidden] of [
+    ["guardian-demo-1", [forFamilies], [forStaff]],
+    ["guardian-2", [], [forFamilies, forStaff]],
+    ["staff-homeroom-2", [forFamilies, forStaff], []],
+  ] as const) {
+    const context = await browser.newContext();
+    const theirs = await context.newPage();
+    await signIn(theirs, personId);
+    await theirs.goto(week);
+    await settled(theirs);
+    for (const heading of sees)
+      await expect(theirs.getByRole("heading", { name: heading })).toBeVisible();
+    for (const heading of hidden) await expect(theirs.getByText(heading)).toHaveCount(0);
+    // A writer's paper copy has neither item, and says why rather than that there is nothing.
+    if (personId === "staff-homeroom-2") {
+      await theirs.evaluate(() => (window.print = () => {}));
+      await theirs.getByRole("button", { name: "Print" }).click();
+      await theirs.emulateMedia({ media: "print" });
+      const paper = theirs.locator("[data-print-report]");
+      await expect(paper.getByText("Printing leaves out items for private groups.")).toBeVisible();
+      await expect(paper.getByText("Nothing for you")).toHaveCount(0);
+    }
+    await context.close();
+  }
+});
+
+test("weekly memo: the office adds an item for a group's families and it waits to be checked (issue 609)", async ({
+  page,
+}) => {
+  test.setTimeout(30_000);
+  const heading = "Journey: office to readers";
+  const card = page.getByRole("main").getByRole("listitem").filter({ hasText: heading });
+  await start(page, "staff-office");
+  await go(page, "/memo?week=2027-06-14");
+  await page.getByRole("button", { name: "Add to the memo" }).click();
+  const adding = page.getByRole("dialog", { name: "Add to the memo" });
+  await adding.getByLabel("Heading").fill(heading);
+  await adding.getByLabel("Text").fill("This week.");
+  await choose(page, adding, "For", "Reading intervention families");
+  await adding.getByRole("button", { name: "Send for review" }).click();
+  await expect(toast(page, "Sent for review.")).toBeVisible();
+  await expect(card).toContainText("Reading intervention families");
+  await expect(card).toContainText("Waiting to be checked");
+});
+
+test("weekly memo: a deleted group is said so, and a new audience recovers its item (issue 609)", async ({
+  page,
+}) => {
+  test.setTimeout(30_000);
+  const [group, saved, unsaved] = ["Journey club", "Journey: club news", "Journey: club kit"];
+  const week = "/memo?week=2027-06-21";
+  const main = page.getByRole("main");
+  const card = main.getByRole("listitem").filter({ hasText: saved });
+  await start(page, "staff-principal");
+  await go(page, "/groups");
+  await page.getByRole("button", { name: "New group", exact: true }).click();
+  const making = page.getByRole("dialog", { name: "New group", exact: true });
+  await making.getByLabel("Name", { exact: true }).fill(group);
+  await making.getByRole("button", { name: "Make the group" }).click();
+  await expect(page.getByRole("heading", { name: group, exact: true, level: 1 })).toBeVisible();
+
+  // A fresh load: the group list may be held from before the group was made.
+  await page.goto(week);
+  const adding = page.getByRole("dialog", { name: "Add to the memo" });
+  const addFor = async (heading: string) => {
+    await page.getByRole("button", { name: "Add to the memo" }).click();
+    await adding.getByLabel("Heading").fill(heading);
+    await adding.getByLabel("Text").fill("This week.");
+    await choose(page, adding, "For", `${group} families`);
+  };
+  await addFor(saved);
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding).toHaveCount(0);
+  await addFor(unsaved);
+
+  // Someone deletes the group while the second item is still being written.
+  const other = await page.context().newPage();
+  await other.goto("/groups");
+  await other.getByRole("main").getByRole("link", { name: group }).click();
+  await other.getByRole("button", { name: "Change the group", exact: true }).click();
+  await other.getByRole("button", { name: "Delete group" }).click();
+  await expect(other.getByText(`${group} is deleted.`)).toBeVisible();
+  await other.close();
+
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding).toContainText("That group is gone: choose who this is for.");
+  await expect(adding.getByLabel("Heading")).toHaveValue(unsaved);
+  await choose(page, adding, "For", "Whole school");
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding).toHaveCount(0);
+
+  await page.reload();
+  await expect(card).toContainText("Group deleted");
+  await card.getByRole("button", { name: "Change" }).click();
+  const changing = page.getByRole("dialog", { name: "Change this item" });
+  await choose(page, changing, "For", "Whole school");
+  await changing.getByRole("button", { name: "Save" }).click();
+  await expect(changing).toHaveCount(0);
+  await expect(card).toContainText("All families");
+  await expect(card).not.toContainText("Group deleted");
+});
