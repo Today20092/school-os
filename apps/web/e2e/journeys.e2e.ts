@@ -2743,8 +2743,15 @@ test.describe("Staff Hub", () => {
     };
     await grip.press("Home");
     await expect(grip).toHaveValue("17");
+    // Kept at once, for a person who resizes and leaves straight away (issue 998).
+    await grip.evaluate((bar) => {
+      const read = () =>
+        bar.setAttribute("data-kept", localStorage.getItem("school-os:hub-list-width") ?? "");
+      bar.addEventListener("input", () => setTimeout(read, 50), { once: true });
+    });
     await grip.press("ArrowRight");
     await expect(grip).toHaveValue("18");
+    await expect(grip).toHaveAttribute("data-kept", "18");
     await drag(64);
     await expect(grip).toHaveValue("22");
     const focus = button(page, "Focus on conversation");
