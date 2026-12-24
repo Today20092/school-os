@@ -199,6 +199,15 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       c.students.setLeaving({ studentId: DEMO.student612, lastDay: null }),
     "students.undoLeaving": (c) =>
       c.students.undoLeaving({ studentId: DEMO.student612, saveId: "none" }),
+    "students.leavingGroupPreview": (c) =>
+      c.students.leavingGroupPreview({ studentIds: [DEMO.student612], lastDay: "2026-12-18" }),
+    "students.setLeavingGroup": (c) =>
+      c.students.setLeavingGroup({
+        students: [{ studentId: DEMO.student612, seen: { lastDay: null, reason: null } }],
+        lastDay: "2026-12-18",
+      }),
+    "students.undoLeavingGroup": (c) =>
+      c.students.undoLeavingGroup({ saved: [{ studentId: DEMO.student612, saveId: "none" }] }),
     "core.me": (c) => c.core.me(),
     "core.viewers": "public", // The View as list: development viewers only, empty in production.
     "core.setLanguage": (c) => c.core.setLanguage({ language: "ar" }),
@@ -1639,6 +1648,32 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       officeOnly,
       (c, f) => c.students.undoLeaving({ studentId: f.notTaught.student, saveId: "none" }),
     ],
+    "students.leavingGroupPreview": [
+      officeOnly,
+      (c, f) =>
+        c.students.leavingGroupPreview({
+          studentIds: [f.notTaught.student],
+          lastDay: "2026-12-18",
+        }),
+    ],
+    // A stale "seen" and an unknown save: the allowed are refused too, so nothing changes.
+    "students.setLeavingGroup": [
+      officeOnly,
+      (c, f) =>
+        c.students.setLeavingGroup({
+          students: [
+            { studentId: f.notTaught.student, seen: { lastDay: "2001-01-01", reason: null } },
+          ],
+          lastDay: "2026-12-18",
+        }),
+    ],
+    "students.undoLeavingGroup": [
+      officeOnly,
+      (c, f) =>
+        c.students.undoLeavingGroup({
+          saved: [{ studentId: f.notTaught.student, saveId: "none" }],
+        }),
+    ],
     "core.setLanguage": [{ ...everyone, noRole: "yes" }],
     "core.setSingleKeyShortcuts": [everyone],
     "core.setEnterToSend": [everyone],
@@ -2628,6 +2663,9 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "students.leavingPreview": "read",
     "students.setLeaving": "student.leaving",
     "students.undoLeaving": "student.leaving",
+    "students.leavingGroupPreview": "read",
+    "students.setLeavingGroup": "student.leaving",
+    "students.undoLeavingGroup": "student.leaving",
     "core.setLanguage": "self",
     "core.setSingleKeyShortcuts": "self",
     "core.setEnterToSend": "self",
@@ -3765,6 +3803,29 @@ describePostgres("forbidden calls on PostgreSQL", () => {
           const lastDay = "2027-06-02";
           const { saveId } = await c.students.setLeaving({ studentId: leaver, lastDay });
           await c.students.undoLeaving({ studentId: leaver, saveId: saveId! });
+        },
+        subject: leaver,
+      },
+      "students.setLeavingGroup": {
+        actor: DEMO.office,
+        call: async (c) => {
+          const lastDay = "2027-06-03";
+          const [row] = (await c.students.list({})).filter((r) => r.id === leaver);
+          const seen = { lastDay: row!.lastDay ?? null, reason: row!.reason ?? null };
+          await c.students.setLeavingGroup({ students: [{ studentId: leaver, seen }], lastDay });
+        },
+        subject: leaver,
+      },
+      "students.undoLeavingGroup": {
+        actor: DEMO.office,
+        call: async (c) => {
+          const [row] = (await c.students.list({})).filter((r) => r.id === leaver);
+          const seen = { lastDay: row!.lastDay ?? null, reason: row!.reason ?? null };
+          const { saved } = await c.students.setLeavingGroup({
+            students: [{ studentId: leaver, seen }],
+            lastDay: "2027-06-04",
+          });
+          await c.students.undoLeavingGroup({ saved });
         },
         subject: leaver,
       },

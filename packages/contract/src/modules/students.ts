@@ -61,7 +61,48 @@ export const LeavingResult = z.object({
 });
 export type LeavingResult = z.infer<typeof LeavingResult>;
 
-export const StudentRow = StudentSummary.extend({ parents: z.array(z.object(Name)) });
+/** A conference or lunch, with the student whose it is: for several students at once. */
+export const StudentBooking = z.object({ student: z.object(Name), booking: LeavingBooking });
+export type StudentBooking = z.infer<typeof StudentBooking>;
+
+const GroupChanges = {
+  cancelled: z.array(StudentBooking),
+  restored: z.array(StudentBooking),
+  lost: z.array(StudentBooking),
+};
+
+/** More students than one grade, and few enough for one transaction. */
+export const MAX_LEAVING = 500;
+const Saved = z.array(z.object({ studentId: PersonId, saveId: z.string() })).max(MAX_LEAVING);
+
+/** What saving this last day for all of them would do. */
+export const GroupLeavingPreview = LeavingPreview.pick({
+  stops: true,
+  stays: true,
+  familyTold: true,
+}).extend(GroupChanges);
+export type GroupLeavingPreview = z.infer<typeof GroupLeavingPreview>;
+
+export const GroupLeavingResult = z.object({
+  /** The students this save changed; give it to `undoLeavingGroup`. Empty: nothing changed. */
+  saved: Saved,
+  ...GroupChanges,
+});
+export type GroupLeavingResult = z.infer<typeof GroupLeavingResult>;
+
+export const GroupUndoResult = z.object({
+  undone: z.number().int(),
+  /** Changed again since the save, so left as they are. */
+  skipped: z.array(z.object(Name)),
+  ...GroupChanges,
+});
+export type GroupUndoResult = z.infer<typeof GroupUndoResult>;
+
+export const StudentRow = StudentSummary.extend({
+  parents: z.array(z.object(Name)),
+  /** Why, for a student with a last day. */
+  reason: LeavingReason.optional(),
+});
 export type StudentRow = z.infer<typeof StudentRow>;
 
 export const StudentDetail = StudentSummary.extend({
@@ -153,4 +194,50 @@ export const studentsProcedures = {
     .errors(apiErrors)
     .input(z.object({ studentId: PersonId, saveId: z.string() }))
     .output(LeavingResult),
+  leavingGroupPreview: postRead
+    .route({
+      method: "POST",
+      path: "/students-leaving/preview",
+      summary: "What saving one last day for these students would do. Needs managePeople",
+    })
+    .errors(apiErrors)
+    .input(z.object({ studentIds: z.array(PersonId).min(1).max(MAX_LEAVING), lastDay: LastDay }))
+    .output(GroupLeavingPreview),
+  setLeavingGroup: api
+    .route({
+      method: "PUT",
+      path: "/students-leaving",
+      summary: "Set one last day for several students, all or none. Needs managePeople",
+    })
+    .errors(apiErrors)
+    .input(
+      z.object({
+        students: z
+          .array(
+            z.object({
+              studentId: PersonId,
+              /** What the screen showed: CONFLICT, changing nothing, when it has changed since. */
+              seen: z.object({
+                lastDay: z.iso.date().nullable(),
+                reason: LeavingReason.nullable(),
+              }),
+            }),
+          )
+          .min(1)
+          .max(MAX_LEAVING),
+        lastDay: LastDay,
+        /** Left out: each student keeps the reason on record. */
+        reason: LeavingReason.optional(),
+      }),
+    )
+    .output(GroupLeavingResult),
+  undoLeavingGroup: api
+    .route({
+      method: "POST",
+      path: "/students-leaving/undo",
+      summary: "Undo a save for several students, except those changed since. Needs managePeople",
+    })
+    .errors(apiErrors)
+    .input(z.object({ saved: Saved.min(1) }))
+    .output(GroupUndoResult),
 };

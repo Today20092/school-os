@@ -353,13 +353,118 @@ test("a teacher and a parent have no Students entry and are refused", async ({ a
     const page = await as(who);
     await open(page, "/");
     await expect(page.getByRole("link", { name: "Students", exact: true })).toHaveCount(0);
-    for (const path of ["/students", "/students/student-demo-7"]) {
+    for (const path of ["/students", "/students?view=leaving", "/students/student-demo-7"]) {
       await open(page, path);
       await expect(
         page.getByText("Only staff who manage people can open this page."),
       ).toBeVisible();
       await expect(page.getByRole("main")).not.toContainText("Haddad");
       await expect(page.getByRole("button", { name: /is leaving the school/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Save for/ })).toHaveCount(0);
     }
   }
 });
+
+// Several at once (issue 949). Each role has its own grade and unticks everyone else in it, so
+// students other journeys add or use are never saved.
+for (const { who, grade, going, stays } of [
+  {
+    who: "staff-office",
+    grade: "Grade 8",
+    going: [
+      ["student-3", "Huda Zaman"],
+      ["student-20", "Noor Yilmaz"],
+    ],
+    stays: ["student-34", "Ibrahim Amin"],
+  },
+  {
+    who: "staff-principal",
+    grade: "Grade 5",
+    going: [
+      ["student-8", "Inaya Aziz"],
+      ["student-11", "Ruqayya Abdullah"],
+    ],
+    stays: ["student-12", "Yusuf Abdullah"],
+  },
+] as const) {
+  test(`@staffing ${who} sets one last day for several of a grade, and undoes it`, async ({
+    as,
+  }) => {
+    test.slow();
+    try {
+      // One of them already has a last day, to be shown before it is replaced.
+      host(going[1][0], "set-leaving-date", "--on", "2027-05-01");
+      const page = await as(who);
+      const main = page.getByRole("main");
+      await open(page, "/students");
+      await main.getByRole("link", { name: "Several are leaving" }).click();
+      await expect(
+        main.getByRole("heading", { level: 1, name: "Several are leaving" }),
+      ).toBeVisible();
+      // The highest grade is chosen to start with, and everyone in it.
+      const grades = main.getByRole("group", { name: "Grade" });
+      await expect(grades.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+      await expect(main.getByRole("button", { name: /^Save for \d+ students$/ })).toBeVisible();
+      await grades.getByRole("button", { name: grade, exact: true }).click();
+      const boxes = main.getByRole("list", { name: "Who is leaving" }).getByRole("checkbox");
+      await expect(boxes.first()).toBeChecked();
+      await expect(boxes.and(main.locator('[aria-checked="false"]'))).toHaveCount(0);
+      const names = [...going.map(([, name]) => name), stays[1]];
+      // Everyone another journey may have put in the grade.
+      for (const box of await boxes.all()) {
+        const label = await main
+          .locator(`label[for="${await box.getAttribute("id")}"]`)
+          .innerText();
+        if (!names.some((name) => label.includes(name))) await box.click();
+      }
+      await expect(main.getByRole("button", { name: "Save for 3 students" })).toBeVisible();
+      await expect(main.getByText("Last day is already Apr 30, 2027")).toBeVisible();
+
+      // Pressing a name leaves them out, by keyboard too.
+      const out = main.getByRole("checkbox", { name: new RegExp(stays[1]) });
+      await out.focus();
+      await page.keyboard.press("Space");
+      await expect(out).not.toBeChecked();
+      const save = main.getByRole("button", { name: "Save for 2 students" });
+      const date = main.getByLabel("Last day at school");
+      await expect(main.getByRole("button", { name: "Graduated" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      // No date is said by the field, and nothing can be saved.
+      for (const wrong of ["", "1999-01-01"]) {
+        await date.fill(wrong);
+        await expect(date).toHaveAccessibleDescription("Enter a date from 2000 to 2100.");
+        await expect(save).toBeDisabled();
+      }
+      await date.fill("2026-12-08");
+      await expect(date).not.toHaveAttribute("aria-invalid", "true");
+      await expect(main.getByText("2 students are off class lists and attendance.")).toBeVisible();
+      await expect(main.getByText("1 student already has a last day.")).toBeVisible();
+      // Counts first, the names on request.
+      const stops = main.locator("summary", { hasText: /news and alerts|school news/ }).first();
+      await stops.click();
+      await expect(main.locator("details[open] li").first()).toBeVisible();
+
+      await save.click();
+      await expect(main.getByText("Last day saved for 2 students")).toBeVisible();
+      const undo = main.getByRole("button", { name: "Undo", exact: true });
+      await expect(undo).toBeFocused();
+
+      await main.getByRole("link", { name: /^Left the school/ }).click();
+      for (const [id] of going)
+        await expect(main.locator(`[data-student="${id}"]`)).toContainText("Last day Dec 8, 2026");
+      await expect(main.locator(`[data-student="${stays[0]}"]`)).toHaveCount(0);
+
+      // Undo is here too, and puts each back as they were.
+      await undo.click();
+      await expect(main.getByText("Undone for 2 students")).toBeVisible();
+      await expect(undo).toHaveCount(0);
+      await expect(main.locator(`[data-student="${going[0][0]}"]`)).toHaveCount(0);
+      await open(page, `/students/${going[1][0]}`);
+      await expect(main.getByText("Last day is Apr 30, 2027")).toBeVisible();
+    } finally {
+      for (const [id] of going) host(id, "enable-person");
+    }
+  });
+}

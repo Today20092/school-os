@@ -8,6 +8,7 @@ import {
   eq,
   inArray,
   ne,
+  notInArray,
   or,
   sql,
   TransactionRollbackError,
@@ -25,7 +26,7 @@ import {
 import { addDays, schoolToday } from "./clock.ts";
 import { peopleById, sectionsWhere } from "./core.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
-import { changeLeaving } from "./leaving.ts";
+import { changeLeaving, changeLeavings } from "./leaving.ts";
 import { recipients } from "./messaging.ts";
 import { approved, personNameMatches } from "./search-names.ts";
 
@@ -56,11 +57,11 @@ const isStudent = arrayContains(t.person.roles, ["student"]);
 const byName = [asc(t.person.familyName), asc(t.person.givenName), asc(t.person.id)];
 
 /**
- * Which of this student's parents stop getting news once they are gone, and which still do, for
+ * Which of these students' parents stop getting news once they are gone, and which still do, for
  * other children who are still at the school on that day. Staff parents keep staff news, so are
  * not said to stop.
  */
-async function families(db: SchoolDb, studentId: PersonId, day: string) {
+async function families(db: SchoolDb, studentIds: PersonId[], day: string) {
   const g = t.guardianship;
   const parents = await db
     .select({ person: t.person })
@@ -68,10 +69,16 @@ async function families(db: SchoolDb, studentId: PersonId, day: string) {
     .innerJoin(t.person, eq(t.person.id, g.guardianId))
     // Only those who get this child's notices can stop getting them.
     .where(
-      and(eq(g.studentId, studentId), eq(g.receivesNotices, true), eq(t.person.disabled, false)),
+      and(
+        inArray(g.studentId, studentIds),
+        eq(g.receivesNotices, true),
+        eq(t.person.disabled, false),
+      ),
     )
     .orderBy(...byName);
-  const others = parents.length
+  // A parent of two of them is one parent.
+  const each = [...new Map(parents.map((p) => [p.person.id, p])).values()];
+  const others = each.length
     ? await db
         .select({ parentId: g.guardianId, child: t.person })
         .from(g)
@@ -79,11 +86,12 @@ async function families(db: SchoolDb, studentId: PersonId, day: string) {
         .where(
           and(
             isStudent,
-            ne(t.person.id, studentId),
+            // Brothers and sisters leaving in the same save don't count.
+            notInArray(t.person.id, studentIds),
             eq(g.receivesNotices, true),
             inArray(
               g.guardianId,
-              parents.map((p) => p.person.id),
+              each.map((p) => p.person.id),
             ),
           ),
         )
@@ -94,7 +102,7 @@ async function families(db: SchoolDb, studentId: PersonId, day: string) {
     string,
     { parents: ReturnType<typeof name>[]; children: ReturnType<typeof name>[] }
   >();
-  for (const { person } of parents) {
+  for (const { person } of each) {
     const children = others
       .filter((o) => o.parentId === person.id && isAtSchool(o.child, day))
       .map((o) => name(o.child));
@@ -108,6 +116,34 @@ async function families(db: SchoolDb, studentId: PersonId, day: string) {
     stays.set(key, group);
   }
   return { stops, stays: [...stays.values()] };
+}
+
+/** Runs the save itself, then rolls it back: what it says is what saving does. */
+async function dryRun<T>(db: SchoolDb, run: (tx: SchoolDb) => Promise<T>) {
+  const result: { value?: T } = {};
+  await db
+    .transaction(async (tx) => {
+      result.value = await run(tx);
+      tx.rollback();
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof TransactionRollbackError)) throw error;
+    });
+  return result.value;
+}
+
+type Group = Awaited<ReturnType<typeof changeLeavings>>;
+
+/** Each booking with whose it is, students by name, for the screen. */
+function groupChanges({ students }: Group) {
+  const sorted = students.toSorted(
+    (a, b) =>
+      a.student.familyName.localeCompare(b.student.familyName) ||
+      a.student.givenName.localeCompare(b.student.givenName),
+  );
+  const of = (key: "cancelled" | "restored" | "lost") =>
+    sorted.flatMap((s) => s[key].map((booking) => ({ student: name(s.student), booking })));
+  return { cancelled: of("cancelled"), restored: of("restored"), lost: of("lost") };
 }
 
 /** One change to a student's last day, its notices stored with it. */
@@ -181,10 +217,22 @@ export const students = {
           .orderBy(...byName)
       : [];
     const parents = groupBy(links, (l) => l.studentId);
-    return rows.map((r) => ({
-      ...summary(r, today),
-      parents: (parents.get(r.id) ?? []).map((l) => name(l.person)),
-    }));
+    const leaving = rows.filter((r) => r.leftOn).map((r) => r.id);
+    const reasons = leaving.length
+      ? await db
+          .select({ studentId: t.studentLeaving.studentId, reason: t.studentLeaving.reason })
+          .from(t.studentLeaving)
+          .where(inArray(t.studentLeaving.studentId, leaving))
+      : [];
+    const why = new Map(reasons.map((r) => [r.studentId, r.reason]));
+    return rows.map((r) => {
+      const reason = why.get(r.id);
+      return {
+        ...summary(r, today),
+        ...(reason && { reason }),
+        parents: (parents.get(r.id) ?? []).map((l) => name(l.person)),
+      };
+    });
   }),
 
   leavingPreview: os.students.leavingPreview.handler(async ({ context, input }) => {
@@ -192,22 +240,15 @@ export const students = {
     can.manageStudents(viewer);
     const { studentId } = input;
     const leftOn = addDays(input.lastDay, 1);
-    // The save itself, then rolled back: what it says is what saving does.
-    let done: Awaited<ReturnType<typeof changeLeaving>>;
-    await db
-      .transaction(async (tx) => {
-        done = await changeLeaving(tx, { actorId: viewer.id, studentId, leftOn });
-        tx.rollback();
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof TransactionRollbackError)) throw error;
-      });
+    const done = await dryRun(db, (tx) =>
+      changeLeaving(tx, { actorId: viewer.id, studentId, leftOn }),
+    );
     if (!done || done === "changed") throw new ORPCError("NOT_FOUND");
     const today = await schoolToday(db);
     const { cancelled, restored, lost, familyTold } = done;
     return {
       familyTold,
-      ...(await families(db, studentId, leftOn > today ? leftOn : today)),
+      ...(await families(db, [studentId], leftOn > today ? leftOn : today)),
       cancelled,
       restored,
       lost,
@@ -232,6 +273,75 @@ export const students = {
       actorId: context.viewer.id,
       studentId: input.studentId,
       undoOf: input.saveId,
+    });
+  }),
+
+  leavingGroupPreview: os.students.leavingGroupPreview.handler(async ({ context, input }) => {
+    const { db, viewer } = context;
+    can.manageStudents(viewer);
+    const ids = [...new Set(input.studentIds)];
+    const leftOn = addDays(input.lastDay, 1);
+    const done = await dryRun(db, (tx) =>
+      changeLeavings(
+        tx,
+        viewer.id,
+        ids.map((studentId) => ({ studentId, leftOn })),
+      ),
+    );
+    if (!done || done.refused.size) throw new ORPCError("NOT_FOUND");
+    const today = await schoolToday(db);
+    return {
+      familyTold: done.students.some((s) => s.familyTold),
+      ...(await families(db, ids, leftOn > today ? leftOn : today)),
+      ...groupChanges(done),
+    };
+  }),
+
+  setLeavingGroup: os.students.setLeavingGroup.handler(({ context, input }) => {
+    can.manageStudents(context.viewer);
+    const { lastDay, reason } = input;
+    const inputs = [...new Map(input.students.map((s) => [s.studentId, s])).values()].map(
+      ({ studentId, seen }) => ({
+        studentId,
+        leftOn: addDays(lastDay, 1),
+        reason,
+        seen: { leftOn: seen.lastDay && addDays(seen.lastDay, 1), reason: seen.reason },
+      }),
+    );
+    // Everyone or nobody: a refusal rolls all of it back.
+    return context.db.transaction(async (tx) => {
+      const done = await changeLeavings(tx, context.viewer.id, inputs);
+      const why = [...done.refused.values()];
+      if (why.includes("missing")) throw new ORPCError("NOT_FOUND");
+      if (why.length) throw new ORPCError("CONFLICT");
+      if (done.notices.length) await context.storeNotices?.(tx, done.notices);
+      return {
+        saved: done.students.flatMap((s) =>
+          s.saveId ? [{ studentId: s.student.id, saveId: s.saveId }] : [],
+        ),
+        ...groupChanges(done),
+      };
+    });
+  }),
+
+  undoLeavingGroup: os.students.undoLeavingGroup.handler(({ context, input }) => {
+    can.manageStudents(context.viewer);
+    const inputs = [...new Map(input.saved.map((s) => [s.studentId, s])).values()].map(
+      ({ studentId, saveId }) => ({ studentId, undoOf: saveId }),
+    );
+    return context.db.transaction(async (tx) => {
+      const done = await changeLeavings(tx, context.viewer.id, inputs);
+      if ([...done.refused.values()].includes("missing")) throw new ORPCError("NOT_FOUND");
+      if (done.notices.length) await context.storeNotices?.(tx, done.notices);
+      // Those changed since keep their later change; the screen names them.
+      const skipped = done.refused.size
+        ? await tx
+            .select()
+            .from(t.person)
+            .where(inArray(t.person.id, [...done.refused.keys()]))
+            .orderBy(...byName)
+        : [];
+      return { undone: done.students.length, skipped: skipped.map(name), ...groupChanges(done) };
     });
   }),
 

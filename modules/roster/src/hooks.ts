@@ -286,6 +286,31 @@ export function useSetLeaving() {
   return useMutation(api.students.setLeaving.mutationOptions({ onSettled }));
 }
 
+/** What saving `lastDay` for all of them would do (issue 949). */
+export function useGroupLeavingPreview(studentIds: PersonId[], lastDay: string | undefined) {
+  const api = useApi();
+  return useQuery({
+    ...api.students.leavingGroupPreview.queryOptions({
+      input: { studentIds, lastDay: lastDay ?? "" },
+    }),
+    enabled: lastDay !== undefined && studentIds.length > 0,
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+export function useSetLeavingGroup() {
+  const api = useApi();
+  const onSettled = useRefreshAll();
+  return useMutation(api.students.setLeavingGroup.mutationOptions({ onSettled }));
+}
+
+export function useUndoLeavingGroup() {
+  const api = useApi();
+  const onSettled = useRefreshAll();
+  return useMutation(api.students.undoLeavingGroup.mutationOptions({ onSettled }));
+}
+
 export function useUndoLeaving() {
   const api = useApi();
   const onSettled = useRefreshAll();
