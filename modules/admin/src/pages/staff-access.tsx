@@ -259,6 +259,12 @@ function GiveRoleDialog({
   const onlyFull =
     !!grant && !!role?.full && grants.filter((g) => g.roleId === role.id).length === 1;
 
+  // Not `mutate`'s own `onSuccess`: that is dropped when this dialog goes first, as it does once
+  // the person's new roles move them to another list on the page (issue 998). A failure shows below.
+  const saved = () => {
+    toast.add({ title: t("permissions.saved", { name }), type: "success" });
+    onClose();
+  };
   const submit = () => {
     if (!role) {
       setMissing(t("permissions.pickRole"));
@@ -269,15 +275,7 @@ function GiveRoleDialog({
       setMissing(t(pick));
       return;
     }
-    give.mutate(
-      { roleId: role.id, personId: person.id, scope },
-      {
-        onSuccess: () => {
-          toast.add({ title: t("permissions.saved", { name }), type: "success" });
-          onClose();
-        },
-      },
-    );
+    give.mutateAsync({ roleId: role.id, personId: person.id, scope }).then(saved, () => undefined);
   };
 
   return (
@@ -368,15 +366,9 @@ function GiveRoleDialog({
                 className="sm:me-auto"
                 disabled={take.isPending}
                 onClick={() =>
-                  take.mutate(
-                    { roleId: grant.roleId, personId: person.id },
-                    {
-                      onSuccess: () => {
-                        toast.add({ title: t("permissions.saved", { name }), type: "success" });
-                        onClose();
-                      },
-                    },
-                  )
+                  take
+                    .mutateAsync({ roleId: grant.roleId, personId: person.id })
+                    .then(saved, () => undefined)
                 }
               >
                 {t("permissions.takeRole")}
