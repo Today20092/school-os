@@ -507,6 +507,8 @@ function OneGroup({ groupId }: { groupId: string }) {
     families.data?.students.map((f) => [f.student.id, list(f.guardians.map(personName))]),
   );
   const mayMessage = !!families.data?.students.some((f) => f.guardians.length);
+  // Holds the button's place: a row that came later would move the page under a press (issue 998).
+  const mayMessageSoon = families.isLoading && group.studentIds.length > 0;
   const loadError = (q: { error: unknown; refetch: () => unknown }) => (
     <QueryError kind={errorKind(q.error)} onRetry={() => void q.refetch()} />
   );
@@ -678,8 +680,13 @@ function OneGroup({ groupId }: { groupId: string }) {
         {families.data && !families.data.some && !mayMessage && students.length > 0 && (
           <p className="text-sm text-muted-foreground">{t("groups.noFamily")}</p>
         )}
-        {(mayMessage || manages) && (
+        {(mayMessage || mayMessageSoon || manages) && (
           <div className="flex flex-wrap gap-2">
+            {mayMessageSoon && (
+              <Button variant="outline" disabled>
+                {t("groups.messageFamilies")}
+              </Button>
+            )}
             {mayMessage && (
               <Link
                 to="/inbox"

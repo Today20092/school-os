@@ -127,9 +127,22 @@ test("a teaching assistant opens only the classes the principal chose, and none 
   await giving.getByRole("radio", { name: "Some classes" }).check();
   await giving.getByRole("checkbox", { name: /^Chemistry/ }).check();
   await giving.getByRole("checkbox", { name: /^US Government/ }).check();
+  // Her new role takes the pop-up's button away as soon as the lists reload. "Saved" still shows when
+  // the rest of the reload is slower than that (issue 998).
+  const me = "**/rpc/core/me";
+  let answer = () => {};
+  const rest = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await principal.route(me, async (route) => {
+    await rest;
+    await route.continue();
+  });
   await giving.getByRole("button", { name: "Give a role" }).click();
-  await expect(toast(principal, /^Saved\. Hana Saleh sees the change/)).toBeVisible();
   await expect(giving).toHaveCount(0);
+  answer();
+  await expect(toast(principal, /^Saved\. Hana Saleh sees the change/)).toBeVisible();
+  await principal.unroute(me);
 
   await expectClass(assistant, ...chemistry, true);
   await expectClass(assistant, ...government, true);

@@ -540,6 +540,11 @@ export function StudentsDialog({
 }) {
   const { t, i18n } = useTranslation();
   const candidates = useGroupCandidates(group.id);
+  // The list kept from before can be out of date, and ticks made on it would change when the fresh
+  // one comes (issue 998). Once shown it stays: a later refresh doesn't take it away.
+  const [fresh, setFresh] = useState(false);
+  if (!fresh && candidates.isSuccess && candidates.fetchStatus === "idle") setFresh(true);
+  const listed = fresh ? candidates.data : undefined;
   const change = useChangeStudents();
   const [kept, keep] = useKept(`group-students:${group.id}`, StudentsDraft);
   const [filter, setFilter] = useState("");
@@ -547,17 +552,17 @@ export function StudentsDialog({
   const sent = kept?.sent;
   const locked = !!sent || change.isPending;
 
-  const inGroup = new Set(candidates.data?.inGroup);
-  const offered = new Set(candidates.data?.students.map((p) => p.id));
+  const inGroup = new Set(listed?.inGroup);
+  const offered = new Set(listed?.students.map((p) => p.id));
   const add = (kept?.add ?? []).filter((id) => offered.has(id) && !inGroup.has(id));
   const remove = (kept?.remove ?? []).filter((id) => inGroup.has(id));
   const chosen = new Set([...inGroup].filter((id) => !remove.includes(id)).concat(add));
   const count = group.studentIds.length - remove.length + add.length;
   // Chosen first, as they were when the list opened or the search changed: a tick never moves a row.
   const [first, setFirst] = useState<ReadonlySet<PersonId>>();
-  if (!first && candidates.data) setFirst(chosen);
+  if (!first && listed) setFirst(chosen);
   const wanted = searchKey(filter);
-  const shown = candidates.data?.students
+  const shown = listed?.students
     .filter((p) => searchKey(searchText(p)).includes(wanted))
     .toSorted(
       (a, b) =>
@@ -610,13 +615,13 @@ export function StudentsDialog({
             </DialogTitle>
             <DialogDescription>{t("groups.newFamiliesMessage")}</DialogDescription>
           </DialogHeader>
-          {!candidates.data ? (
+          {!listed ? (
             candidates.isError ? (
               <QueryError kind={errorKind(candidates.error)} onRetry={candidates.refetch} />
             ) : (
               <ListSkeleton rows={3} />
             )
-          ) : candidates.data.students.length === 0 ? (
+          ) : listed.students.length === 0 ? (
             <p className="rounded-xl border border-dashed p-4 text-muted-foreground">
               {t("groups.noStudentsToAdd")}
             </p>
@@ -676,7 +681,7 @@ export function StudentsDialog({
                 {t("groups.discard")}
               </Button>
             )}
-            <Button type="submit" disabled={change.isPending || !candidates.data}>
+            <Button type="submit" disabled={change.isPending || !listed}>
               {sent ? t("groups.tryAgain") : t("groups.saveStudents", { count })}
             </Button>
           </DialogFooter>

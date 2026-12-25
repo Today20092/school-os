@@ -25,7 +25,14 @@ const journeys = {
   expect: { timeout: 20_000 },
   // A service worker that takes over a page just as a test calls `page.route` can leave the route
   // ignored, so a "lost" save really arrives (issue 742). server.offline-shell.e2e.ts tests the worker.
-  use: { viewport: { width: 1280, height: 800 }, serviceWorkers: "block" as const },
+  use: {
+    viewport: { width: 1280, height: 800 },
+    serviceWorkers: "block" as const,
+    // Without a limit of its own, a click that waits forever uses up the whole test and hides its step
+    // (issue 998). Longer than `expect` waits, so it never fails a step that a check would still pass.
+    actionTimeout: 30_000,
+    trace: "retain-on-failure" as const,
+  },
 };
 
 export default defineConfig({
