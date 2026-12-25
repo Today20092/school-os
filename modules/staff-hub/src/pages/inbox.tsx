@@ -33,6 +33,7 @@ import { Composer } from "./composer.tsx";
 import type { Go } from "./conversation.tsx";
 import { Message } from "./message.tsx";
 import { Choice, Face, Failure, Loading, Modal, useHub } from "./parts.tsx";
+import { TopicCardMenu } from "./topic-actions.tsx";
 
 const filters = [
   "all",
@@ -207,70 +208,77 @@ const TopicRow = memo(function TopicRow({
     : text || latest?.poll?.question || latest?.files[0]?.name;
   return (
     <li className="[contain-intrinsic-size:auto_68px] [content-visibility:auto] [overflow-clip-margin:4px] not-supports-[overflow-clip-margin:4px]:[content-visibility:visible]">
-      <Button
-        variant="ghost"
-        className={cn(
-          // Inset: a full-width row in a scrolling list has no room for an outer ring.
-          "h-auto w-full items-start justify-start gap-2.5 rounded-none px-4 py-3 text-start font-normal focus-visible:ring-inset",
-          current && "bg-accent",
-          d.preferences.density === "compact" && "py-2",
-        )}
-        aria-current={current ? "page" : undefined}
-        onClick={() => open(h.id)}
-        onPointerEnter={current ? undefined : () => prefetch.soon(h.id)}
-        onPointerLeave={prefetch.cancel}
-        onPointerDown={current ? undefined : () => prefetch.now(h.id)}
-        onFocus={current ? undefined : () => prefetch.soon(h.id)}
-      >
-        {user ? (
-          <Face id={user} />
-        ) : (
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
-            <HashIcon aria-hidden />
-          </span>
-        )}
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <bdi
-              className={cn(
-                "min-w-0 flex-1 truncate text-sm",
-                h.unread ? "font-semibold" : "font-medium",
-              )}
-            >
-              {title(h)}
-            </bdi>
-            {(h.personalPin || h.pinned) && (
-              <PinIcon aria-label={t("pinned")} className="size-3.5 text-muted-foreground" />
-            )}
-            {h.muted && (
-              <BellOffIcon aria-label={t("muted")} className="size-3.5 text-muted-foreground" />
-            )}
-            {latest && (
-              <time className="text-xs text-muted-foreground tabular-nums" dateTime={latest.sentAt}>
-                {when(latest.sentAt)}
-              </time>
-            )}
-          </span>
-          <span className="flex min-w-0 items-center justify-between gap-2">
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-              {h.resolvedAt && t("resolved") + " · "}
-              <bdi>{channel}</bdi>
-              {latest &&
-                " · " + (latest.authorId === d.viewerId ? t("you") : name(latest.authorId))}
-            </span>
-            {h.unread > 0 && <Badge aria-label={t("readCount", { n: h.unread })}>{h.unread}</Badge>}
-          </span>
-          {d.preferences.previews && preview && (
-            <bdi className="block truncate text-sm text-muted-foreground">
-              {h.summary || preview}
-            </bdi>
+      <TopicCardMenu topic={h} topicId={h.id} label={title(h)} open={open}>
+        <Button
+          variant="ghost"
+          className={cn(
+            // Inset: a full-width row in a scrolling list has no room for an outer ring.
+            "h-auto min-w-0 flex-1 items-start justify-start gap-2.5 rounded-none px-4 py-3 text-start font-normal focus-visible:ring-inset",
+            current && "bg-accent",
+            d.preferences.density === "compact" && "py-2",
           )}
-        </span>
-        <ChevronRightIcon
-          aria-hidden
-          className="mt-0.5 hidden text-muted-foreground rtl:rotate-180"
-        />
-      </Button>
+          aria-current={current ? "page" : undefined}
+          onClick={() => open(h.id)}
+          onPointerEnter={current ? undefined : () => prefetch.soon(h.id)}
+          onPointerLeave={prefetch.cancel}
+          onPointerDown={current ? undefined : () => prefetch.now(h.id)}
+          onFocus={current ? undefined : () => prefetch.soon(h.id)}
+        >
+          {user ? (
+            <Face id={user} />
+          ) : (
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
+              <HashIcon aria-hidden />
+            </span>
+          )}
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <bdi
+                className={cn(
+                  "min-w-0 flex-1 truncate text-sm",
+                  h.unread ? "font-semibold" : "font-medium",
+                )}
+              >
+                {title(h)}
+              </bdi>
+              {(h.personalPin || h.pinned) && (
+                <PinIcon aria-label={t("pinned")} className="size-3.5 text-muted-foreground" />
+              )}
+              {h.muted && (
+                <BellOffIcon aria-label={t("muted")} className="size-3.5 text-muted-foreground" />
+              )}
+              {latest && (
+                <time
+                  className="text-xs text-muted-foreground tabular-nums"
+                  dateTime={latest.sentAt}
+                >
+                  {when(latest.sentAt)}
+                </time>
+              )}
+            </span>
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {h.resolvedAt && t("resolved") + " · "}
+                <bdi>{channel}</bdi>
+                {latest &&
+                  " · " + (latest.authorId === d.viewerId ? t("you") : name(latest.authorId))}
+              </span>
+              {h.unread > 0 && (
+                <Badge aria-label={t("readCount", { n: h.unread })}>{h.unread}</Badge>
+              )}
+            </span>
+            {d.preferences.previews && preview && (
+              <bdi className="block truncate text-sm text-muted-foreground">
+                {h.summary || preview}
+              </bdi>
+            )}
+          </span>
+          <ChevronRightIcon
+            aria-hidden
+            className="mt-0.5 hidden text-muted-foreground rtl:rotate-180"
+          />
+        </Button>
+      </TopicCardMenu>
     </li>
   );
 });
@@ -346,7 +354,12 @@ export function Activity({
             const opened = reply?.id === m.id;
             return (
               <li key={m.id} className="min-w-0 py-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <TopicCardMenu
+                  topicId={m.topicId}
+                  label={title(row)}
+                  open={open}
+                  className="text-xs text-muted-foreground"
+                >
                   <Button
                     variant="link"
                     className="h-7 min-w-0 shrink justify-start px-0"
@@ -363,7 +376,7 @@ export function Activity({
                     </span>
                   </Button>
                   <span className="ms-auto shrink-0">{dateOf(m.sentAt)}</span>
-                </div>
+                </TopicCardMenu>
                 {row.decision && (
                   <p className="my-1 border-s-2 ps-2 text-sm wrap-anywhere">
                     <span className="font-medium">{t("resolutionSummary")} </span>

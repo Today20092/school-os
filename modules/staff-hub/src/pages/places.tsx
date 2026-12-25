@@ -8,6 +8,7 @@ import { QueryError } from "@school-os/ui/components/query-error";
 import { cn } from "@school-os/ui/lib/utils";
 import { useFront, useInbox, useTopicState } from "../hooks.ts";
 import { Face, Failure, Loading, useHub } from "./parts.tsx";
+import { TopicCardMenu } from "./topic-actions.tsx";
 
 type Go = {
   /** Open one exact message or conversation, unfolding its channel. */
@@ -124,34 +125,44 @@ function NeedsYou({ open }: { open: Go["open"] }) {
                     : t("whyMentioned");
             return (
               <li key={item.topicId} className="flex flex-wrap items-center gap-x-2 pe-2">
-                <Button
-                  ref={item.topicId === restored ? focus : undefined}
-                  variant="ghost"
-                  className={cn(row, "min-w-0 flex-1 basis-64 whitespace-normal")}
-                  onClick={() =>
-                    open({ channel: item.channelId ?? undefined, message: item.messageId })
-                  }
+                <TopicCardMenu
+                  topicId={item.topicId}
+                  label={who}
+                  open={(topic) => open({ topic })}
+                  className="flex-1 basis-64"
                 >
-                  <Face id={item.authorId} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-baseline justify-between gap-2">
+                  <Button
+                    ref={item.topicId === restored ? focus : undefined}
+                    variant="ghost"
+                    className={cn(row, "min-w-0 flex-1 basis-64 whitespace-normal")}
+                    onClick={() =>
+                      open({ channel: item.channelId ?? undefined, message: item.messageId })
+                    }
+                  >
+                    <Face id={item.authorId} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span
+                          dir="auto"
+                          className="truncate font-semibold [text-align:-webkit-match-parent]"
+                        >
+                          {who}
+                        </span>
+                        <time className="text-xs text-muted-foreground" dateTime={item.sentAt}>
+                          {when(item.sentAt)}
+                        </time>
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{why}</span>
                       <span
                         dir="auto"
-                        className="truncate font-semibold [text-align:-webkit-match-parent]"
+                        className="truncate text-sm [text-align:-webkit-match-parent]"
                       >
-                        {who}
+                        {item.excerpt || t("file")}
                       </span>
-                      <time className="text-xs text-muted-foreground" dateTime={item.sentAt}>
-                        {when(item.sentAt)}
-                      </time>
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">{why}</span>
-                    <span dir="auto" className="truncate text-sm [text-align:-webkit-match-parent]">
-                      {item.excerpt || t("file")}
-                    </span>
-                  </span>
-                  {arrow}
-                </Button>
+                    {arrow}
+                  </Button>
+                </TopicCardMenu>
                 {item.kind !== "reply" && (
                   <Button
                     size="sm"
@@ -245,33 +256,44 @@ export function Front({ go }: { go: Go }) {
               const latest = p.latest;
               return (
                 <li key={p.id}>
-                  <Button variant="ghost" className={row} onClick={() => go.open({ topic: p.id })}>
-                    {other && <Face id={other} />}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span
-                        dir="auto"
-                        className={cn(
-                          "truncate [text-align:-webkit-match-parent]",
-                          p.unread && "font-semibold",
-                        )}
-                      >
-                        {title(p)}
-                      </span>
-                      {latest && d.preferences.previews && (
+                  <TopicCardMenu
+                    topic={p}
+                    topicId={p.id}
+                    label={title(p)}
+                    open={(topic) => go.open({ topic })}
+                  >
+                    <Button
+                      variant="ghost"
+                      className={cn(row, "min-w-0 flex-1")}
+                      onClick={() => go.open({ topic: p.id })}
+                    >
+                      {other && <Face id={other} />}
+                      <span className="flex min-w-0 flex-1 flex-col">
                         <span
                           dir="auto"
-                          className="truncate text-xs text-muted-foreground [text-align:-webkit-match-parent]"
+                          className={cn(
+                            "truncate [text-align:-webkit-match-parent]",
+                            p.unread && "font-semibold",
+                          )}
                         >
-                          {latest.authorId === d.viewerId ? t("you") : name(latest.authorId)}
-
-                          {": "}
-                          <bdi>{latest.deleted ? t("deleted") : latest.body || t("file")}</bdi>
+                          {title(p)}
                         </span>
-                      )}
-                    </span>
-                    <Count n={p.muted ? 0 : p.unread} />
-                    {arrow}
-                  </Button>
+                        {latest && d.preferences.previews && (
+                          <span
+                            dir="auto"
+                            className="truncate text-xs text-muted-foreground [text-align:-webkit-match-parent]"
+                          >
+                            {latest.authorId === d.viewerId ? t("you") : name(latest.authorId)}
+
+                            {": "}
+                            <bdi>{latest.deleted ? t("deleted") : latest.body || t("file")}</bdi>
+                          </span>
+                        )}
+                      </span>
+                      <Count n={p.muted ? 0 : p.unread} />
+                      {arrow}
+                    </Button>
+                  </TopicCardMenu>
                 </li>
               );
             })}
@@ -313,15 +335,22 @@ function Unfolded({
     >
       {inbox.data.topics.map((h) => (
         <li key={h.id}>
-          <Button
-            variant={h.id === topic ? "secondary" : "ghost"}
-            className={cn(row, "min-h-9")}
-            aria-current={h.id === topic ? "page" : undefined}
-            onClick={() => open({ channel, topic: h.id })}
+          <TopicCardMenu
+            topic={h}
+            topicId={h.id}
+            label={title(h)}
+            open={(id) => open({ channel, topic: id })}
           >
-            <bdi className={cn("min-w-0 truncate", h.unread && "font-semibold")}>{title(h)}</bdi>
-            <Count n={h.muted ? 0 : h.unread} />
-          </Button>
+            <Button
+              variant={h.id === topic ? "secondary" : "ghost"}
+              className={cn(row, "min-h-9 min-w-0 flex-1")}
+              aria-current={h.id === topic ? "page" : undefined}
+              onClick={() => open({ channel, topic: h.id })}
+            >
+              <bdi className={cn("min-w-0 truncate", h.unread && "font-semibold")}>{title(h)}</bdi>
+              <Count n={h.muted ? 0 : h.unread} />
+            </Button>
+          </TopicCardMenu>
         </li>
       ))}
     </ul>
@@ -445,19 +474,26 @@ export function Places({
           {people.data.topics.map((p) => {
             const other = p.participants.find((id: PersonId) => id !== d.viewerId);
             return (
-              <Button
+              <TopicCardMenu
                 key={p.id}
-                variant={p.id === topic ? "secondary" : "ghost"}
-                className={row}
-                aria-current={p.id === topic ? "page" : undefined}
-                onClick={() => go.open({ topic: p.id })}
+                topic={p}
+                topicId={p.id}
+                label={title(p)}
+                open={(id) => go.open({ topic: id })}
               >
-                {other && <Face id={other} />}
-                <bdi className={cn("min-w-0 truncate", p.unread && "font-semibold")}>
-                  {title(p)}
-                </bdi>
-                <Count n={p.muted ? 0 : p.unread} />
-              </Button>
+                <Button
+                  variant={p.id === topic ? "secondary" : "ghost"}
+                  className={cn(row, "min-w-0 flex-1")}
+                  aria-current={p.id === topic ? "page" : undefined}
+                  onClick={() => go.open({ topic: p.id })}
+                >
+                  {other && <Face id={other} />}
+                  <bdi className={cn("min-w-0 truncate", p.unread && "font-semibold")}>
+                    {title(p)}
+                  </bdi>
+                  <Count n={p.muted ? 0 : p.unread} />
+                </Button>
+              </TopicCardMenu>
             );
           })}
         </Section>

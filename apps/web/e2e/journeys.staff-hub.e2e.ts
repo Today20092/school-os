@@ -20,6 +20,153 @@ const places = (page: Page) => page.getByRole("navigation", { name: "Staff Hub p
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true });
 
+test("Staff Hub context menus offer quick reactions and permitted conversation actions (issue 752)", async ({
+  as,
+}) => {
+  const principal = await as("staff-principal");
+  const teacher = await as("staff-math");
+  await open(principal, "/staff-hub?channel=staff");
+  const title = `Journey 752 ${crypto.randomUUID().slice(0, 8)}`;
+  const body = `${title} https://example.com/context-menu`;
+  const directory = z.object({
+    channels: z.array(z.object({ id: z.string(), audience: z.string() })),
+  });
+  const staff = directory
+    .parse(await call(principal, "directory", {}))
+    .channels.find((c) => c.id === "staff");
+  if (!staff) throw new Error("All staff channel is missing");
+  const { topicId } = await send(
+    principal,
+    "staff-principal",
+    { kind: "channel", channelId: staff.id, audience: staff.audience, title },
+    body,
+    ["staff-math"],
+  );
+  const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+  await open(teacher, "/staff-hub");
+  const card = needs(teacher).getByRole("listitem").filter({ hasText: title });
+  const cardLink = card.getByRole("button").first();
+  await cardLink.press("Shift+F10");
+  await expect(item(teacher, "Pin for me")).toBeFocused();
+  await teacher.keyboard.press("ArrowDown");
+  await expect(item(teacher, "Mute")).toBeFocused();
+  await expect(item(teacher, "Rename")).toHaveCount(0);
+  await teacher.keyboard.press("Escape");
+  await expect(cardLink).toBeFocused();
+
+  const conversation = `/staff-hub?channel=staff&topic=${topicId}`;
+  await open(teacher, conversation);
+  const message = teacher.getByRole("article").filter({ hasText: title });
+  const words = message.getByText(title, { exact: false }).last();
+  const menu = teacher.getByRole("menu");
+  await words.hover();
+  await expect(message.getByRole("button", { name: "React with 👍" })).toBeVisible();
+  await words.click({ button: "right", position: { x: 8, y: 8 } });
+  await expect(menu).toBeVisible();
+  const expected = await words.boundingBox();
+  const actual = await menu.boundingBox();
+  if (!expected || !actual) throw new Error("No message or menu bounds");
+  expect(actual.x).toBeLessThanOrEqual(expected.x + 20);
+  expect(actual.x + actual.width).toBeGreaterThan(expected.x);
+  await item(teacher, "React with 👍").click();
+  await expect(message.getByRole("button", { name: "👍 · 1 reaction" })).toBeVisible();
+
+  const trigger = message.getByRole("button", { name: /^Message actions/ });
+  await trigger.press("Shift+F10");
+  await expect(item(teacher, "React with 👍")).toBeFocused();
+  await teacher.keyboard.press("ArrowDown");
+  await expect(item(teacher, "React with ❤️")).toBeFocused();
+  await teacher.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await item(teacher, "React").click();
+  await expect(teacher.getByRole("dialog")).toBeVisible();
+  await teacher.keyboard.press("Escape");
+  await expect(teacher.getByRole("dialog")).toBeHidden();
+
+  const beside = places(teacher)
+    .getByRole("list", { name: "Open in All staff" })
+    .getByRole("button", { name: new RegExp(title) });
+  await beside.click({ button: "right" });
+  await expect(item(teacher, "Mute")).toBeVisible();
+  await teacher.keyboard.press("Escape");
+
+  const nativeContext = async (target: Locator, select = false) =>
+    target.evaluate((el, selected) => {
+      const selection = window.getSelection();
+      if (selected) selection?.selectAllChildren(el);
+      const accepted = el.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+      );
+      selection?.removeAllRanges();
+      return accepted;
+    }, select);
+  expect(await nativeContext(message.getByRole("link", { name: /example\.com/ }))).toBe(true);
+  expect(await nativeContext(words, true)).toBe(true);
+  await expect(menu).toBeHidden();
+
+  const phone = await as("staff-math", { phone: true });
+  await open(phone, conversation);
+  const phoneMessage = phone.getByRole("article").filter({ hasText: title });
+  const phoneWords = phoneMessage.getByText(title, { exact: false }).last();
+  const finger = {
+    pointerId: 1,
+    pointerType: "touch",
+    isPrimary: true,
+    clientX: 120,
+    clientY: 180,
+  };
+  await phoneWords.dispatchEvent("pointerdown", finger);
+  await expect(item(phone, "React with ❤️")).toBeVisible();
+  await phoneWords.dispatchEvent("pointerup", finger);
+  await item(phone, "React with ❤️").tap();
+  await expect(phoneMessage.getByRole("button", { name: "❤️ · 1 reaction" })).toBeVisible();
+
+  await open(teacher, "/staff-hub?channel=staff");
+  const readerRow = teacher
+    .getByRole("list", { name: "Conversations" })
+    .getByRole("button", { name: new RegExp(title) })
+    .first();
+  await readerRow.press("ContextMenu");
+  await expect(item(teacher, "Resolve")).toHaveCount(0);
+  await expect(item(teacher, "Rename")).toHaveCount(0);
+  await item(teacher, "Mute").click();
+  await readerRow.press("Shift+F10");
+  await expect(item(teacher, "Unmute")).toBeVisible();
+  await item(teacher, "Pin for me").click();
+  await readerRow.click({ button: "right" });
+  await expect(item(teacher, "Unpin for me")).toBeVisible();
+  await item(teacher, "Mark unread").click();
+  await readerRow.press("Shift+F10");
+  await item(teacher, "Mark read").click();
+
+  await open(principal, "/staff-hub?channel=staff");
+  const rowMenu = (heading: string) =>
+    principal
+      .getByRole("listitem")
+      .filter({ has: principal.getByRole("button", { name: new RegExp(heading) }) })
+      .getByRole("button", { name: "Actions for this conversation", exact: true })
+      .first();
+  await rowMenu(title).click();
+  await item(principal, "Rename").click();
+  const renamed = `${title} renamed`;
+  await principal.getByRole("dialog").getByRole("textbox").fill(renamed);
+  await principal.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await rowMenu(renamed).click();
+  await item(principal, "Resolve").click();
+  await principal.getByRole("dialog").getByRole("button", { name: "Resolve", exact: true }).click();
+  const resolved = principal.getByRole("list", { name: "Resolved", exact: true });
+  const resolvedMenu = resolved
+    .getByRole("listitem")
+    .filter({ hasText: renamed })
+    .getByRole("button", { name: "Actions for this conversation", exact: true });
+  await resolvedMenu.click();
+  await item(principal, "Reopen").click();
+  await expect(resolvedMenu).toHaveCount(0);
+  await rowMenu(renamed).click();
+  await expect(item(principal, "Resolve")).toBeVisible();
+});
+
 async function write(page: Page, to: string, text: string) {
   await button(page, "New message").first().click();
   const dialog = page.getByRole("dialog", { name: "New message" });
@@ -180,7 +327,7 @@ for (const phone of [false, true])
     await chip("Open");
     await expect(row).toContainText(thanks);
     // Every row has a face, channel conversations too.
-    for (const each of await list.getByRole("button").all())
+    for (const each of await list.getByRole("listitem").all())
       await expect(each.locator('[data-slot="avatar"]')).toHaveCount(1);
   });
 
@@ -244,7 +391,7 @@ for (const phone of [false, true])
       await school;
       await route.continue();
     });
-    await button(teacher, "React with 👍").click();
+    await teacher.getByRole("dialog").getByRole("button", { name: "React with 👍" }).click();
     await expect(target.getByRole("button", { name: "👍 · 1 reaction" })).toBeVisible();
     const below = await teacher
       .locator("section", { has: teacher.getByRole("article") })
@@ -542,7 +689,13 @@ async function call(page: Page, procedure: string, json: object) {
 }
 
 /** Sends as `senderId`, whoever is signed in on `page`. */
-const send = async (page: Page, senderId: string, target: object, body: string) =>
+const send = async (
+  page: Page,
+  senderId: string,
+  target: object,
+  body: string,
+  mentions: string[] = [],
+) =>
   Receipt.parse(
     await call(page, "send", {
       clientId: crypto.randomUUID(),
@@ -551,7 +704,7 @@ const send = async (page: Page, senderId: string, target: object, body: string) 
       body,
       files: [],
       quote: null,
-      mentions: [],
+      mentions,
       everyone: false,
       poll: null,
       silent: false,

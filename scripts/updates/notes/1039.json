@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "en": {
+    "title": "Staff Hub menus and quick reactions",
+    "detail": "Staff can right-click messages and conversations for their actions, or use the menu button or keyboard. Favourite reactions are available on hover and when holding a message on a phone."
+  },
+  "ar": {
+    "title": "قوائم الإجراءات والتفاعلات السريعة في ملتقى الموظفين",
+    "detail": "يمكن للموظفين فتح إجراءات الرسائل والمحادثات بالنقر بزر الفأرة الأيمن أو بزر القائمة أو بلوحة المفاتيح. وتظهر التفاعلات المفضّلة عند تمرير المؤشر فوق الرسالة أو الضغط عليها مطولًا على الهاتف."
+  }
+}

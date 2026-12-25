@@ -5,6 +5,8 @@ import * as MenuPrimitive from "@ui-sdk/react/menu";
 import { cn } from "@school-os/ui/lib/utils";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 
+export { createMenuController } from "@ui-sdk/react/menu";
+
 function DropdownMenu({ ...props }: React.ComponentProps<typeof MenuPrimitive.Menu>) {
   return <MenuPrimitive.Menu {...props} />;
 }

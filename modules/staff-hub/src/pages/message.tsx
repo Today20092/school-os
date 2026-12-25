@@ -4,7 +4,6 @@ import { swipe, type TouchStart } from "../swipe.ts";
 import {
   BookmarkIcon,
   ClockIcon,
-  EllipsisIcon,
   PinIcon,
   QuoteIcon,
   ReplyIcon,
@@ -22,13 +21,7 @@ import {
 import { Button } from "@school-os/ui/components/button";
 import { Input } from "@school-os/ui/components/input";
 import { Textarea } from "@school-os/ui/components/textarea";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuGroup,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@school-os/ui/components/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuItem } from "@school-os/ui/components/dropdown-menu";
 import { toast } from "@school-os/ui/components/toast";
 import { cn } from "@school-os/ui/lib/utils";
 import {
@@ -42,6 +35,7 @@ import {
 import { Media } from "./media.tsx";
 import { EmojiPicker } from "./emoji.tsx";
 import { Ballot } from "./poll.tsx";
+import { MessageMenu, useActionMenu } from "./action-menu.tsx";
 import {
   Choice,
   DateTime,
@@ -52,41 +46,8 @@ import {
   People,
   PersonLine,
   smallTouch,
-  touchSizes,
   useHub,
 } from "./parts.tsx";
-
-export function MessageMenu({
-  label,
-  actions,
-}: {
-  label: string;
-  actions: (false | null | undefined | { label: string; run: () => void })[];
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button data-message-menu size="icon" variant="ghost" aria-label={label} title={label} />
-        }
-      >
-        <EllipsisIcon aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={cn("w-60", touchSizes)}>
-        <DropdownMenuGroup>
-          {actions.map(
-            (item) =>
-              item && (
-                <DropdownMenuItem key={item.label} onClick={item.run}>
-                  {item.label}
-                </DropdownMenuItem>
-              ),
-          )}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 type DialogAction = "edit" | "delete" | "remind" | "report" | "split";
 function MessageForm({
@@ -372,39 +333,7 @@ export const Message = memo(function Message({
     press.current = null;
   }, []);
   useEffect(() => cancelPress, [cancelPress]);
-  const openMenu = useCallback(
-    (article: HTMLElement) => {
-      cancelPress();
-      remember();
-      const button = article.querySelector<HTMLButtonElement>("[data-message-menu]");
-      if (button && button.getAttribute("aria-expanded") !== "true") {
-        button.focus({ preventScroll: true });
-        button.click();
-      }
-    },
-    [cancelPress, remember],
-  );
-  const row = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const article = row.current;
-    if (!article) return undefined;
-    const context = (e: MouseEvent) => {
-      if (interactive(e)) return;
-      e.preventDefault();
-      openMenu(article);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
-      e.preventDefault();
-      openMenu(article);
-    };
-    article.addEventListener("contextmenu", context);
-    article.addEventListener("keydown", key);
-    return () => {
-      article.removeEventListener("contextmenu", context);
-      article.removeEventListener("keydown", key);
-    };
-  }, [openMenu]);
+  const menu = useActionMenu();
   const pressStart = (e: PointerEvent<HTMLElement>) => {
     cancelPress();
     if (
@@ -414,9 +343,13 @@ export const Message = memo(function Message({
       (e.target instanceof Element && e.target.closest("pre"))
     )
       return;
-    const article = e.currentTarget;
+    const point = { x: e.clientX, y: e.clientY };
     press.current = {
-      timer: setTimeout(() => openMenu(article), 550),
+      timer: setTimeout(() => {
+        cancelPress();
+        if (window.getSelection()?.isCollapsed === false) return;
+        menu.openAt(point);
+      }, 550),
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
@@ -466,10 +399,12 @@ export const Message = memo(function Message({
     return link.href;
   }, [m.id]);
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The article delegates context shortcuts from its focusable controls and has a visible menu button.
     <article
       aria-label={author}
-      ref={row}
-      onPointerDown={pressStart}
+      onContextMenu={pending ? undefined : menu.onContextMenu}
+      onKeyDown={pending ? undefined : menu.onKeyDown}
+      onPointerDown={pending ? undefined : pressStart}
       onPointerUp={(e) => {
         const direction = swipe(press.current, e);
         cancelPress();
@@ -552,12 +487,12 @@ export const Message = memo(function Message({
               </span>
             )}
             {!pending && (
-              <div className="flex items-center transition-opacity [@media(hover:hover)]:not-group-hover/message:not-focus-within:not-has-aria-expanded:opacity-0 [@media(hover:none)]:[&_button]:size-11">
+              <div className="flex items-center [@media(hover:none)]:[&_button]:size-11">
                 {!m.deleted && quote && m.body && !m.forwardedBy && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="[@media(hover:none)]:hidden"
+                    className="transition-opacity not-group-hover/message:not-focus:opacity-0 [@media(hover:none)]:hidden"
                     onPointerDown={remember}
                     onClick={quoteText}
                     title={t("quote")}
@@ -570,7 +505,7 @@ export const Message = memo(function Message({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="[@media(hover:none)]:hidden"
+                    className="transition-opacity not-group-hover/message:not-focus:opacity-0 [@media(hover:none)]:hidden"
                     onClick={() => show("emoji")}
                     title={t("react")}
                     aria-label={t("react")}
@@ -580,9 +515,37 @@ export const Message = memo(function Message({
                 )}
                 <MessageMenu
                   label={t("actionsFor", { person: author })}
+                  menu={menu}
+                  top={
+                    !m.deleted &&
+                    m.canReact && (
+                      <DropdownMenuGroup
+                        aria-label={t("favorites")}
+                        className="flex flex-wrap gap-0.5 border-b pb-1"
+                      >
+                        {d.preferences.favorites.map((emoji) => (
+                          <DropdownMenuItem
+                            key={emoji}
+                            label={emoji}
+                            aria-label={t("reactWith", { emoji })}
+                            className="min-w-10 justify-center text-base"
+                            onSelect={() => react(emoji)}
+                          >
+                            {emoji}
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuItem
+                          aria-label={t("react")}
+                          label={t("react")}
+                          className="min-w-10 justify-center"
+                          onSelect={() => show("emoji")}
+                        >
+                          <SmilePlusIcon aria-hidden />
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    )
+                  }
                   actions={[
-                    // On touch these two have no button of their own.
-                    !m.deleted && m.canReact && { label: t("react"), run: () => show("emoji") },
                     !!quote &&
                       !!m.body &&
                       !m.forwardedBy && { label: t("quoteSelection"), run: quoteText },
@@ -618,6 +581,30 @@ export const Message = memo(function Message({
                   ]}
                 />
               </div>
+            )}
+            {!pending && !m.deleted && m.canReact && d.preferences.favorites.length > 0 && (
+              <fieldset
+                aria-label={t("favorites")}
+                className={cn(
+                  "invisible absolute bottom-full z-10 flex w-max max-w-[min(15rem,65vw)] flex-wrap rounded-lg bg-popover p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 focus-within:visible [@media(hover:hover)]:group-hover/message:visible",
+                  mine ? "end-0" : "start-0",
+                )}
+              >
+                {d.preferences.favorites.map((emoji) => (
+                  <Button
+                    key={emoji}
+                    size="icon"
+                    variant="ghost"
+                    aria-label={t("reactWith", { emoji })}
+                    aria-pressed={m.reactions.some(
+                      (reaction) => reaction.emoji === emoji && reaction.mine,
+                    )}
+                    onClick={() => react(emoji)}
+                  >
+                    {emoji}
+                  </Button>
+                ))}
+              </fieldset>
             )}
           </div>
           <div

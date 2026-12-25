@@ -33,7 +33,7 @@ import { draftKey, forgetDraft } from "../draft.ts";
 import { StaffStatus, useDraftList, usePending } from "../hooks.ts";
 import { Conversation } from "./conversation.tsx";
 import { Activity, SearchFilters, Topics } from "./inbox.tsx";
-import { MessageMenu } from "./message.tsx";
+import { MessageMenu } from "./action-menu.tsx";
 import { NewMessage } from "./quick-message.tsx";
 import { Failure, Loading, Modal, StaffOnly, touchSizes, useHub, useText } from "./parts.tsx";
 import { Front, Places } from "./places.tsx";

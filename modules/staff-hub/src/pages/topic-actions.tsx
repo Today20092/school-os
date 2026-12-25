@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { CheckCheckIcon, RotateCcwIcon } from "lucide-react";
 import type {
   HubFilter,
@@ -9,6 +9,7 @@ import type {
   PersonId,
 } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
+import { DropdownMenuItem } from "@school-os/ui/components/dropdown-menu";
 import { Field, FieldLabel } from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
 import {
@@ -21,7 +22,14 @@ import {
 import { Textarea } from "@school-os/ui/components/textarea";
 import { toast } from "@school-os/ui/components/toast";
 import { cn } from "@school-os/ui/lib/utils";
-import { useActivity, useInbox, useOrganise, useResolutions, useTopicState } from "../hooks.ts";
+import {
+  useActivity,
+  useInbox,
+  useOrganise,
+  useResolutions,
+  useTopicMenu,
+  useTopicState,
+} from "../hooks.ts";
 import {
   Check,
   Choice,
@@ -35,7 +43,7 @@ import {
   touchSizes,
   useHub,
 } from "./parts.tsx";
-import { MessageMenu } from "./message.tsx";
+import { MessageMenu, useActionMenu } from "./action-menu.tsx";
 import { Media } from "./media.tsx";
 
 type Sources = { messageId: string; excerpt: string }[];
@@ -658,5 +666,123 @@ export function TopicActions({ topic: h, latestSeq, firstUnread, ...nav }: Props
         </Modal>
       )}
     </>
+  );
+}
+
+/** The same commands are available beside conversation links and on activity cards. */
+export function TopicCardMenu({
+  topic,
+  topicId,
+  label,
+  open,
+  children,
+  className,
+}: {
+  topic?: HubTopic | undefined;
+  topicId: string;
+  label: string;
+  open: Navigation["open"];
+  children: ReactNode;
+  className?: string;
+}) {
+  const { t } = useHub();
+  const menu = useActionMenu();
+  const description = useId();
+  const [opened, setOpened] = useState(false);
+  const [modal, show] = useState<"resolve" | "rename" | null>(null);
+  const details = useTopicMenu(topicId, (opened && !topic) || modal === "resolve");
+  const page = details.isSuccess ? details.data : undefined;
+  const h = page?.topic ?? topic;
+  const state = useTopicState();
+  const organise = useOrganise();
+  const change = (action: HubStateChange) => {
+    if (h) state.mutate({ topicId: h.id, action });
+  };
+  const manage = !!h?.canManage && !!h.channelId && !h.locked;
+  const newest = h?.latest?.seq ?? page?.messages.at(-1)?.seq ?? 0;
+  const resolving = modal === "resolve";
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- The wrapper delegates context shortcuts from the conversation link and visible menu button.
+    <div
+      className={cn("relative flex min-w-0 items-center gap-1", className)}
+      onContextMenu={menu.onContextMenu}
+      onKeyDown={menu.onKeyDown}
+    >
+      {children}
+      <span id={description} className="sr-only">
+        {label}
+      </span>
+      <MessageMenu
+        menu={menu}
+        label={t("actionsForTopic")}
+        describedBy={description}
+        onOpenChange={setOpened}
+        top={
+          // Keep the first item mounted so keyboard focus survives loading the conversation.
+          <DropdownMenuItem
+            disabled={!h && !details.isError}
+            closeOnSelect={!!h}
+            onSelect={() => {
+              if (h) change({ kind: "pin", active: !h.personalPin });
+              else void details.refetch();
+            }}
+          >
+            {t(h ? (h.personalPin ? "unpinMe" : "pinMe") : details.isError ? "retry" : "loading")}
+          </DropdownMenuItem>
+        }
+        actions={
+          h
+            ? [
+                manage && {
+                  label: t(h.resolvedAt ? "reopen" : "resolve"),
+                  run: () =>
+                    h.resolvedAt
+                      ? organise.mutate({ topicId: h.id, action: { kind: "reopen" } })
+                      : show("resolve"),
+                },
+                {
+                  label: t(h.muted ? "unmute" : "mute"),
+                  run: () => change({ kind: "mute", active: !h.muted }),
+                },
+                h.unread > 0 &&
+                  newest > 0 && {
+                    label: t("markRead"),
+                    run: () => change({ kind: "read", through: newest }),
+                  },
+                { label: t("markUnread"), run: () => change({ kind: "unread" }) },
+                manage && { label: t("rename"), run: () => show("rename") },
+              ]
+            : []
+        }
+      />
+      {modal && h && (!resolving || page) && (
+        <TopicDialog
+          topic={h}
+          kind={modal}
+          messages={page?.messages ?? []}
+          moveAudiences={[]}
+          close={() => show(null)}
+          open={open}
+          jump={() => open(h.id)}
+          day={() => open(h.id)}
+        />
+      )}
+      {resolving && !page && (
+        <Modal title={t("resolve")} close={() => show(null)}>
+          {details.isError ? <Failure error={details.error} /> : <Loading />}
+        </Modal>
+      )}
+      {(state.error || organise.error) && (
+        <Modal
+          title={t("manageTopic")}
+          close={() => {
+            state.reset();
+            organise.reset();
+          }}
+        >
+          <Failure error={state.error ?? organise.error} />
+        </Modal>
+      )}
+    </div>
   );
 }

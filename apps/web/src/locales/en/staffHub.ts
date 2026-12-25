@@ -317,6 +317,7 @@ export const staffHub = {
   shortcut: "Keyboard shortcuts",
   previewFiles: "Attachments",
   menu: "Conversation actions",
+  actionsForTopic: "Actions for this conversation",
   otherMessages: "Other messages",
   notFound: "Nothing to show yet",
   inPerson: "Message {{person}}",
