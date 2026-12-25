@@ -16,6 +16,7 @@ export function useFormats() {
       weekday: f({ weekday: "short" }),
       day: f({ weekday: "long", month: "long", day: "numeric" }),
       date: f({ month: "short", day: "numeric" }),
+      span: f({ weekday: "short", month: "short", day: "numeric" }),
       time: f({ hour: "numeric", minute: "2-digit" }),
     };
   }, [lang]);

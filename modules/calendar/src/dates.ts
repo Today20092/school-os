@@ -1,8 +1,7 @@
 // Local-time date maths for the calendar views. Days start at local midnight.
-export type View = "month" | "week" | "agenda";
+import type { CalendarView } from "@school-os/contract";
 
-/** The agenda shows six weeks: what most people need is "what's next". */
-const AGENDA_DAYS = 42;
+export type View = CalendarView;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** A local date as YYYY-MM-DD, the form school dates take. */
@@ -34,33 +33,55 @@ export function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString();
 }
 
-/** The days a view shows: [start, end). Month view fills whole weeks around the month. */
-export function viewRange(view: View, cursor: Date): { start: Date; end: Date } {
-  if (view === "week") {
-    const start = startOfWeek(cursor);
-    return { start, end: addDays(start, 7) };
-  }
-  if (view === "agenda") {
-    const start = startOfDay(cursor);
-    return { start, end: addDays(start, AGENDA_DAYS) };
-  }
+/** The days the month grid shows: [start, end), whole weeks around the cursor's month. */
+export function monthRange(cursor: Date): { start: Date; end: Date } {
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-  const start = startOfWeek(first);
   const last = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
-  return { start, end: addDays(startOfWeek(last), 7) };
+  return { start: startOfWeek(first), end: addDays(startOfWeek(last), 7) };
 }
 
-/** The cursor one step back (-1) or forward (+1) in a view. */
-export function step(view: View, cursor: Date, dir: 1 | -1): Date {
-  if (view === "week") return addDays(cursor, 7 * dir);
-  if (view === "agenda") return addDays(cursor, AGENDA_DAYS * dir);
-  return new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1);
+/** The same day `n` months away, or that month's last day when it is shorter. */
+export function addMonths(d: Date, n: number): Date {
+  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
 }
 
 export function days(start: Date, end: Date): Date[] {
   const out: Date[] = [];
   for (let d = start; d < end; d = addDays(d, 1)) out.push(d);
   return out;
+}
+
+/** The day a key moves the month grid's selection to, or undefined. Left and right follow the reading direction. */
+export function keyTarget(key: string, from: Date, rtl: boolean): Date | undefined {
+  const side = rtl ? -1 : 1;
+  switch (key) {
+    case "ArrowLeft":
+      return addDays(from, -side);
+    case "ArrowRight":
+      return addDays(from, side);
+    case "ArrowUp":
+      return addDays(from, -7);
+    case "ArrowDown":
+      return addDays(from, 7);
+    case "Home":
+      return startOfWeek(from);
+    case "End":
+      return addDays(startOfWeek(from), 6);
+    case "PageUp":
+      return addMonths(from, -1);
+    case "PageDown":
+      return addMonths(from, 1);
+    default:
+      return undefined;
+  }
+}
+
+/** Which heading of "Coming up" a day from today on goes under. */
+export function weekGroup(day: Date, today: Date): "thisWeek" | "nextWeek" | "later" {
+  const week = (d: Date) => isoDate(startOfWeek(d));
+  if (week(day) === week(today)) return "thisWeek";
+  return week(day) === week(addDays(today, 7)) ? "nextWeek" : "later";
 }
 
 /**

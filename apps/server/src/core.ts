@@ -191,6 +191,7 @@ export const core = {
       today: context.today,
       singleKeyShortcuts: person.singleKeyShortcuts,
       enterToSend: person.enterToSend,
+      ...(person.calendarView && { calendarView: person.calendarView }),
     };
   }),
 
@@ -222,6 +223,14 @@ export const core = {
       .update(t.person)
       .set({ language: input.language })
       .where(eq(t.person.id, person.id));
+    return { ok: true };
+  }),
+
+  setCalendarView: os.core.setCalendarView.handler(async ({ context, input }) => {
+    await context.db
+      .update(t.person)
+      .set({ calendarView: input.view })
+      .where(eq(t.person.id, context.viewer.id));
     return { ok: true };
   }),
 

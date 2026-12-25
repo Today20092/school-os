@@ -1,27 +1,34 @@
-import { createElement } from "react";
+import { createElement, useEffect, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { CalendarEvent } from "@school-os/contract";
 import { Badge } from "@school-os/ui/components/badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@school-os/ui/components/empty";
 import { IconTile } from "@school-os/ui/components/icon-tile";
 import { WorkKindIcon } from "@school-os/ui/components/work-kind";
 import { eventKindIcon, workKindIcon } from "@school-os/ui/lib/icons";
 import { cn } from "@school-os/ui/lib/utils";
-import { calendarItems, firstShownOn, type Cal, type CalendarItem } from "../calendar-model.ts";
-import { addDays, days, isoDate, parseLocal, sameDay, startOfWeek } from "../dates.ts";
+import { calendarItems, endDay, startDay, type Cal, type CalendarItem } from "../calendar-model.ts";
+import {
+  addDays,
+  days,
+  isoDate,
+  keyTarget,
+  monthRange,
+  parseLocal,
+  sameDay,
+  startOfWeek,
+  weekGroup,
+} from "../dates.ts";
 import { useTimeLabel, type Formats } from "../formats.ts";
 
-const MAX_CHIPS = 3;
-
-export type ViewProps = {
-  today: Date;
-  start: Date;
-  end: Date;
-  onDay: (d: Date) => CalendarEvent[];
+/** What a row of events needs, the same in List, under Month and in a pop-up. */
+export type ListProps = {
   calOf: (e: CalendarEvent) => Cal;
+  /** What it is, for which class, and for a parent which child. */
+  about: (e: CalendarEvent) => string[];
   fmt: Formats;
   onSelect: (e: CalendarEvent) => void;
-  onOpenOtherTeachers: (events: CalendarEvent[]) => void;
+  /** Without it, every event is listed on its own. */
+  onOpenOtherTeachers?: ((events: CalendarEvent[]) => void) | undefined;
 };
 
 function OtherTeachersButton({
@@ -60,61 +67,93 @@ export function KindTile({ event, size }: { event: CalendarEvent; size?: "sm" | 
   );
 }
 
+const MAX_LINES = 2;
+/** Short bars a phone's day has room for. */
+const MAX_BARS = 3;
+const STRIPES =
+  "bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,var(--muted)_6px,var(--muted)_12px)]";
+const dayOff = (e: CalendarEvent) => e.kind === "holiday" && e.audience.scope === "school";
+const itemKey = (item: CalendarItem) =>
+  item.kind === "event" ? `${item.event.id}|${item.event.startsAt}` : "other-teachers";
+
+/** Words only: the whole day is one button, and the list under the grid opens events. */
 function Chip({
   event,
   calOf,
   fmt,
-  onSelect,
-}: Omit<ViewProps, "today" | "start" | "end" | "onDay" | "onOpenOtherTeachers"> & {
+}: {
   event: CalendarEvent;
+  calOf: ListProps["calOf"];
+  fmt: Formats;
 }) {
-  const { t } = useTranslation();
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(event)}
+    <span
       className={cn(
-        "flex w-full gap-1 rounded-sm border-s-4 bg-muted px-1 py-0.5 text-start text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "flex w-full gap-1 rounded-sm border-s-4 bg-muted px-1 py-0.5 text-start text-xs",
         calOf(event).border,
       )}
     >
       {createElement(kindIcon(event), {
         "aria-hidden": true,
-        className: "mt-0.5 size-3 shrink-0 text-muted-foreground",
+        className: "mt-0.5 size-3 shrink-0 text-muted-foreground @max-[50rem]:hidden",
       })}
       {!event.allDay && (
-        <span className="shrink-0 text-muted-foreground">
+        <span className="shrink-0 text-muted-foreground @max-[40rem]:hidden">
           {fmt.time.format(parseLocal(event.startsAt))}
         </span>
       )}
-      {/* A narrow chip has no room for the words; the line through says it to the eye. */}
-      {event.calledOff && <span className="sr-only">{t("calendar.calledOff")}: </span>}
       {/* Own direction, so an English title in Arabic (or the reverse) cuts off at its end, not its start. */}
       <span dir="auto" className={cn("min-w-0 truncate", event.calledOff && "line-through")}>
         {event.title}
       </span>
-    </button>
+    </span>
   );
 }
 
+/** The month as a grid of day buttons with one tab stop; the arrows move the selected day. */
 export function MonthView({
   today,
-  cursor,
-  start,
-  end,
+  selected,
   onDay,
   calOf,
   fmt,
-  onSelect,
-  onOpenOtherTeachers,
-  onOpenDay,
-}: ViewProps & { cursor: Date; onOpenDay: (d: Date) => void }) {
-  const { t } = useTranslation();
+  onSelectDay,
+}: {
+  today: Date;
+  selected: Date;
+  onDay: (d: Date) => CalendarEvent[];
+  calOf: ListProps["calOf"];
+  fmt: Formats;
+  onSelectDay: (d: Date) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const grid = useRef<HTMLOListElement>(null);
+  /** A key moved the selection, so focus follows once that day is drawn. */
+  const moved = useRef(false);
+  const chosen = isoDate(selected);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    grid.current?.querySelector<HTMLButtonElement>(`[data-day="${chosen}"]`)?.focus();
+  }, [chosen]);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const next = keyTarget(e.key, selected, i18n.dir() === "rtl");
+    if (!next) return;
+    e.preventDefault();
+    moved.current = true;
+    onSelectDay(next);
+  };
+  const { start, end } = monthRange(selected);
   const weekdays = days(startOfWeek(today), addDays(startOfWeek(today), 7));
+  const comma = t("calendar.comma");
   return (
     // At large text seven columns can't fit a phone, so the grid scrolls inside itself (issue 894);
-    // an `em` container query grows with the text size. Its day buttons make it reachable by keyboard.
-    <div className="@container overflow-x-auto rounded-xl border bg-card">
+    // an `em` container query grows with the text size.
+    <fieldset
+      aria-label={fmt.month.format(selected)}
+      className="@container min-w-0 overflow-x-auto rounded-xl border bg-card"
+    >
       <div
         aria-hidden="true"
         className="grid grid-cols-7 border-b bg-muted/50 large-text:@max-[13em]:min-w-[26rem]"
@@ -128,193 +167,196 @@ export function MonthView({
           </div>
         ))}
       </div>
-      <ol className="grid grid-cols-7 large-text:@max-[13em]:min-w-[26rem]">
+      <ol ref={grid} className="grid grid-cols-7 large-text:@max-[13em]:min-w-[26rem]">
         {days(start, end).map((d) => {
+          const iso = isoDate(d);
           const list = onDay(d);
-          const items = calendarItems(list, calOf);
+          const off = list.some(dayOff);
+          const items = calendarItems(
+            list.filter((e) => !dayOff(e)),
+            calOf,
+          );
+          const lines = off || items.length > MAX_LINES ? 1 : MAX_LINES;
           const extra = items
-            .slice(MAX_CHIPS)
+            .slice(lines)
             .reduce((n, item) => n + (item.kind === "event" ? 1 : item.events.length), 0);
-          const outside = d.getMonth() !== cursor.getMonth();
+          const outside = d.getMonth() !== selected.getMonth();
           const isToday = sameDay(d, today);
+          const isSelected = iso === chosen;
           return (
             <li
-              key={d.toDateString()}
+              key={iso}
               className={cn(
-                "flex min-h-20 min-w-0 flex-col gap-1 border-e border-b p-1 nth-[7n]:border-e-0 sm:min-h-28",
+                "relative min-w-0 border-e border-b nth-[7n]:border-e-0",
                 outside && "bg-muted/40",
+                off && STRIPES,
               )}
             >
+              {/* The button covers the cell and the words sit beside it, so its name is what it says. */}
               <button
                 type="button"
-                onClick={() => onOpenDay(d)}
-                aria-label={`${fmt.day.format(d)}, ${t("calendar.events", { count: list.length })}`}
+                data-day={iso}
+                tabIndex={isSelected ? 0 : -1}
+                aria-pressed={isSelected}
                 aria-current={isToday ? "date" : undefined}
+                aria-label={[
+                  fmt.day.format(d),
+                  t("calendar.events", { count: list.length }),
+                  ...(off ? [t("calendar.kind.holiday")] : []),
+                  ...(isToday ? [t("calendar.todayPrefix")] : []),
+                ].join(comma)}
+                onClick={() => onSelectDay(d)}
+                onKeyDown={onKey}
                 className={cn(
-                  "grid size-7 place-items-center large-text:max-w-full self-end rounded-full text-sm tabular-nums hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:self-start",
-                  outside && "text-muted-foreground",
-                  isToday && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+                  "absolute inset-0 size-full hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+                  isSelected && "ring-2 ring-primary ring-inset",
                 )}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none relative flex min-h-16 min-w-0 flex-col gap-1 p-1 text-start sm:min-h-24"
               >
-                {d.getDate()}
-              </button>
-              {/* Phone: coloured marks only; tapping the day opens its list. */}
-              <div aria-hidden="true" className="flex flex-wrap gap-0.5 sm:hidden">
-                {items.map((item) => (
-                  <span
-                    key={item.kind === "event" ? item.event.id : "other-teachers"}
-                    className={cn(
-                      "h-1.5 w-3 rounded-full",
-                      item.kind === "event" ? calOf(item.event).bg : "bg-muted-foreground",
-                    )}
-                  />
-                ))}
-              </div>
-              <ul className="flex flex-col gap-0.5 max-sm:hidden">
-                {items.slice(0, MAX_CHIPS).map((item) => (
-                  <li key={item.kind === "event" ? item.event.id : "other-teachers"}>
-                    {item.kind === "event" ? (
-                      <Chip event={item.event} calOf={calOf} fmt={fmt} onSelect={onSelect} />
-                    ) : (
-                      <OtherTeachersButton events={item.events} onOpen={onOpenOtherTeachers} />
-                    )}
-                  </li>
-                ))}
-                {extra > 0 && (
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => onOpenDay(d)}
-                      className="px-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
-                    >
-                      {t("calendar.more", { count: extra })}
-                    </button>
-                  </li>
+                <span
+                  className={cn(
+                    "grid size-7 place-items-center self-center rounded-full text-sm tabular-nums large-text:max-w-full sm:self-start",
+                    outside && "text-muted-foreground",
+                    isToday && "bg-primary font-semibold text-primary-foreground",
+                  )}
+                >
+                  {d.getDate()}
+                </span>
+                {off && (
+                  <span className="text-center text-[0.65rem] leading-tight font-semibold sm:text-start sm:text-xs">
+                    {t("calendar.kind.holiday")}
+                  </span>
                 )}
-              </ul>
+                {/* Phone: short bars only; the list under the grid gives the names. */}
+                <span className="flex flex-wrap justify-center gap-0.5 sm:hidden">
+                  {items.slice(0, MAX_BARS).map((item) => (
+                    <span
+                      key={itemKey(item)}
+                      className={cn(
+                        "h-1.5 w-3 rounded-full",
+                        item.kind === "event" ? calOf(item.event).bg : "bg-muted-foreground",
+                      )}
+                    />
+                  ))}
+                  {items.length > MAX_BARS && (
+                    <span className="w-full text-center text-[0.65rem] leading-none font-medium text-muted-foreground">
+                      +{items.length - MAX_BARS}
+                    </span>
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-col gap-0.5 max-sm:hidden">
+                  {items.slice(0, lines).map((item) =>
+                    item.kind === "event" ? (
+                      <Chip key={itemKey(item)} event={item.event} calOf={calOf} fmt={fmt} />
+                    ) : (
+                      <span
+                        key={itemKey(item)}
+                        className="truncate rounded-sm border-s-4 border-muted-foreground bg-muted px-1 py-0.5 text-xs"
+                      >
+                        {t("calendar.otherTeachersSummary", { count: item.events.length })}
+                      </span>
+                    ),
+                  )}
+                  {extra > 0 && (
+                    <span className="px-1 text-xs font-medium text-muted-foreground">
+                      {t("calendar.more", { count: extra })}
+                    </span>
+                  )}
+                </span>
+              </div>
             </li>
           );
         })}
       </ol>
-    </div>
+    </fieldset>
   );
 }
 
-export function WeekView({
+/** One day's heading and its rows. */
+function Day({
+  day,
   today,
-  start,
-  end,
-  onDay,
-  calOf,
-  fmt,
-  onSelect,
-  onOpenOtherTeachers,
-}: ViewProps) {
-  return (
-    <ol className="grid gap-2 sm:grid-cols-7">
-      {days(start, end).map((d) => {
-        const isToday = sameDay(d, today);
-        return (
-          <li
-            key={d.toDateString()}
-            className="flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-2 sm:min-h-64"
-          >
-            <h3
-              className={cn(
-                "text-sm font-medium",
-                isToday ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {fmt.weekday.format(d)}{" "}
-              <span
-                aria-current={isToday ? "date" : undefined}
-                className={cn(
-                  "inline-grid size-7 place-items-center large-text:max-w-full rounded-full tabular-nums",
-                  isToday && "bg-primary text-primary-foreground",
-                )}
-              >
-                {d.getDate()}
-              </span>
-            </h3>
-            <ul className="flex flex-col gap-1">
-              {calendarItems(onDay(d), calOf).map((item) => (
-                <li key={item.kind === "event" ? item.event.id : "other-teachers"}>
-                  {item.kind === "event" ? (
-                    <Chip event={item.event} calOf={calOf} fmt={fmt} onSelect={onSelect} />
-                  ) : (
-                    <OtherTeachersButton events={item.events} onOpen={onOpenOtherTeachers} />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** The WIP list: days with something on, each a card of rows. A long event shows once, on its first day in range. */
-export function AgendaView({
-  today,
-  start,
-  end,
-  calOf,
-  fmt,
-  onSelect,
-  onDay,
-  onOpenOtherTeachers,
-}: ViewProps) {
+  events,
+  ...list
+}: ListProps & { day: string; today: Date; events: CalendarEvent[] }) {
   const { t } = useTranslation();
-  const first = isoDate(start);
-  const groups = days(start, end)
-    .map((d) => ({ d, list: onDay(d).filter((e) => firstShownOn(e, isoDate(d), first)) }))
-    .filter((g) => g.list.length > 0);
-  if (groups.length === 0) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>{t("calendar.nothingSoon")}</EmptyTitle>
-          <EmptyDescription>{t("calendar.nothingSoonHint")}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
+  const date = parseLocal(day);
   return (
-    <ol className="flex flex-col gap-6">
-      {groups.map(({ d, list }) => (
-        <li key={d.toDateString()} className="flex flex-col gap-2">
-          <h3 className="font-heading font-bold">
-            {sameDay(d, today) ? `${t("calendar.todayPrefix")} · ` : ""}
-            {fmt.day.format(d)}
-          </h3>
-          <EventList
-            events={list}
-            calOf={calOf}
-            fmt={fmt}
-            onSelect={onSelect}
-            onOpenOtherTeachers={onOpenOtherTeachers}
-          />
-        </li>
-      ))}
-    </ol>
+    <li className="flex flex-col gap-2">
+      <h4
+        className="text-sm font-semibold"
+        aria-current={sameDay(date, today) ? "date" : undefined}
+      >
+        {sameDay(date, today) && <Badge className="me-2">{t("calendar.todayPrefix")}</Badge>}
+        {list.fmt.day.format(date)}
+      </h4>
+      <EventList events={events} {...list} />
+    </li>
+  );
+}
+
+const GROUPS = ["thisWeek", "nextWeek", "later"] as const;
+
+/** "Coming up": days with something on, under This week, Next week and Later. */
+export function ComingUp({
+  byDay,
+  today,
+  ...list
+}: ListProps & { byDay: [string, CalendarEvent[]][]; today: Date }) {
+  const { t } = useTranslation();
+  return GROUPS.map((group) => {
+    const inGroup = byDay.filter(([day]) => weekGroup(parseLocal(day), today) === group);
+    if (inGroup.length === 0) return null;
+    return (
+      <section key={group} aria-labelledby={`coming-${group}`} className="flex flex-col gap-4">
+        <h3 id={`coming-${group}`} className="font-heading text-base font-bold">
+          {t(`calendar.list.${group}`)}
+        </h3>
+        <ol className="flex flex-col gap-4">
+          {inGroup.map(([day, events]) => (
+            <Day key={day} day={day} events={events} today={today} {...list} />
+          ))}
+        </ol>
+      </section>
+    );
+  });
+}
+
+/** What "Show earlier events" opens. */
+export function Earlier({
+  byDay,
+  today,
+  ...list
+}: ListProps & { byDay: [string, CalendarEvent[]][]; today: Date }) {
+  const { t } = useTranslation();
+  return (
+    <section aria-labelledby="coming-earlier" className="flex flex-col gap-4">
+      <h3 id="coming-earlier" className="font-heading text-base font-bold">
+        {t("calendar.list.earlier")}
+      </h3>
+      {byDay.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("calendar.list.noEarlier")}</p>
+      )}
+      <ol className="flex flex-col gap-4">
+        {byDay.map(([day, events]) => (
+          <Day key={day} day={day} events={events} today={today} {...list} />
+        ))}
+      </ol>
+    </section>
   );
 }
 
 export function EventList({
   events,
   calOf,
+  about,
   fmt,
   onSelect,
   onOpenOtherTeachers,
-}: {
-  events: CalendarEvent[];
-  calOf: (e: CalendarEvent) => Cal;
-  fmt: Formats;
-  onSelect: (e: CalendarEvent) => void;
-  /** Without it, every event is listed on its own. */
-  onOpenOtherTeachers?: (events: CalendarEvent[]) => void;
-}) {
+}: ListProps & { events: CalendarEvent[] }) {
   const { t } = useTranslation();
   const timeLabel = useTimeLabel(fmt);
   const items: CalendarItem[] = onOpenOtherTeachers
@@ -323,7 +365,7 @@ export function EventList({
   return (
     <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
       {items.map((item) => (
-        <li key={item.kind === "event" ? item.event.id : "other-teachers"}>
+        <li key={itemKey(item)}>
           {item.kind === "otherTeachers" ? (
             <div className="p-2">
               {onOpenOtherTeachers && (
@@ -339,9 +381,6 @@ export function EventList({
                 calOf(item.event).border,
               )}
             >
-              <span className="w-16 shrink-0 text-sm text-muted-foreground tabular-nums sm:w-20">
-                {timeLabel(item.event)}
-              </span>
               <KindTile event={item.event} />
               <span className="flex min-w-0 flex-1 flex-col large-text:basis-full large-text:break-words">
                 <span
@@ -350,15 +389,31 @@ export function EventList({
                 >
                   {item.event.title}
                 </span>
-                <span className="truncate text-sm text-muted-foreground large-text:whitespace-normal">
-                  <bdi>{calOf(item.event).label}</bdi>
+                <span className="text-sm text-muted-foreground">
+                  {[
+                    // Over several days, its days say more than "All day".
+                    ...(startDay(item.event) === endDay(item.event)
+                      ? // The day heading says when; "All day" on every due date is noise.
+                        item.event.allDay
+                        ? []
+                        : [timeLabel(item.event)]
+                      : [
+                          ...(item.event.allDay ? [] : [timeLabel(item.event)]),
+                          fmt.span.formatRange(
+                            parseLocal(item.event.startsAt),
+                            parseLocal(item.event.endsAt),
+                          ),
+                        ]),
+                    ...about(item.event),
+                  ].map((part, i) => (
+                    <span key={part}>
+                      {i > 0 && " · "}
+                      <bdi>{part}</bdi>
+                    </span>
+                  ))}
                 </span>
               </span>
-              {item.event.calledOff ? (
-                <Badge variant="warning">{t("calendar.calledOff")}</Badge>
-              ) : (
-                <Badge variant="secondary">{t(`calendar.kind.${item.event.kind}`)}</Badge>
-              )}
+              {item.event.calledOff && <Badge variant="warning">{t("calendar.calledOff")}</Badge>}
             </button>
           )}
         </li>

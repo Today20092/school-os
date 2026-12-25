@@ -212,6 +212,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "core.viewers": "public", // The View as list: development viewers only, empty in production.
     "core.setLanguage": (c) => c.core.setLanguage({ language: "ar" }),
     "core.setSingleKeyShortcuts": (c) => c.core.setSingleKeyShortcuts({ on: false }),
+    "core.setCalendarView": (c) => c.core.setCalendarView({ view: "list" }),
     "core.setEnterToSend": (c) => c.core.setEnterToSend({ on: false }),
     "core.setPrintSettings": (c) =>
       c.core.setPrintSettings({ paperSize: "a4", confidentialLine: false }),
@@ -1709,6 +1710,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     ],
     "core.setLanguage": [{ ...everyone, noRole: "yes" }],
     "core.setSingleKeyShortcuts": [everyone],
+    "core.setCalendarView": [everyone],
     "core.setEnterToSend": [everyone],
     // School settings (issue 672): the Principal and whoever the school gives changeSchoolSettings.
     "core.setPrintSettings": [
@@ -2780,6 +2782,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "students.setNoContact": "student.noContact",
     "core.setLanguage": "self",
     "core.setSingleKeyShortcuts": "self",
+    "core.setCalendarView": "self",
     "core.setEnterToSend": "self",
     "core.setPrintSettings": "not-logged",
     "core.setStaffAlerts": "not-logged",
