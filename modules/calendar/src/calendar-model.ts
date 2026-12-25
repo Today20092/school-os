@@ -5,22 +5,14 @@ import type { View } from "./dates.ts";
 /** One checkbox in the sidebar: a class, a child (for parents), school events or personal events. */
 export type Cal = { key: string; label: string; bg: string; border: string };
 
-const VIEW_KEY = "calendar-view";
-
+/** The choice this browser saved before views were kept on the account. Week is now List (issue 818). */
 export function storedView(): View | undefined {
   try {
-    const v = localStorage.getItem(VIEW_KEY);
-    return v === "month" || v === "week" || v === "agenda" ? v : undefined;
+    const v = localStorage.getItem("calendar-view");
+    if (v === "month") return "month";
+    return v === "week" || v === "agenda" || v === "list" ? "list" : undefined;
   } catch {
     return undefined;
-  }
-}
-
-export function storeView(v: View) {
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {
-    // Storage can be blocked; the choice lasts for this visit only.
   }
 }
 
@@ -110,9 +102,26 @@ export function calendarKeys(e: CalendarEvent, scope: CalendarScope): string[] {
 export const eventsOn = (events: readonly CalendarEvent[], iso: string) =>
   events.filter((e) => startDay(e) <= iso && iso <= endDay(e));
 
-/** Whether the agenda lists this event on `iso`: a long event shows once, on its first day in range. */
-export const firstShownOn = (e: CalendarEvent, iso: string, rangeStart: string) =>
-  (startDay(e) < rangeStart ? rangeStart : startDay(e)) === iso;
+/** Whether a parent who picked one child still sees an event with these keys: the school's stay. */
+export const forChild = (keys: readonly string[], childId: string | undefined) =>
+  childId === undefined ||
+  !keys.some((k) => k.startsWith("student:")) ||
+  keys.includes(`student:${childId}`);
+
+/**
+ * Events by the day "Coming up" lists them on: the first day, or `from` for one that started
+ * before it and is still going on, so a long event is listed once and nobody misses it.
+ */
+export function byListedDay(events: readonly CalendarEvent[], from: string) {
+  const byDay = new Map<string, CalendarEvent[]>();
+  for (const e of [...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
+    const day = startDay(e) < from ? from : startDay(e);
+    const list = byDay.get(day);
+    if (list) list.push(e);
+    else byDay.set(day, [e]);
+  }
+  return [...byDay].sort(([a], [b]) => a.localeCompare(b));
+}
 
 /** One row or chip on a day: an event, or every event from other teachers' classes together. */
 export type CalendarItem =

@@ -31,7 +31,7 @@ describeServer("a teacher who shows other teachers' events", () => {
     const summary = /^Other teachers · \d+ events?$/;
     expect(await findText(summary)).toBeTruthy();
 
-    for (const view of ["Week", "Agenda", "Month"]) {
+    for (const view of ["List", "Month"]) {
       await act(async () => (await findButton(view)).click());
       expect(await findText(summary)).toBeTruthy();
     }

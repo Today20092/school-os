@@ -10,9 +10,9 @@
   },
   "dependencies": {
     "@school-os/contract": "workspace:*",
+    "@school-os/module-home": "workspace:*",
     "@school-os/ui": "workspace:*",
     "lucide-react": "^1.89.0",
-    "react-day-picker": "^10.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

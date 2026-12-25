@@ -4,7 +4,8 @@ import {
   calendarItems,
   calendarKeys,
   eventsOn,
-  firstShownOn,
+  byListedDay,
+  forChild,
   OTHER_TEACHERS_CAL_KEY,
   type CalendarScope,
 } from "./calendar-model.ts";
@@ -101,10 +102,27 @@ describe("events by day", () => {
     expect(eventsOn([long], "2026-12-10")).toEqual([long]);
   });
 
-  it("shows a long event in the agenda once, on its first day in range", () => {
-    expect(firstShownOn(long, "2026-12-07", "2026-12-01")).toBe(true);
-    expect(firstShownOn(long, "2026-12-08", "2026-12-01")).toBe(false);
-    expect(firstShownOn(long, "2026-12-08", "2026-12-08")).toBe(true);
+  it("lists a long event once: on its first day, or today if it began before", () => {
+    const later = event({
+      id: "later",
+      startsAt: "2026-12-09T09:00:00",
+      endsAt: "2026-12-09T10:00:00",
+    });
+    expect(byListedDay([later, long], "2026-12-01")).toEqual([
+      ["2026-12-07", [long]],
+      ["2026-12-09", [later]],
+    ]);
+    expect(byListedDay([long, later], "2026-12-09")).toEqual([["2026-12-09", [long, later]]]);
+  });
+});
+
+describe("one child", () => {
+  it("keeps the school's events and drops the other child's", () => {
+    expect(forChild(["school"], "kid-a")).toBe(true);
+    expect(forChild(["personal"], "kid-a")).toBe(true);
+    expect(forChild(["student:kid-b"], "kid-a")).toBe(false);
+    expect(forChild(["student:kid-a", "student:kid-b"], "kid-a")).toBe(true);
+    expect(forChild(["student:kid-b"], undefined)).toBe(true);
   });
 });
 

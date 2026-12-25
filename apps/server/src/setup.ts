@@ -224,6 +224,7 @@ export async function setupSchool(db: SchoolDb, schoolId: string, raw: unknown) 
           language: null,
           singleKeyShortcuts: true,
           enterToSend: true,
+          calendarView: null,
           disabled: false,
           leftOn: null,
           updatedAt: null,

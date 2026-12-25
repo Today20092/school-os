@@ -458,6 +458,21 @@ describePostgres("server on PostgreSQL", () => {
     }
   });
 
+  it("keeps each person's Calendar view on their own account (issue 818)", async () => {
+    const [parent, teacher] = [server("guardian-demo-1"), server(DEMO.teacher)];
+    expect(await parent.core.me()).not.toHaveProperty("calendarView");
+    await parent.core.setCalendarView({ view: "month" });
+    // A second client stands for a second device.
+    expect((await server("guardian-demo-1").core.me()).calendarView).toBe("month");
+    expect((await teacher.core.me()).calendarView).toBeUndefined();
+    // @ts-expect-error Week is gone, and no other word is a view.
+    await expect(parent.core.setCalendarView({ view: "week" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    await parent.core.setCalendarView({ view: "list" });
+    expect((await parent.core.me()).calendarView).toBe("list");
+  });
+
   describe("gradebook and family grades (issue 129)", () => {
     /**
      * Same answer or same refusal. The order of classes, of IDs inside a class and of a book's

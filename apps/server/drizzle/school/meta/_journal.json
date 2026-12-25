@@ -603,6 +603,13 @@
       "when": 1798165829967,
       "tag": "0085_slow_apocalypse",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798174920716,
+      "tag": "0086_calendar_view",
+      "breakpoints": true
     }
   ]
 }

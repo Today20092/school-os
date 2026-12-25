@@ -6,5 +6,5 @@ Our shadcn components in `packages/ui` are now built on [UI SDK](https://ui-sdk.
 
 - UI SDK is in beta (pinned to `0.1.0-beta.24`). Expect breaking changes on upgrade; read its changelog first.
 - Components keep their names and props, with these differences: Button has no `nativeButton` (pass `render={<Link />}` alone), there is no Portal part or direction provider (`AppShell` takes `dir`), `toast` is a function (`toast.add` is kept as an alias), and popups report `data-side` as top, right, bottom or left only.
-- `Calendar` stays on react-day-picker: UI SDK's calendar takes ISO strings and a different locale model.
+- `Calendar` stayed on react-day-picker until its one use, Calendar's small month, was removed (issue 818).
 - Cnippet components are written for Base UI. Port them to UI SDK before adding them.

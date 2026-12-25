@@ -29,10 +29,10 @@ const shared = async (page: Page, title: string, day: string, change: object = {
     }),
   ).id;
 
-/** The Agenda from `day`: every event is a row there, however many share a day. */
+/** "Coming up": every event is a row there, however many share a day. */
 async function agenda(page: Page, day: string) {
   await open(page, `/calendar?date=${day}`);
-  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
 }
 const row = (page: Page, title: string) => page.getByRole("main").getByText(title, { exact: true });
 const popup = (page: Page) => page.getByRole("dialog");

@@ -213,6 +213,8 @@ export const person = pgTable(
     singleKeyShortcuts: boolean("single_key_shortcuts").notNull().default(true),
     // One choice for Messages and Staff Hub (issue 747).
     enterToSend: boolean("enter_to_send").notNull().default(true),
+    // The Calendar view they chose last (issue 818). Null: the default for their role.
+    calendarView: text("calendar_view").$type<"list" | "month">(),
     // Left the school: can't sign in, and their sessions stop, but their records stay (privacy.md).
     disabled: boolean().notNull().default(false),
     // A student's first day no longer at the school: no news from then (issue 925). Null: still here.

@@ -266,8 +266,7 @@ test("a club's meetings reach its families, and follow a new name, new students 
   /** Whether the club meets on this person's calendar tomorrow, Thursday. */
   const expectMeeting = async (page: Page, group: string, meets: boolean) => {
     await open(page, "/calendar?date=2026-12-10");
-    await page.getByRole("button", { name: "Agenda", exact: true }).click();
-    // Something else is on the agenda, so an empty search isn't a page still loading.
+    // A link to a day lists that day under the month.
     await expect(page.getByRole("heading", { name: /December 10/ })).toBeVisible();
     const meeting = page.getByRole("main").getByRole("button", { name: `${group} (Room 12)` });
     if (meets) await expect(meeting.first()).toContainText("3:15");
@@ -305,7 +304,6 @@ test("a club's meetings reach its families, and follow a new name, new students 
   await expect(main(sharif)).toContainText("Every week: Thursday");
   // The meeting on their calendar opens the group.
   await open(sharif, "/calendar?date=2026-12-10");
-  await sharif.getByRole("button", { name: "Agenda", exact: true }).click();
   await sharif
     .getByRole("button", { name: `${club} (Room 12)` })
     .first()
@@ -1005,7 +1003,6 @@ test("the coach calls off today's meeting, its family and student see that, and 
   await expect(offList(parent)).toContainText("Not meeting today");
   await expect(parent.getByRole("button", { name: /Call off|on after all/ })).toHaveCount(0);
   await open(parent, "/calendar?date=2026-12-09");
-  await parent.getByRole("button", { name: "Agenda", exact: true }).tap();
   const meeting = parent.getByRole("main").getByRole("button", { name: new RegExp(group) });
   await expect(meeting.first()).toContainText("Called off");
 

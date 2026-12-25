@@ -19,6 +19,9 @@ import {
 } from "../schemas.ts";
 
 // A small fixed palette, so every tint has a token that passes contrast in both themes (ADR 0006).
+export const CalendarView = z.enum(["list", "month"]);
+export type CalendarView = z.infer<typeof CalendarView>;
+
 export const ClassColor = z.enum(["blue", "teal", "green", "amber", "rose", "violet"]);
 
 /**
@@ -222,6 +225,8 @@ export const coreProcedures = {
         singleKeyShortcuts: z.boolean(),
         /** Whether Enter alone sends in Messages and Staff Hub, on a physical keyboard (issue 747). */
         enterToSend: z.boolean(),
+        /** The Calendar view they chose last (issue 818); left out until they choose one. */
+        calendarView: CalendarView.optional(),
       }),
     ),
   viewers: api
@@ -249,6 +254,14 @@ export const coreProcedures = {
         "Turn the signed-in person's single-key shortcuts (`?` and the `g` sequences) on or off (issue 475)",
     })
     .input(z.object({ on: z.boolean() }))
+    .output(z.object({ ok: z.boolean() })),
+  setCalendarView: api
+    .route({
+      method: "PUT",
+      path: "/me/calendar-view",
+      summary: "Save the Calendar view the signed-in person chose, on their account (issue 818)",
+    })
+    .input(z.object({ view: CalendarView }))
     .output(z.object({ ok: z.boolean() })),
   setEnterToSend: api
     .route({

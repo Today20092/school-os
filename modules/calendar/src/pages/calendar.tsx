@@ -1,13 +1,18 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { errorKind, hasRole, holds, isSchoolEvent } from "@school-os/contract";
+import {
+  CONFERENCE_EVENT,
+  errorKind,
+  groupOfEvent,
+  hasRole,
+  holds,
+  isSchoolEvent,
+} from "@school-os/contract";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { arSA, enUS } from "react-day-picker/locale";
 import * as z from "zod";
 import type { CalendarEvent, ClassColor, Person, SectionId } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
-import { Calendar } from "@school-os/ui/components/calendar";
 import { Checkbox } from "@school-os/ui/components/checkbox";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { gradeName } from "@school-os/ui/lib/format";
@@ -15,28 +20,37 @@ import { Page, PageHeader } from "@school-os/ui/components/page";
 import { Skeleton } from "@school-os/ui/components/skeleton";
 import { toast } from "@school-os/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@school-os/ui/components/toggle-group";
+import { ChildSwitcher } from "@school-os/module-home";
 import { tint } from "@school-os/ui/lib/tint";
 import { useScreenCommand } from "@school-os/ui/lib/shortcuts";
 import { cn } from "@school-os/ui/lib/utils";
 import {
+  byListedDay,
   calendarKeys,
+  endDay,
   eventsOn,
+  forChild,
   startDay,
   OTHER_TEACHERS_CAL_KEY,
   storedOtherTeacherSections,
   storedOtherTeachers,
   storedView,
   storeOtherTeacherSections,
-  storeView,
   type Cal,
 } from "../calendar-model.ts";
 import { AddToCalendar } from "../components/add-to-calendar.tsx";
-import { AgendaView, MonthView, WeekView } from "../components/calendar-views.tsx";
-import { DayDialog, OtherTeachersDialog } from "../components/event-dialogs.tsx";
+import {
+  ComingUp,
+  Earlier,
+  EventList,
+  MonthView,
+  type ListProps,
+} from "../components/calendar-views.tsx";
+import { OtherTeachersDialog } from "../components/event-dialogs.tsx";
 import { AddEventDialog } from "../components/event-form.tsx";
 import { EventPopup, type Deleted } from "../components/event-popup.tsx";
 import { FeedSwitches } from "../components/feed-switches.tsx";
-import { addDays, isoDate, parseLocal, step, viewRange } from "../dates.ts";
+import { addDays, addMonths, isoDate, monthRange, parseLocal, sameDay } from "../dates.ts";
 import type { View } from "../dates.ts";
 import { useFormats } from "../formats.ts";
 import {
@@ -45,15 +59,27 @@ import {
   useCalendarSections,
   useDeleteEvent,
   useMe,
+  useMoreCalendarEvents,
   useRestoreEvent,
+  useSchoolSections,
+  useSetCalendarView,
 } from "../hooks.ts";
 import { newEventCommand } from "../manifest.ts";
 
 const TINTS: ClassColor[] = ["blue", "teal", "green", "amber", "rose", "violet"];
 
+/** "Coming up" loads this many days at a time, the most the server answers at once. */
+const AHEAD = 100;
+const EARLIER = 30;
+
 /** What the history entry of an open event remembers, so Back and a reload keep the person's place. */
 const Place = z.object({
-  calendar: z.object({ day: z.iso.date(), hidden: z.array(z.string()) }),
+  calendar: z.object({
+    day: z.iso.date(),
+    hidden: z.array(z.string()),
+    view: z.enum(["list", "month"]).optional(),
+    child: z.string().optional(),
+  }),
 });
 
 /** `eventId` and `date` open one event, for links from other screens. */
@@ -74,7 +100,6 @@ export function CalendarPage({
     otherTeachersChoice?.personId === me.person.id
       ? otherTeachersChoice.sectionIds
       : storedOtherTeacherSections(me.person.id);
-  const [view, setView] = useState<View>(() => storedView() ?? (staff ? "month" : "agenda"));
   const today = parseLocal(me.today);
   const navigate = useNavigate();
   const router = useRouter();
@@ -83,6 +108,16 @@ export function CalendarPage({
     const day = place?.day ?? date;
     return day ? parseLocal(day) : today;
   });
+  // A link to a day opens its month with the day listed, without changing the saved view.
+  const [chosen, setChosen] = useState<View | undefined>(
+    place?.view ?? (date && !eventId ? "month" : undefined),
+  );
+  // The account's choice comes with `me`, so no other view shows first.
+  const view = chosen ?? me.calendarView ?? storedView() ?? (staff ? "month" : "list");
+  const saveView = useSetCalendarView();
+  const [child, setChild] = useState(place?.child);
+  const [more, setMore] = useState(0);
+  const [earlier, setEarlier] = useState(false);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(place?.hidden));
   const opener = useRef<HTMLElement>(null);
   const [deleted, setDeleted] = useState<Deleted & { closedPopup: boolean }>();
@@ -99,7 +134,6 @@ export function CalendarPage({
     };
   }, [eventId]);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [openDay, setOpenDay] = useState<Date | null>(null);
   const [openOtherTeacherEvents, setOpenOtherTeacherEvents] = useState<CalendarEvent[] | null>(
     null,
   );
@@ -107,7 +141,24 @@ export function CalendarPage({
   const [adding, setAdding] = useState<{ day?: Date } | null>(null);
   const manages = holds(me.person, "manageCalendar");
 
-  const { start, end } = viewRange(view, cursor);
+  const ahead = (n: number) => ({
+    from: isoDate(addDays(today, AHEAD * n)),
+    to: isoDate(addDays(today, AHEAD * (n + 1) - 1)),
+  });
+  const month = monthRange(cursor);
+  const range =
+    view === "month"
+      ? { from: isoDate(month.start), to: isoDate(addDays(month.end, -1)) }
+      : ahead(0);
+  const earlierFrom = isoDate(addDays(today, -EARLIER));
+  const moreRanges =
+    view === "month"
+      ? []
+      : [
+          ...Array.from({ length: more }, (_, i) => ahead(i + 1)),
+          ...(earlier ? [{ from: earlierFrom, to: isoDate(addDays(today, -1)) }] : []),
+        ];
+  const listEnd = ahead(more).to;
   const sections = useCalendarSections();
   const otherSections = useCalendarOtherSections(teacher);
   // Undefined until loaded: no other class is picked until the list arrives.
@@ -120,18 +171,20 @@ export function CalendarPage({
           (storedOtherTeachers(me.person.id) ? otherList.map((section) => section.id) : [])
         ).filter((sectionId) => otherList.some((section) => section.id === sectionId));
   const includeOtherSections = teacher && selectedOtherSectionIds.length > 0;
-  const events = useCalendarEvents(
-    isoDate(start),
-    isoDate(addDays(end, -1)),
-    includeOtherSections,
-    // shortcut: a partial pick of over 500 classes hits the contract cap; raise it for a school that big.
-    selectedOtherSectionIds.length === otherList?.length ? undefined : selectedOtherSectionIds,
-  );
+  // shortcut: a partial pick of over 500 classes hits the contract cap; raise it for a school that big.
+  const pickedOthers =
+    selectedOtherSectionIds.length === otherList?.length ? undefined : selectedOtherSectionIds;
+  const events = useCalendarEvents(range.from, range.to, includeOtherSections, pickedOthers);
+  const extra = useMoreCalendarEvents(moreRanges, includeOtherSections, pickedOthers);
+  const allSections = useSchoolSections(manages);
 
   const given = (p: Person) => (i18n.language === "ar" && p.arabicGivenName) || p.givenName;
   const tinted = (i: number) => tint[TINTS[i % TINTS.length] ?? "blue"];
   // A parent filters by child; everyone else by class.
   const byChild = hasRole(me.person, "parent");
+  // A child who left has no days coming (issue 947).
+  const kids = byChild ? me.students.filter((s) => !s.left) : [];
+  const picked = kids.length > 1 ? kids.find((s) => s.id === child)?.id : undefined;
   const schoolCal: Cal = {
     key: "school",
     label: t("calendar.calendars.school"),
@@ -140,8 +193,7 @@ export function CalendarPage({
   };
   const cals: Cal[] = [
     ...(byChild
-      ? // A child who left has no days coming (issue 947).
-        me.students.filter((s) => !s.left).map((s) => ({ key: `student:${s.id}`, label: given(s) }))
+      ? kids.map((s) => ({ key: `student:${s.id}`, label: given(s) }))
       : (sections.data ?? []).map((s) => ({ key: `section:${s.id}`, label: s.courseName }))
     ).map((c, i) => ({ ...c, bg: tinted(i).bg, border: tinted(i).border })),
     schoolCal,
@@ -180,13 +232,56 @@ export function CalendarPage({
     (manages && isSchoolEvent(e)) ||
     selectedOtherSectionIds.includes(a.sectionId) ||
     (sections.data?.some((s) => s.id === a.sectionId) ?? false);
-  const visible = (events.data ?? []).filter(
-    (e) => ownSection(e) && calendarKeys(e, scope).some((k) => !hidden.has(k)),
+  // The same event can come from two ranges; a child's own due date has its own start.
+  const loaded = new Map(
+    [...(events.data ?? []), ...extra.events].map((e) => [`${e.id}|${e.startsAt}`, e]),
+  );
+  const visible = [...loaded.values()].filter(
+    (e) =>
+      ownSection(e) &&
+      calendarKeys(e, scope).some((k) => !hidden.has(k)) &&
+      forChild(calendarKeys(e, scope), picked),
   );
   const onDay = (d: Date) => eventsOn(visible, isoDate(d));
+  const comingUp = byListedDay(
+    visible.filter((e) => endDay(e) >= me.today && startDay(e) <= listEnd),
+    me.today,
+  );
+  const past = byListedDay(
+    visible.filter((e) => endDay(e) < me.today && endDay(e) >= earlierFrom),
+    earlierFrom,
+  );
 
-  const title =
-    view === "month" ? fmt.month.format(cursor) : fmt.range.formatRange(start, addDays(end, -1));
+  const className = (id: SectionId) =>
+    (
+      sections.data?.find((s) => s.id === id) ??
+      otherList?.find((s) => s.id === id) ??
+      allSections.data?.find((s) => s.id === id)
+    )?.courseName;
+  /** A row's words after its time: what it is, for which class or whom, and which child. */
+  const about = (e: CalendarEvent) => {
+    const a = e.audience;
+    const kind = t(`calendar.kind.${e.kind}`);
+    const who = e.ownerId
+      ? t("calendar.popup.onlyYou")
+      : groupOfEvent(e.id) !== undefined || e.id.startsWith(CONFERENCE_EVENT)
+        ? e.place
+        : e.kind === "project"
+          ? t("calendar.popup.staffOnly")
+          : a.scope === "section"
+            ? (className(a.sectionId) ?? t("calendar.detail.class"))
+            : a.scope === "grade"
+              ? gradeName(a.gradeLevel)
+              : (e.place ?? t("calendar.form.school"));
+    const names = calendarKeys(e, scope).flatMap((k) =>
+      kids.filter((s) => k === `student:${s.id}`).map(given),
+    );
+    return [
+      ...(e.ownerId ? [] : [kind]),
+      ...(who ? [who] : []),
+      ...(names.length ? [names.join(t("calendar.comma"))] : []),
+    ];
+  };
 
   const setOtherSections = (sectionIds: readonly SectionId[]) => {
     const next = [...new Set(sectionIds)];
@@ -211,7 +306,10 @@ export function CalendarPage({
       to: "/calendar",
       search: { event: e.id, date: startDay(e) },
       state: (state) => {
-        const kept = { ...state, calendar: { day: isoDate(cursor), hidden: [...hidden] } };
+        const kept = {
+          ...state,
+          calendar: { day: isoDate(cursor), hidden: [...hidden], view: chosen, child },
+        };
         return kept;
       },
       resetScroll: false,
@@ -237,25 +335,28 @@ export function CalendarPage({
       () => setNotDeleted(gone),
     );
   };
-  /** The day button that opened the day's list, which is gone by the time an event opens. */
+  /** The button that opened the other teachers' list, which is gone by the time an event opens. */
   const dayButton = useRef<HTMLElement>(null);
   const rememberDay = () => {
     const pressed = document.activeElement;
     dayButton.current = pressed instanceof HTMLElement ? pressed : null;
   };
 
-  const viewProps = {
-    today,
-    start,
-    end,
-    onDay,
+  const list: ListProps = {
     calOf,
+    about,
     fmt,
     onSelect: open,
-    onOpenOtherTeachers: (others: CalendarEvent[]) => {
+    onOpenOtherTeachers: (others) => {
       rememberDay();
       setOpenOtherTeacherEvents(others);
     },
+  };
+  /** After a save: that day, which "Coming up" shows only from today to where it has loaded. */
+  const showDay = (day: Date) => {
+    setCursor(day);
+    const iso = isoDate(day);
+    if (view === "list" && (iso < me.today || iso > listEnd)) setChosen("month");
   };
 
   /** What the pop-up gives focus back to when what opened it is gone by then. */
@@ -307,96 +408,180 @@ export function CalendarPage({
       {notDeleted && notDeleted.id !== eventId && (
         <ErrorText>{t("calendar.popup.deleteFailed", { title: notDeleted.title })}</ErrorText>
       )}
+      <ChildSwitcher
+        students={kids}
+        value={picked ?? "all"}
+        all={t("calendar.allChildren")}
+        onChange={(id) => setChild(id === "all" ? undefined : id)}
+      />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <section aria-labelledby="calendar-range" className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setCursor(today)}>
-              {t("calendar.today")}
-            </Button>
-            <div className="flex">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("calendar.previous")}
-                onClick={() => setCursor((c) => step(view, c, -1))}
-              >
-                <ChevronLeftIcon aria-hidden="true" className="rtl:rotate-180" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("calendar.next")}
-                onClick={() => setCursor((c) => step(view, c, 1))}
-              >
-                <ChevronRightIcon aria-hidden="true" className="rtl:rotate-180" />
-              </Button>
-            </div>
             <h2
               ref={heading}
               tabIndex={-1}
               id="calendar-range"
               aria-live="polite"
-              className="me-auto font-heading text-lg font-bold"
+              className="me-auto font-heading text-xl font-bold"
             >
-              {title}
+              {view === "month" ? fmt.month.format(cursor) : t("calendar.list.title")}
             </h2>
+            {view === "month" && (
+              <div className="flex items-center">
+                {!sameDay(cursor, today) && (
+                  <Button variant="outline" onClick={() => setCursor(today)}>
+                    {t("calendar.today")}
+                  </Button>
+                )}
+                {([-1, 1] as const).map((n) => (
+                  <Button
+                    key={n}
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t(n < 0 ? "calendar.previousMonth" : "calendar.nextMonth")}
+                    onClick={() => {
+                      const next = addMonths(
+                        new Date(cursor.getFullYear(), cursor.getMonth(), 1),
+                        n,
+                      );
+                      // This month opens on today, any other on its first day.
+                      setCursor(
+                        next.getMonth() === today.getMonth() &&
+                          next.getFullYear() === today.getFullYear()
+                          ? today
+                          : next,
+                      );
+                    }}
+                  >
+                    {n < 0 ? (
+                      <ChevronLeftIcon aria-hidden="true" className="rtl:rotate-180" />
+                    ) : (
+                      <ChevronRightIcon aria-hidden="true" className="rtl:rotate-180" />
+                    )}
+                  </Button>
+                ))}
+              </div>
+            )}
             <ToggleGroup
               aria-label={t("calendar.view.label")}
               variant="outline"
               value={[view]}
               onValueChange={(v: unknown[]) => {
                 const next = v[0];
-                if (next === "month" || next === "week" || next === "agenda") {
-                  setView(next);
-                  storeView(next);
+                if (next === "month" || next === "list") {
+                  setChosen(next);
+                  saveView.mutate({ view: next });
                 }
               }}
             >
+              <ToggleGroupItem value="list">{t("calendar.view.list")}</ToggleGroupItem>
               <ToggleGroupItem value="month">{t("calendar.view.month")}</ToggleGroupItem>
-              <ToggleGroupItem value="week">{t("calendar.view.week")}</ToggleGroupItem>
-              <ToggleGroupItem value="agenda">{t("calendar.view.agenda")}</ToggleGroupItem>
             </ToggleGroup>
           </div>
 
           {/* Class events are told apart by the reader's own classes, so both must load (issue 427). */}
-          {events.isPending || sections.isPending ? (
+          {events.isPending ||
+          sections.isPending ||
+          // The month just left is not what is coming.
+          (view === "list" && events.isPlaceholderData) ? (
             <Skeleton aria-busy="true" aria-label={t("calendar.loading")} className="h-[32rem]" />
           ) : events.isError || sections.isError ? (
-            <p role="alert">{t("calendar.loadFailed")}</p>
+            <div role="alert" className="flex flex-col items-start gap-2">
+              <p>{t("calendar.loadFailed")}</p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void events.refetch();
+                  void sections.refetch();
+                }}
+              >
+                {t("calendar.popup.tryAgain")}
+              </Button>
+            </div>
           ) : view === "month" ? (
-            <MonthView
-              {...viewProps}
-              cursor={cursor}
-              onOpenDay={(day) => {
-                rememberDay();
-                setOpenDay(day);
-              }}
-            />
-          ) : view === "week" ? (
-            <WeekView {...viewProps} />
+            <>
+              <MonthView
+                today={today}
+                selected={cursor}
+                onDay={onDay}
+                calOf={calOf}
+                fmt={fmt}
+                onSelectDay={setCursor}
+              />
+              <section aria-labelledby="calendar-day" className="flex flex-col gap-2">
+                <h3 id="calendar-day" aria-live="polite" className="font-heading font-bold">
+                  {sameDay(cursor, today) ? `${t("calendar.todayPrefix")} · ` : ""}
+                  {fmt.day.format(cursor)}
+                </h3>
+                {onDay(cursor).length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("calendar.nothingOnDay")}</p>
+                ) : (
+                  <EventList events={onDay(cursor)} {...list} />
+                )}
+                <Button variant="outline" className="self-start" onClick={() => add(cursor)}>
+                  <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                  {t("calendar.form.addOnDay")}
+                </Button>
+              </section>
+            </>
           ) : (
-            <AgendaView {...viewProps} />
+            <>
+              <Button
+                variant="ghost"
+                className="-ms-2.5 self-start"
+                aria-expanded={earlier}
+                onClick={() => setEarlier((on) => !on)}
+              >
+                {t(earlier ? "calendar.list.hideEarlier" : "calendar.list.showEarlier")}
+              </Button>
+              {earlier && !extra.isPending && !extra.isError && (
+                <Earlier byDay={past} today={today} {...list} />
+              )}
+              {comingUp.length === 0 && (
+                <p>
+                  {t(
+                    picked || hidden.size > 0 ? "calendar.list.emptyChosen" : "calendar.list.empty",
+                  )}
+                </p>
+              )}
+              <ComingUp byDay={comingUp} today={today} {...list} />
+              {extra.isError && (
+                <div role="alert" className="flex flex-col items-start gap-2">
+                  <p>{t("calendar.list.moreFailed")}</p>
+                  <Button variant="outline" onClick={extra.retry}>
+                    {t("calendar.popup.tryAgain")}
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                <p>
+                  {t("calendar.list.upTo", {
+                    date: fmt.range.format(parseLocal(listEnd)),
+                  })}
+                </p>
+                <Button
+                  variant="outline"
+                  disabled={extra.isPending}
+                  focusableWhenDisabled
+                  onClick={() => setMore((n) => n + 1)}
+                >
+                  {t(extra.isPending ? "calendar.loading" : "calendar.list.showLater")}
+                </Button>
+              </div>
+            </>
           )}
         </section>
 
         <aside aria-label={t("calendar.calendars.title")} className="flex flex-col gap-8">
-          <Calendar
-            mode="single"
-            className="mx-auto max-lg:hidden"
-            locale={i18n.language === "ar" ? arSA : enUS}
-            dir={i18n.dir()}
-            numerals="latn"
-            weekStartsOn={0}
-            selected={cursor}
-            onSelect={(d: Date | undefined) => d && setCursor(d)}
-            month={cursor}
-            onMonthChange={(m: Date) => setCursor(m)}
-            required
-          />
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 font-heading font-bold">{t("calendar.calendars.title")}</legend>
             {cals
-              .filter(({ key }) => key !== OTHER_TEACHERS_CAL_KEY)
+              // Two or more children are picked above the calendar, not ticked here.
+              .filter(
+                ({ key }) =>
+                  key !== OTHER_TEACHERS_CAL_KEY &&
+                  !(kids.length > 1 && key.startsWith("student:")),
+              )
               .map(({ key, label, bg }) => (
                 <label key={key} className="flex items-center gap-2 text-sm">
                   <Checkbox
@@ -522,33 +707,15 @@ export function CalendarPage({
         // After a reload nothing was pressed here: the range's name, rather than the page's body.
         finalFocus={() => (opener.current?.isConnected ? opener.current : heading.current)}
         onClose={close}
-        onSaved={setCursor}
+        onSaved={showDay}
         onDelete={deleteEvent}
         deleting={remove.isPending ? remove.variables.id : undefined}
         failed={notDeleted?.id}
       />
-      <DayDialog
-        day={openDay}
-        events={openDay ? onDay(openDay) : []}
-        calOf={calOf}
-        fmt={fmt}
-        onClose={() => setOpenDay(null)}
-        onSelect={(e) => {
-          setOpenDay(null);
-          open(e, dayButton.current ?? undefined);
-        }}
-        onOpenOtherTeachers={(others) => {
-          setOpenDay(null);
-          setOpenOtherTeacherEvents(others);
-        }}
-        onAdd={(day) => {
-          setOpenDay(null);
-          add(day, dayButton.current);
-        }}
-      />
       <OtherTeachersDialog
         events={openOtherTeacherEvents}
         calOf={calOf}
+        about={about}
         fmt={fmt}
         onClose={() => setOpenOtherTeacherEvents(null)}
         onSelect={(e) => {
@@ -559,13 +726,13 @@ export function CalendarPage({
       <AddEventDialog
         open={adding !== null}
         day={adding?.day}
-        defaultDay={cursor}
+        defaultDay={view === "month" ? cursor : today}
         shared={manages}
         teacher={teacher}
         finalFocus={() => (addOpener.current?.isConnected ? addOpener.current : heading.current)}
         onClose={(saved) => {
           setAdding(null);
-          if (saved) setCursor(saved);
+          if (saved) showDay(saved);
         }}
       />
     </Page>

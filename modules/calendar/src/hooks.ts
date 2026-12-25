@@ -2,11 +2,12 @@
 import {
   keepPreviousData,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import type { Audience, SectionId } from "@school-os/contract";
+import type { Audience, CalendarEvent, SectionId } from "@school-os/contract";
 import { useApi } from "@school-os/contract/react";
 
 /** Who is signed in, their children and the school's today. The shell has already loaded it. */
@@ -19,6 +20,21 @@ export function useMe() {
 export function useCalendarSections() {
   const api = useApi();
   return useQuery(api.calendar.sections.queryOptions());
+}
+
+/** Saves the view on the person's account. The screen has already changed, so a failure says nothing. */
+export function useSetCalendarView() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.core.setCalendarView.mutationOptions({
+      onMutate: ({ view }) =>
+        queryClient.setQueryData(
+          api.core.me.queryKey(),
+          (me) => me && { ...me, calendarView: view },
+        ),
+    }),
+  );
 }
 
 /** Events on school dates from `from` to `to` (YYYY-MM-DD, inclusive). Keeps the last range on screen while the next loads. */
@@ -43,6 +59,34 @@ export function useCalendarEvents(
     ...api.calendar.events.queryOptions({ input }),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** More ranges of the same events, for what "Coming up" loads past its first 100 days. */
+export function useMoreCalendarEvents(
+  ranges: readonly { from: string; to: string }[],
+  includeOtherSections: boolean,
+  otherSectionIds: readonly SectionId[] | undefined,
+) {
+  const api = useApi();
+  return useQueries({
+    queries: ranges.map((range) =>
+      api.calendar.events.queryOptions({
+        input: includeOtherSections
+          ? {
+              ...range,
+              includeOtherSections: true,
+              ...(otherSectionIds && { otherSectionIds: [...otherSectionIds] }),
+            }
+          : range,
+      }),
+    ),
+    combine: (results) => ({
+      events: results.flatMap((r): CalendarEvent[] => (r.isSuccess ? r.data : [])),
+      isPending: results.some((r) => r.isPending),
+      isError: results.some((r) => r.isError),
+      retry: () => results.forEach((r) => r.isError && void r.refetch()),
+    }),
   });
 }
 

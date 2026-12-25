@@ -25,7 +25,11 @@ async function call(page: Page, path: string, input: object = {}): Promise<unkno
 test("the office picks who an event is for, sees who that reaches, and adds it", async ({ as }) => {
   const page = await as("staff-office");
   await open(page, "/calendar");
-  await expect(page.getByRole("button", { name: /^Add/ })).toHaveCount(1);
+  // One way to add, and the month's own for the day it has selected.
+  await expect(page.getByRole("button", { name: /^Add/ })).toHaveText([
+    "Add event",
+    "Add on this day",
+  ]);
   await add(page);
   const sees = popup(page).getByRole("status");
   await expect(sees).toHaveText(
@@ -127,7 +131,7 @@ test("a parent adds an event on a day, told what is already on it", async ({ as 
   await open(page, "/calendar?date=2027-03-09");
   await page.getByRole("button", { name: "Month", exact: true }).click();
   await page.getByRole("button", { name: /^Tuesday, March 9/ }).click();
-  await popup(page).getByRole("button", { name: "Add on this day" }).click();
+  await page.getByRole("button", { name: "Add on this day" }).click();
   await expect(popup(page).getByLabel("Day", { exact: true })).toHaveValue("2027-03-09");
   await expect(popup(page).getByText(/Also on .*Journey: picture day/)).toBeVisible();
   await popup(page).getByLabel("Name").fill("Journey: dentist");
@@ -229,6 +233,8 @@ test("words typed over an unanswered save never replace what it saved", async ({
   await popup(page).getByRole("button", { name: "Add to calendar" }).click();
   await expect(popup(page)).toBeHidden();
   await expect(page.getByRole("button", { name: /Journey: parent night/ })).toBeVisible();
+  // The list under the month is one day's: the first one's.
+  await page.getByRole("button", { name: /^Wednesday, March 17/ }).click();
   await expect(page.getByRole("button", { name: /Journey: book fair/ })).toBeVisible();
 });
 
