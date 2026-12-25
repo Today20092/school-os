@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "en": {
+    "title": "Calendar shows what is coming first",
+    "detail": "Choose List or Month, and Calendar remembers it on your account. List shows this week, next week and later. In Month, select a day to see its events underneath. Parents can pick one child or all."
+  },
+  "ar": {
+    "title": "يعرض التقويم ما هو قادم أولًا",
+    "detail": "اختر «قائمة» أو «شهر»، ويتذكر التقويم اختيارك في حسابك. تعرض القائمة هذا الأسبوع والأسبوع القادم وما بعدهما. وفي عرض الشهر، اختر يومًا لترى مناسباته تحته. ويستطيع أولياء الأمور اختيار ابن واحد أو جميع الأبناء."
+  }
+}
