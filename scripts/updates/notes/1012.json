@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "en": {
+    "title": "The demo recovers from a stuck page",
+    "detail": "If one page of the demo gets stuck, the other pages work again after about 30 seconds without a reload, and you can try the stuck page again."
+  },
+  "ar": {
+    "title": "النسخة التجريبية تتعافى من صفحة عالقة",
+    "detail": "إذا علقت صفحة في النسخة التجريبية، تعود الصفحات الأخرى إلى العمل بعد نحو 30 ثانية دون إعادة تحميل، ويمكنك إعادة المحاولة في الصفحة العالقة."
+  }
+}

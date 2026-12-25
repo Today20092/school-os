@@ -17,9 +17,25 @@ let last: Promise<void> = Promise.resolve();
 async function lock() {
   const before = last;
   let release = () => {};
-  last = new Promise((resolve) => (release = resolve));
-  await before;
-  return release;
+  const turn = new Promise<void>((resolve) => (release = resolve));
+  // A timed-out waiter skips its turn only after the current holder releases the connection.
+  last = before.then(() => turn);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("Timed out waiting for the demo database connection.")),
+        30_000,
+      );
+    });
+    await Promise.race([before, deadline]);
+    return release;
+  } catch (error) {
+    release();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 /** Runs `work` with no query or transaction in progress. */
 export async function alone<T>(work: (db: PGlite) => Promise<T>): Promise<T> {

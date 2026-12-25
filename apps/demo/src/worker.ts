@@ -163,8 +163,10 @@ async function serve(): Promise<Serving> {
       if (seen.has(call.id)) return;
       seen.add(call.id);
       const answer = await server.answer(call);
-      // Saved first, so a refresh never loses what the app has shown as done.
-      await kept();
+      // A refresh must keep successful writes. An error must reach the page even if the
+      // database connection it was waiting for is still held and the snapshot has to wait too.
+      const persisted = kept();
+      if (answer.status < 500) await persisted;
       deliver(answer);
     },
   };
