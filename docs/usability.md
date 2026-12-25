@@ -43,7 +43,7 @@ pnpm exec playwright install chromium --only-shell   # once per machine, inside 
 pnpm check:speed
 ```
 
-It builds the app and serves it from the real server on this worktree's own port ([Browser checks](development.md#browser-checks)), then prints each flow's clicks and seconds. CI runs it after `pnpm check`. When a flow needs more steps on purpose, raise its budget here in the same pull request and say why.
+It builds the app and serves it from the real server on this worktree's own port ([Browser checks](development.md#run-it-on-the-server)), then prints each flow's clicks and seconds. CI runs it after `pnpm check`. When a flow needs more steps on purpose, raise its budget here in the same pull request and say why.
 
 ## Layout check
 
