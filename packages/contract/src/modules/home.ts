@@ -71,6 +71,7 @@ export const HomeMessage = z.discriminatedUnion("kind", [
 export type HomeMessage = z.infer<typeof HomeMessage>;
 
 export const TeacherHomeData = z.object({
+  announcements: z.array(AnnouncementCard),
   /** The school's wall-clock time when this was read, such as "2026-12-09T10:00:00". */
   now: z.string(),
   /** Today's classes and the groups the teacher runs, earliest first. */

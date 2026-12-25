@@ -2,6 +2,7 @@
 // same permission checks apply (issue 445). Lists are cut to what the screen shows (HOME_LIMITS).
 import {
   HOME_LIMITS,
+  isStaffNotice,
   scoreAsCounted,
   usesStaffHub,
   type HomeMeeting,
@@ -9,7 +10,7 @@ import {
 } from "@school-os/contract";
 import { hubPlain } from "@school-os/contract/staff-text";
 import { inArray } from "drizzle-orm";
-import { authed, isStaff, schoolWide, type SignedIn } from "./access.ts";
+import { authed, isStaff, schoolWide, sectionIdsOf, type SignedIn } from "./access.ts";
 import { announcementsFor } from "./announcements.ts";
 import { todoFor, toGradeFor } from "./assignments.ts";
 import { eventsFor } from "./calendar.ts";
@@ -56,7 +57,17 @@ export const home = {
   teacher: os.home.teacher.handler(async ({ context }) => {
     const { db, today, schoolId } = context;
     const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7;
-    const [{ timeZone }, sections, groups, events, toGrade, threads, mentions] = await Promise.all([
+    const [
+      { timeZone },
+      sections,
+      groups,
+      events,
+      toGrade,
+      threads,
+      mentions,
+      announcements,
+      taughtSectionIds,
+    ] = await Promise.all([
       schoolWide(db, schoolId),
       sectionsFor(context, {}),
       groupMeetings(context, today, today),
@@ -64,6 +75,8 @@ export const home = {
       toGradeFor(context),
       threadsOf(context),
       staffHubWaiting(context),
+      announcementsFor(context, {}),
+      sectionIdsOf(db, context.viewer.id, "teacher", today),
     ]);
     const holiday = events.some(
       (e) => e.kind === "holiday" && e.allDay && e.audience.scope === "school",
@@ -103,6 +116,15 @@ export const home = {
       }));
     const startsAt = (x: HomeMeeting) => (x.kind === "class" ? x.section.startsAt : x.startsAt);
     return {
+      announcements: announcements
+        .filter(
+          (a) =>
+            !a.alertTo &&
+            (a.audience.scope === "school" ||
+              isStaffNotice(a.audience) ||
+              (a.audience.scope === "section" && taughtSectionIds.includes(a.audience.sectionId))),
+        )
+        .slice(0, HOME_LIMITS.announcements),
       now: wallTimeIn(timeZone),
       meetings: [...classes, ...run].sort((a, b) => startsAt(a) - startsAt(b)),
       grading: {

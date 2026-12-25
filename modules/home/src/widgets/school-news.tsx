@@ -1,10 +1,10 @@
-import { errorKind, isStaffNotice, mayPostToStaff } from "@school-os/contract";
+import { errorKind, mayPostToStaff } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { PageSection } from "@school-os/ui/components/page";
 import { QueryError } from "@school-os/ui/components/query-error";
 
-import { useAnnouncements, useMe } from "../hooks.ts";
+import { useTeacherHome, useMe } from "../hooks.ts";
 import { AnnouncementList } from "./announcement-list.tsx";
 import { NewAnnouncementButton } from "./announcement-form.tsx";
 
@@ -12,7 +12,7 @@ import { NewAnnouncementButton } from "./announcement-form.tsx";
 export default function SchoolNews() {
   const { t } = useTranslation();
   const me = useMe();
-  const announcements = useAnnouncements();
+  const announcements = useTeacherHome();
   return (
     <PageSection
       title={t("home.announcements")}
@@ -22,10 +22,8 @@ export default function SchoolNews() {
       {announcements.data ? (
         <AnnouncementList
           quiet
-          // Class notices are the teacher's own posts (issue 470).
-          items={announcements.data.filter(
-            (a) => !a.alertTo && (a.audience.scope === "school" || isStaffNotice(a.audience)),
-          )}
+          // The server includes notices for the teacher's own classes.
+          items={announcements.data.announcements}
           today={me.today}
         />
       ) : announcements.isError ? (

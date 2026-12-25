@@ -808,6 +808,12 @@ test.describe("announcements on Home", () => {
     await expect(page.getByText(/Soccer team families/).first()).toBeVisible();
     await expect(page.getByText(/Soccer team staff/).first()).toBeVisible();
 
+    // The coach sees the staff notice on Home and not the family notice.
+    await viewAs(page, teacher);
+    await go(page, "/");
+    await expect(page.getByText(staffNotice)).toBeVisible();
+    await expect(page.getByText(notice)).toHaveCount(0);
+
     // The parent sees it for the child on the team, and not for the other child.
     await viewAs(page, parent);
     await go(page, "/?student=student-demo-7");
