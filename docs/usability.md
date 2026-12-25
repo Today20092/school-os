@@ -43,7 +43,7 @@ pnpm exec playwright install chromium --only-shell   # once per machine, inside 
 pnpm check:speed
 ```
 
-It builds the app and serves it on port 4291 with `vite preview`, in fake-data mode, then prints each flow's clicks and seconds. CI runs it after `pnpm check`. When a flow needs more steps on purpose, raise its budget here in the same pull request and say why.
+It builds the app and serves it from the real server on this worktree's own port ([Browser checks](development.md#browser-checks)), then prints each flow's clicks and seconds. CI runs it after `pnpm check`. When a flow needs more steps on purpose, raise its budget here in the same pull request and say why.
 
 ## Layout check
 
@@ -55,7 +55,7 @@ It builds the app and serves it on port 4291 with `vite preview`, in fake-data m
 - axe-core finds a serious or critical accessibility problem (checked at 1440 px, in light mode and again in dark mode);
 - a route in the router has no line in `screens`.
 
-It serves the app on port 4291 (same Chromium install) and runs the screens in parallel. CI builds the app once with `pnpm build` and runs the speed and layout checks on that `dist/` (`E2E_PREBUILT=1`); locally each check builds first. When you add a route, add a line to `screens` in that file. If it finds a real break you can't fix in the same pull request, file an issue and skip only that screen and width with a `TODO(#issue)`; don't loosen the check.
+It serves the app the same way (same Chromium install) and runs the screens in parallel. CI builds the app once with `pnpm build` and runs the speed and layout checks on that `dist/` (`E2E_PREBUILT=1`); locally each check builds first. When you add a route, add a line to `screens` in that file. If it finds a real break you can't fix in the same pull request, file an issue and skip only that screen and width with a `TODO(#issue)`; don't loosen the check.
 
 ## Automated checks that run
 

@@ -1,20 +1,26 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
+import { e2eDatabase, e2ePort } from "../../scripts/dev-database.ts";
 
 // The production build served by the real apps/server, as the Docker image runs it, on PostgreSQL seeded
-// with the fake school (docs/development.md#browser-checks). The run gets its own control and school
-// databases on the shared server, so re-seeding never wipes another worktree's school. Specs pick a
-// person with the development sign-in (e2e/sign-in.ts).
-const port = 4291;
+// with the fake school (docs/development.md#browser-checks). Each worktree has its own port and
+// databases on the shared server (scripts/dev-database.ts), so worktrees can run at the same time, each
+// with its own migrations. Specs pick a person with the development sign-in (e2e/sign-in.ts).
+const worktree = fileURLToPath(new URL("../../", import.meta.url));
+const port = e2ePort(worktree);
+const name = e2eDatabase(worktree);
 const base = new URL(
   process.env["CONTROL_DATABASE_URL"] ??
     "postgres://postgres:postgres@localhost:5432/school_os_control",
 );
-const database = (name: string) => Object.assign(new URL(base), { pathname: `/${name}` }).href;
+const database = (db: string) => Object.assign(new URL(base), { pathname: `/${db}` }).href;
 const origin = `http://localhost:${port}`;
 const newSchool = "127.0.0.1";
 // Journeys that act as the host (the command line) reach the run's own control database by this.
-const control = database("school_os_e2e_control");
+const control = database(`${name}_control`);
 process.env["E2E_CONTROL_DATABASE_URL"] = control;
+const newSchoolOrigin = `http://${newSchool}:${port}`;
+process.env["E2E_NEW_SCHOOL_ORIGIN"] = newSchoolOrigin;
 
 const staffing = /@staffing/;
 const allStaff = "all-staff.check.ts";
@@ -82,13 +88,13 @@ export default defineConfig({
       ...(process.env["E2E_PREBUILT"] ? [] : ["vite build"]),
       "node --env-file=../server/dev.env ../server/src/db/seed.ts",
       // An empty school for journeys.new-school.e2e.ts, beside the fake one.
-      `node --env-file=../server/dev.env ../server/src/admin/seed-new-school.ts ${newSchool} school_os_e2e_new`,
+      `node --env-file=../server/dev.env ../server/src/admin/seed-new-school.ts ${newSchool} ${name}_new`,
       "node --env-file=../server/dev.env ../server/src/main.ts",
     ].join(" && "),
     url: `${origin}/health`,
     env: {
       CONTROL_DATABASE_URL: control,
-      SEED_DATABASE_URL: database("school_os_e2e"),
+      SEED_DATABASE_URL: database(name),
       SEED_HOSTNAME: "localhost",
       // The fake school's day, so its seeded records are today's (apps/server/src/clock.ts).
       CLOCK_START: "2026-12-09T15:00:00Z",
@@ -96,7 +102,7 @@ export default defineConfig({
       WEB_ROOT: "dist",
       // Outside dist/, which the server serves to anyone.
       FILE_STORAGE_DIR: "files/e2e",
-      TRUSTED_ORIGINS: `${origin},http://${newSchool}:${port}`,
+      TRUSTED_ORIGINS: `${origin},${newSchoolOrigin}`,
     },
     // Always start fresh: a server left running would test an old build and old data.
     reuseExistingServer: false,

@@ -79,12 +79,11 @@ export function branchVerdicts(
 }
 
 /**
- * `pnpm dev` databases whose worktree is gone: removed by T3, git or by hand rather than by prune.
- * `kept` holds the dev database name of every worktree that still exists.
+ * `pnpm dev` and browser check databases whose worktree is gone: removed by T3, git or by hand rather than
+ * by prune. `kept` holds the databases of every worktree that still exists.
  */
-export function orphanDevDatabases(databases: Iterable<string>, kept: ReadonlySet<string>) {
-  return [...databases].filter((name) => {
-    const base = /^(school_os_dev_[0-9a-f]{8})(?:_control)?$/.exec(name)?.[1];
-    return base !== undefined && !kept.has(base);
-  });
+export function orphanDatabases(databases: Iterable<string>, kept: ReadonlySet<string>) {
+  return [...databases].filter(
+    (name) => /^school_os_(dev|e2e)_[0-9a-f]{8}(_control|_new)?$/.test(name) && !kept.has(name),
+  );
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { worktreeDatabases } from "../dev-database.ts";
 import {
   branchVerdicts,
   isEmptied,
   latestPrs,
-  orphanDevDatabases,
+  orphanDatabases,
   worktreeVerdict,
   type PullRequest,
   type WorktreeFacts,
@@ -89,20 +90,17 @@ describe("an emptied worktree", () => {
   });
 });
 
-describe("orphanDevDatabases", () => {
-  it("lists dev databases, and their control databases, whose worktree is gone", () => {
-    const all = [
-      "school_os_dev_aaaaaaaa",
-      "school_os_dev_aaaaaaaa_control",
-      "school_os_dev_bbbbbbbb",
-      "school_os_dev_bbbbbbbb_control",
+describe("orphanDatabases", () => {
+  it("lists the dev and browser check databases whose worktree is gone, and nobody else's", () => {
+    const gone = worktreeDatabases("/w/gone");
+    const kept = worktreeDatabases("/w/kept");
+    const shared = [
       "school_os_dev",
       "school_os_control",
       "school_os_e2e",
+      "school_os_e2e_control",
+      "school_os_e2e_new",
     ];
-    expect(orphanDevDatabases(all, new Set(["school_os_dev_aaaaaaaa"]))).toEqual([
-      "school_os_dev_bbbbbbbb",
-      "school_os_dev_bbbbbbbb_control",
-    ]);
+    expect(orphanDatabases([...kept, ...gone, ...shared], new Set(kept))).toEqual(gone);
   });
 });

@@ -15,7 +15,7 @@ import { open, test, toast } from "./people.ts";
 // A new school moves in, works for a day and takes its grades out again (issue 873). It is a school of
 // its own on another host name (apps/server/src/admin/seed-new-school.ts), with only a Principal in it. Its
 // today is Wednesday, Dec 9, in Quarter 2; Quarter 1 ended on Oct 23.
-test.use({ baseURL: "http://127.0.0.1:4291", actionTimeout: 20_000 });
+test.use({ baseURL: process.env["E2E_NEW_SCHOOL_ORIGIN"], actionTimeout: 20_000 });
 test.describe.configure({ timeout: 240_000 });
 
 const COURSE = "Arabic 5";
