@@ -86,7 +86,7 @@ export default defineConfig({
     // Seeding first wipes the last run's changes.
     command: [
       // Stop before touching a school or build that another run on this port is using.
-      `node -e "net.createServer().listen(${port},'0.0.0.0').close()"`,
+      `node -e "net.createServer().listen(${port},'0.0.0.0',function(){this.close()})"`,
       ...(process.env["E2E_PREBUILT"] ? [] : ["vite build"]),
       "node --env-file=../server/dev.env ../server/src/db/seed.ts",
       // An empty school for journeys.new-school.e2e.ts, beside the fake one.
