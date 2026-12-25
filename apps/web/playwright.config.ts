@@ -85,13 +85,16 @@ export default defineConfig({
     // E2E_PREBUILT=1 serves the dist/ that `pnpm build` already made, so CI builds the app once.
     // Seeding first wipes the last run's changes.
     command: [
+      // Stop before touching a school or build that another run on this port is using.
+      `node -e "net.createServer().listen(${port},'0.0.0.0').close()"`,
       ...(process.env["E2E_PREBUILT"] ? [] : ["vite build"]),
       "node --env-file=../server/dev.env ../server/src/db/seed.ts",
       // An empty school for journeys.new-school.e2e.ts, beside the fake one.
       `node --env-file=../server/dev.env ../server/src/admin/seed-new-school.ts ${newSchool} ${name}_new`,
       "node --env-file=../server/dev.env ../server/src/main.ts",
     ].join(" && "),
-    url: `${origin}/health`,
+    // Its own log line, not `url`: that accepts any server on the port, such as another worktree's.
+    wait: { stdout: /school-os server started/ },
     env: {
       CONTROL_DATABASE_URL: control,
       SEED_DATABASE_URL: database(name),
@@ -104,8 +107,6 @@ export default defineConfig({
       FILE_STORAGE_DIR: "files/e2e",
       TRUSTED_ORIGINS: `${origin},${newSchoolOrigin}`,
     },
-    // Always start fresh: a server left running would test an old build and old data.
-    reuseExistingServer: false,
     timeout: 240_000,
   },
 });

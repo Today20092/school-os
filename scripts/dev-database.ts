@@ -21,8 +21,8 @@ export const worktreeDatabases = (worktree: string) => {
 
 /**
  * The browser checks' port, 20000 to 31999: below the ports systems hand out as free ones (32768 and up).
- * Always the same, so a second run in one worktree stops at the busy port instead of reseeding the first
- * run's school. Two worktrees can very rarely share a port; then the later run stops the same way.
+ * Always the same, so a run stops at the busy port instead of reseeding a school that is being tested in
+ * the same worktree. Two folders can share a port; then only one of them can run at a time.
  */
 export const e2ePort = (worktree: string) =>
   20_000 + (Number.parseInt(folderHash(worktree), 16) % 12_000);
