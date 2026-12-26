@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsUpDownIcon, LogOutIcon, MoonIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSidebar } from "@school-os/ui/components/sidebar";
 import { toast } from "@school-os/ui/components/toast";
 import { Avatar, AvatarFallback } from "@school-os/ui/components/avatar";
 import {
@@ -22,6 +23,18 @@ import { initials, personName } from "@school-os/ui/lib/format";
 import { roleLabel } from "../lib/roles.ts";
 import { useSetViewer, useViewers } from "../core/hooks.ts";
 import { signOut } from "../lib/device.ts";
+
+/** On a phone this menu is in a sheet, which closes so the page it opens is in view. */
+function QuietHoursItem() {
+  const { t } = useTranslation();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <DropdownMenuItem render={<Link to="/quiet-hours" />} onClick={() => setOpenMobile(false)}>
+      <MoonIcon aria-hidden />
+      {t("quietHours.title")}
+    </DropdownMenuItem>
+  );
+}
 
 /** Who is signed in. In development it also switches between fake people ("view as"). */
 export function AccountMenu({ person }: { person: Person }) {
@@ -82,12 +95,7 @@ export function AccountMenu({ person }: { person: Person }) {
           </>
         )}
         {/* Someone with no role yet has no pages to open (issue 284). */}
-        {person.roles.length > 0 && (
-          <DropdownMenuItem render={<Link to="/quiet-hours" />}>
-            <MoonIcon aria-hidden />
-            {t("quietHours.title")}
-          </DropdownMenuItem>
-        )}
+        {person.roles.length > 0 && <QuietHoursItem />}
         {/* The demo has no sign-in page to go to; its bar switches people (apps/demo). */}
         {!import.meta.env.VITE_DEMO && (
           <DropdownMenuItem

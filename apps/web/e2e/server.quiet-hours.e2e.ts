@@ -90,6 +90,19 @@ test("everyone sets their own quiet hours, and the school's start leaves those w
   await saving(principal, "setHours", () => startSwitch.click());
 });
 
+test("on a phone the account menu opens quiet hours and gets out of the way", async ({ as }) => {
+  const parent = await as("guardian-demo-1", { phone: true });
+  await open(parent, "/");
+  await parent.getByRole("button", { name: "Account and theme" }).click();
+  const sheet = parent.getByRole("dialog", { name: "Account and theme" });
+  await sheet.getByRole("button", { name: /Parent/ }).click();
+  await parent.getByRole("menuitem", { name: "Quiet hours" }).click();
+  await expect(sheet).toBeHidden();
+  await saving(parent, "setQuietHours", () => hold(parent).click());
+  await expect(times(parent).from).toBeVisible();
+  await saving(parent, "setQuietHours", () => hold(parent).click());
+});
+
 test("a parent reads when staff usually reply: the school's hours, never one person's own", async ({
   as,
 }) => {
