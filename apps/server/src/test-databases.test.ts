@@ -18,6 +18,8 @@ it.each([
   "school_os_dev_ee9b9dd0",
   "school_os_dev_ee9b9dd0_control",
   "school_os_e2e",
+  "school_os_e2e_ee9b9dd0",
+  "school_os_e2e_ee9b9dd0_new",
   "school_os_control",
   "school_os_al_memorial",
   "postgres",

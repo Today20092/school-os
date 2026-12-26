@@ -4,12 +4,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import * as z from "zod";
-import { devDatabase } from "../dev-database.ts";
+import { worktreeDatabases } from "../dev-database.ts";
 import {
   branchVerdicts,
   isEmptied,
   latestPrs,
-  orphanDevDatabases,
+  orphanDatabases,
   worktreeVerdict,
   type Branch,
   type Worktree,
@@ -18,7 +18,7 @@ import {
 
 const USAGE = `Usage: pnpm worktrees [status|prune] [--apply]
   status            each worktree's branch, PR state, uncommitted files and node_modules
-  prune             preview removing clean worktrees, their dev databases, and gone branches whose PR merged
+  prune             preview removing clean worktrees, their databases, and gone branches whose PR merged
   prune --apply     remove them`;
 
 const run = (cmd: string, args: string[], cwd?: string) =>
@@ -167,11 +167,13 @@ try {
     lines(docker("psql", "-U", "postgres", "-Atc", query)).map((name) => name.trim()),
   );
 } catch {
-  console.log("PostgreSQL didn't answer, so dev databases stay.");
+  console.log("PostgreSQL didn't answer, so worktrees' databases stay.");
 }
 
 // Worked out before removing anything, so a worktree removed below is not listed twice.
-const kept = new Set(list.filter((w) => existsSync(w.path)).map((w) => devDatabase(w.path)));
+const kept = new Set(
+  list.filter((w) => existsSync(w.path)).flatMap((w) => worktreeDatabases(w.path)),
+);
 let stale = false;
 for (const w of facts) {
   if (worktreeVerdict(w, prs).kind !== "remove") continue;
@@ -180,8 +182,8 @@ for (const w of facts) {
     stale = true;
     continue;
   }
-  const name = devDatabase(w.path);
-  const drops = databases.has(name) ? `, and dev database ${name}` : "";
+  const own = worktreeDatabases(w.path).filter((db) => databases.has(db));
+  const drops = own.length > 0 ? `, and databases ${own.join(", ")}` : "";
   attempt(`remove worktree ${w.path} and branch ${w.branch ?? ""}${drops}`, () => {
     // Looked at again now: someone may have committed or restored files since the list was made.
     if (run("git", ["rev-parse", "HEAD"], w.path).trim() !== w.head)
@@ -189,15 +191,13 @@ for (const w of facts) {
     const force = changesIn(w.path).emptied ? ["--force"] : [];
     run("git", ["worktree", "remove", ...force, w.path]);
     // Only once the worktree is gone: git refuses to remove one with new work, which keeps its school.
-    if (drops)
-      for (const db of [`${name}_control`, name])
-        docker("dropdb", "-U", "postgres", "--if-exists", db);
+    for (const db of own) docker("dropdb", "-U", "postgres", "--if-exists", db);
     if (w.branch) run("git", ["branch", "-D", w.branch]);
   });
 }
 if (stale && apply) run("git", ["worktree", "prune"]);
-for (const db of orphanDevDatabases(databases, kept))
-  attempt(`drop dev database ${db}: its worktree is gone`, () =>
+for (const db of orphanDatabases(databases, kept))
+  attempt(`drop database ${db}: its worktree is gone`, () =>
     docker("dropdb", "-U", "postgres", "--if-exists", db),
   );
 for (const { branch, verdict } of branchVerdicts(branches(), list, prs)) {
