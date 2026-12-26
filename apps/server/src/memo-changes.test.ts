@@ -717,6 +717,20 @@ describePostgres("changes to a memo that went out, on PostgreSQL", () => {
     await change(part.id, "Bake sale", day("2028-12-14"));
     await settle(week);
     expect(await atOnce(week)).toEqual([true]);
+
+    // Today's linked event is kept to another grade, then opened again.
+    const last = "2028-12-18";
+    at(last, "12:00");
+    const made = await event(last, { scope: "school" });
+    await sent(last, "Exam", link(made.id));
+    at(last, "13:00");
+    await event(last, GRADE11, made.id);
+    await settle(last);
+    expect(await atOnce(last)).toEqual([true]);
+    at(last, "15:00");
+    await event(last, { scope: "school" }, made.id);
+    await settle(last, "16");
+    expect(await atOnce(last)).toEqual([true, true]);
   });
 
   it("marks a part changed only for someone who had it before the change", async () => {

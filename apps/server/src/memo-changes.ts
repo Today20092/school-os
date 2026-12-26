@@ -75,6 +75,9 @@ const keyOf = (n: Now) => (n.removed ? "removed" : stable([n.audience, n.when]))
 /** The day and time alone: a change of who may see it, with the same day, is not news. */
 const timing = (w: MemoTiming | null) => w && `${w.start} ${w.end} ${w.allDay}`;
 
+/** Who has the part with its day: its own readers, and those of the event it is linked to. */
+const seenBy = (n: Now) => stable([n.audience, n.when?.seenBy]);
+
 const toldAs = (told: MemoTold): Now => {
   const last = told.had.at(-1);
   return {
@@ -401,8 +404,7 @@ export async function tellChanges(
     const was = toldAs(told);
     const isToday = onDate(now.when, date);
     const touchesToday =
-      onDate(was.when, date) !== isToday ||
-      (isToday !== "" && stable(was.audience) !== stable(now.audience));
+      onDate(was.when, date) !== isToday || (isToday !== "" && seenBy(was) !== seenBy(now));
     for (const [id, text] of lines) {
       week.set(id, [...(week.get(id) ?? []), text]);
       if (touchesToday) atOnce.add(`${row.weekOf} ${id}`);
