@@ -81,8 +81,8 @@ export function clock(minutes: number) {
 }
 
 /** "9:00 PM", for a time of day written "21:00". */
-export const clockTime = (time: string) =>
-  clock(Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)));
+export const clockTime = (hhmm: string) =>
+  clock(Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5)));
 
 /** "today", "tomorrow", "in 3 days", "2 days ago", relative to the school's today. */
 export function relativeDay(iso: string, today: string) {

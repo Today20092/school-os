@@ -22,7 +22,7 @@ import {
   guardianship,
   messageThread,
   pushSubscription,
-  school,
+  school as schoolRow,
   threadParticipant,
 } from "./db/school-schema.ts";
 import { THREAD_PATH } from "./notice-text.ts";
@@ -274,14 +274,14 @@ export function createNotifications(deps: {
 
     /** The job handler. A channel already sent is skipped, so a retry never sends twice. */
     async deliver({ schoolId, noticeId, waits = 0 }: DeliveryJob) {
-      const connection = await deps.schoolFor(schoolId);
-      const { db } = connection;
+      const school = await deps.schoolFor(schoolId);
+      const { db } = school;
       const at = await schoolNow(db);
       const [row] = await db
         .select({ notice, email: person.email, phone: person.phone, quietHours: quietHoursOf })
         .from(notice)
         .innerJoin(person, eq(person.id, notice.recipientId))
-        .innerJoin(school, eq(school.id, person.schoolId))
+        .innerJoin(schoolRow, eq(schoolRow.id, person.schoolId))
         // Stored before they left, delivered after: not sent (issue 925).
         .where(and(eq(notice.id, noticeId), atSchool(at.slice(0, 10))));
       if (!row) return;
@@ -359,7 +359,7 @@ export function createNotifications(deps: {
       if (row.email && !done.has("email")) {
         const to = row.email;
         try {
-          const link = await deps.signInLink(connection, to, n.path ?? undefined);
+          const link = await deps.signInLink(school, to, n.path ?? undefined);
           if (await stands()) {
             await deps.email({
               to,

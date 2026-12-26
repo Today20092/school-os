@@ -398,12 +398,13 @@ describePostgres("notifications on PostgreSQL", () => {
       await own(null);
       setNow("2027-03-14T05:00:00Z"); // midnight
       await tell("Spring");
-      for (let at = Date.parse("2027-03-14T05:00:00Z"); jobs.length;) {
-        at += jobs[0]!.after * 1000;
+      let at = Date.parse("2027-03-14T05:00:00Z");
+      while (jobs[0]) {
+        at += jobs[0].after * 1000;
         setNow(new Date(at));
         await run();
-        if (!jobs.length) expect(new Date(at).toISOString()).toBe("2027-03-14T11:00:00.000Z");
       }
+      expect(new Date(at).toISOString()).toBe("2027-03-14T11:00:00.000Z");
       expect(sent).toEqual(["email Spring", "push Spring"]);
     } finally {
       setNow(undefined);
