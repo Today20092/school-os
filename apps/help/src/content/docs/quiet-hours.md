@@ -4,7 +4,7 @@ title: "How do I stop notifications at night?"
 
 Set your quiet hours. During quiet hours, email and phone notifications wait. They come when your quiet hours end.
 
-1. Open the menu and select your name at the bottom.
+1. Open the menu and select your name at the bottom. On a phone, tap the account button at the top first.
 2. Select **Quiet hours**.
 3. Tick **Hold my notifications during quiet hours**.
 4. Choose **From** and **Until**. **Until** can be the next morning.
