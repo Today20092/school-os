@@ -182,7 +182,7 @@ describePostgres("attendance on PostgreSQL", () => {
     expect(inbox.some((n) => n.title.startsWith("سُجّل تأخر") && n.title.includes(takenOn))).toBe(
       true,
     );
-    expect((await atOnce(guardian.guardianId)).toSorted()).toEqual([false, true]);
+    expect(new Set(await atOnce(guardian.guardianId))).toEqual(new Set([true, false]));
     // Only today and the week before: older or future days need the office.
     const late = [{ studentId: other.id, status: "present" as const }];
     for (const date of [dayFrom(today, -8), dayFrom(today, 1)])
