@@ -225,7 +225,7 @@ describeServer("a failed refresh keeps editors open", () => {
   it("a memo time being typed", async () => {
     const school = fakeSchool(DEMO.principal);
     const app = await renderApp("/school-settings", school);
-    expect(await typedThenRefreshed(school, app, await field("input[type=time]"), "07:45")).toBe(
+    expect(await typedThenRefreshed(school, app, await field("input[id$=-time]"), "07:45")).toBe(
       "07:45",
     );
   });
