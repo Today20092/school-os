@@ -1,8 +1,8 @@
 import type { Person } from "@school-os/contract";
 import { useRef, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDownIcon, LogOutIcon } from "lucide-react";
+import { ChevronsUpDownIcon, LogOutIcon, MoonIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@school-os/ui/components/toast";
 import { Avatar, AvatarFallback } from "@school-os/ui/components/avatar";
@@ -78,8 +78,15 @@ export function AccountMenu({ person }: { person: Person }) {
                 ))}
               </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
-            {!import.meta.env.VITE_DEMO && <DropdownMenuSeparator />}
+            <DropdownMenuSeparator />
           </>
+        )}
+        {/* Someone with no role yet has no pages to open (issue 284). */}
+        {person.roles.length > 0 && (
+          <DropdownMenuItem render={<Link to="/quiet-hours" />}>
+            <MoonIcon aria-hidden />
+            {t("quietHours.title")}
+          </DropdownMenuItem>
         )}
         {/* The demo has no sign-in page to go to; its bar switches people (apps/demo). */}
         {!import.meta.env.VITE_DEMO && (

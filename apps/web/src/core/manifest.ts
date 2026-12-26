@@ -5,7 +5,7 @@ export const manifest = {
   id: "core",
   name: "Core",
   roles: ["parent", "student", "teacher", "admin"],
-  pages: [],
+  pages: [{ path: "/quiet-hours", helpSlug: "quiet-hours" }],
   nav: [],
   commands: [],
   records: { student: "palette.students" },

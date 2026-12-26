@@ -55260,6 +55260,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "Teaching assistant",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -55290,6 +55293,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -55467,6 +55477,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "Bookkeeper",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -55497,6 +55510,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -55549,6 +55569,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "2nd grade teacher",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -55579,6 +55602,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -55763,6 +55793,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "Office manager",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -55793,6 +55826,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -58025,6 +58065,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       ],
       "schoolId": "school-cedar-hill",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -58055,6 +58098,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -58197,6 +58247,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "Principal",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -58227,6 +58280,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -60194,6 +60254,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       ],
       "schoolId": "school-cedar-hill",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -60224,6 +60287,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -60729,6 +60799,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       ],
       "schoolId": "school-cedar-hill",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -60759,6 +60832,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -61219,6 +61299,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       ],
       "schoolId": "school-cedar-hill",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -61249,6 +61332,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -61440,6 +61530,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "Math teacher",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -61470,6 +61563,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {
@@ -62300,6 +62400,9 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "schoolId": "school-cedar-hill",
       "title": "4th grade teacher",
     },
+    "quietHours": {
+      "kind": "off",
+    },
     "school": {
       "accentHue": 165,
       "billingTool": {
@@ -62330,6 +62433,13 @@ exports[`server on PostgreSQL > me, sections and a roster of the seeded school a
       "print": {
         "confidentialLine": true,
         "paperSize": "letter",
+      },
+      "quietHours": {
+        "kind": "off",
+      },
+      "schoolHours": {
+        "from": "08:00",
+        "to": "15:30",
       },
       "scoreScale": [
         {

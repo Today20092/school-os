@@ -1,6 +1,12 @@
 // The shell's data hooks: the only shell file that talks to the API (ADR 0002).
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { PersonId, SectionId, type NameTarget, type RecentRecord } from "@school-os/contract";
+import {
+  PersonId,
+  type QuietHours,
+  SectionId,
+  type NameTarget,
+  type RecentRecord,
+} from "@school-os/contract";
 import { useApi } from "@school-os/contract/react";
 
 /** Who is signed in and their school. Suspends until loaded, so the shell never renders without them. */
@@ -46,6 +52,30 @@ export function useSetSingleKeyShortcuts() {
       // Offline, the refetch below fails too and would leave the unsaved value showing.
       onError: (_error, { on }) =>
         queryClient.setQueryData(key, (me) => me && { ...me, singleKeyShortcuts: !on }),
+      onSettled: () => queryClient.invalidateQueries({ queryKey: api.core.me.key() }),
+    }),
+  );
+}
+
+/** Saves when the person's notifications wait (issue 759); shows at once, before the server answers. */
+export function useSetQuietHours() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const key = api.core.me.queryKey();
+  const show = (quietHours: QuietHours) =>
+    queryClient.setQueryData(key, (me) => me && { ...me, quietHours });
+  return useMutation(
+    api.core.setQuietHours.mutationOptions({
+      // One save after another, so the last choice made is the one kept.
+      scope: { id: "quiet-hours" },
+      onMutate: (hours) => {
+        const before = queryClient.getQueryData(key)?.quietHours;
+        show(hours);
+        return before;
+      },
+      onError: (_error, _hours, before) => {
+        if (before) show(before);
+      },
       onSettled: () => queryClient.invalidateQueries({ queryKey: api.core.me.key() }),
     }),
   );

@@ -519,8 +519,12 @@ export const attendance = {
           const to = guardians
             .filter((g) => g.studentId === student.id && (g.language ?? "en") === language)
             .map((g) => g.id);
-          // oxlint-disable-next-line no-await-in-loop -- notify only collects the notice in memory
-          if (to.length > 0) await context.notify?.({ ...text[language], people: to });
+          if (to.length > 0) {
+            // An absence today can't wait: the family may think the child is at school.
+            const atOnce = day === context.today;
+            // oxlint-disable-next-line no-await-in-loop -- notify only collects the notice in memory
+            await context.notify?.({ ...text[language], people: to, atOnce });
+          }
         }
       }
     }

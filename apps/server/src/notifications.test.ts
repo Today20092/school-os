@@ -312,6 +312,107 @@ describePostgres("notifications on PostgreSQL", () => {
     expect(rows.every((r) => r.queuedAt !== null)).toBe(true);
   });
 
+  it("holds email and push until quiet hours end on the school's clock, and the inbox has the notice at once (issue 759)", async () => {
+    const { createNotifications, deliveryJobId } = await import("./notifications.ts");
+    const { setNow } = await import("./clock.ts");
+    const { schoolSchema: t } = await import("./db/index.ts");
+    const { eq } = await import("drizzle-orm");
+    const { db } = school;
+    type Job = Parameters<typeof n.deliver>[0];
+    const jobs: { job: Job; after: number }[] = [];
+    const sent: string[] = [];
+    const night = createNotifications({
+      schoolFor: async () => school,
+      enqueue: async (batch, after = 0) => void jobs.push(...batch.map((job) => ({ job, after }))),
+      email: async (mail) => void sent.push(`email ${mail.subject}`),
+      push: async (_sub, payload) => void sent.push(`push ${JSON.parse(payload).title}`),
+      sms: async () => ({ kind: "accepted", status: "queued" }),
+      signInLink: async () => "https://school.test/link",
+    });
+    /** Runs what is queued now; what it holds stays queued. */
+    const run = async () => {
+      for (const { job } of jobs.splice(0)) await night.deliver(job);
+    };
+    const tell = async (title: string, more = {}) => {
+      await night.send(school, { title, body: "x", people: [mum], ...more });
+      await run();
+    };
+    const own = (quietHours: typeof t.person.$inferInsert.quietHours) =>
+      db.update(t.person).set({ quietHours }).where(eq(t.person.id, mum));
+    try {
+      await db.update(t.school).set({
+        timeZone: "America/New_York",
+        quietHours: { kind: "daily", from: "21:00", to: "07:00" },
+      });
+      await db.delete(t.pushSubscription);
+      await night.savePushSubscription(school, mum, {
+        endpoint: "https://push.test/night",
+        keys: { p256dh: "k", auth: "a" },
+      });
+      setNow("2026-12-10T01:59:00Z"); // 8:59 PM
+      await tell("Evening");
+      expect(sent.splice(0)).toEqual(["email Evening", "push Evening"]);
+
+      setNow("2026-12-10T02:00:00Z"); // 9:00 PM: the school's start counts, she chose nothing
+      await tell("Night");
+      expect(sent).toEqual([]);
+      expect((await night.inbox(school, mum)).map((x) => x.title)).toContain("Night");
+      expect(jobs).toEqual([{ job: expect.objectContaining({ waits: 1 }), after: 3600 }]);
+      const { noticeId } = jobs[0]!.job;
+      expect(deliveryJobId(noticeId, 1)).not.toBe(deliveryJobId(noticeId));
+
+      // Neither an emergency nor news about today waits.
+      const held = jobs.splice(0);
+      await tell("Fire", { emergency: true });
+      await tell("No practice", { atOnce: true });
+      expect(sent.splice(0)).toEqual([
+        "email Fire",
+        "push Fire",
+        "email No practice",
+        "push No practice",
+      ]);
+      jobs.push(...held);
+
+      setNow("2026-12-10T11:40:00Z"); // 6:40 AM, past midnight
+      await run();
+      expect(sent).toEqual([]);
+      expect(jobs).toEqual([{ job: expect.objectContaining({ waits: 2 }), after: 1200 }]);
+      setNow("2026-12-10T12:00:00Z"); // 7:00 AM
+      await run();
+      expect(sent.splice(0)).toEqual(["email Night", "push Night"]);
+      expect(jobs).toEqual([]);
+
+      // Her own hours count, not the school's; turning them off lets a held notice go.
+      await own({ kind: "daily", from: "08:00", to: "16:00" });
+      setNow("2026-12-10T03:00:00Z"); // 10 PM
+      await tell("Late");
+      expect(sent.splice(0)).toEqual(["email Late", "push Late"]);
+      setNow("2026-12-10T15:00:00Z"); // 10 AM
+      await tell("Asleep");
+      expect(sent).toEqual([]);
+      await own({ kind: "off" });
+      await run();
+      expect(sent.splice(0)).toEqual(["email Asleep", "push Asleep"]);
+
+      // The clocks go forward in this night: 7:00 AM comes an hour sooner.
+      await own(null);
+      setNow("2027-03-14T05:00:00Z"); // midnight
+      await tell("Spring");
+      for (let at = Date.parse("2027-03-14T05:00:00Z"); jobs.length;) {
+        at += jobs[0]!.after * 1000;
+        setNow(new Date(at));
+        await run();
+        if (!jobs.length) expect(new Date(at).toISOString()).toBe("2027-03-14T11:00:00.000Z");
+      }
+      expect(sent).toEqual(["email Spring", "push Spring"]);
+    } finally {
+      setNow(undefined);
+      await own(null);
+      await db.delete(t.pushSubscription);
+      await db.update(t.school).set({ timeZone: "UTC", quietHours: { kind: "off" } });
+    }
+  });
+
   it("recovers a notice stored but never queued, once, with a job ID that dedupes", async () => {
     const { createNotifications, deliveryJobId } = await import("./notifications.ts");
     const { schoolSchema: t } = await import("./db/index.ts");

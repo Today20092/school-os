@@ -1,7 +1,8 @@
-import { errorKind, holds, MemoSettings, PrintSettings } from "@school-os/contract";
+import { errorKind, holds, MemoSettings, PrintSettings, type School } from "@school-os/contract";
 import { ReasonChoicesSection } from "@school-os/module-attendance";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { DailyHours } from "@school-os/ui/components/daily-hours";
 import { Field, FieldDescription, FieldLabel } from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
@@ -19,6 +20,7 @@ import { longDate, weekdayName } from "@school-os/ui/lib/format";
 import {
   useMe,
   useMemoSettings,
+  useSetHours,
   useSetMemoSettings,
   useSetPrintSettings,
   useSetStaffAlerts,
@@ -27,7 +29,7 @@ import { CategorySection } from "./category-settings.tsx";
 import { CheckSetting } from "./check-setting.tsx";
 import { ClosedGradesSection } from "./closed-grades-settings.tsx";
 
-/** The school's own settings (issue 672): its printouts, emergency alerts, weekly memo, absence reasons, grade categories and closed quarters. */
+/** The school's own settings (issue 672): its printouts, emergency alerts, hours, weekly memo, absence reasons, grade categories and closed quarters. */
 export function SchoolSettingsPage() {
   const { t } = useTranslation();
   const me = useMe();
@@ -43,6 +45,7 @@ export function SchoolSettingsPage() {
       <PageHeader title={t("schoolSettings.title")} description={t("schoolSettings.description")} />
       <PrintSection settings={me.school.print} />
       <AlertSection staffAlerts={me.school.staffAlerts} />
+      <HoursSection school={me.school} />
       <MemoSection />
       <ReasonChoicesSection />
       <CategorySection />
@@ -122,6 +125,41 @@ function AlertSection({ staffAlerts }: { staffAlerts: boolean }) {
           )
         }
       />
+    </PageSection>
+  );
+}
+
+/** When families may expect an answer, and the quiet hours people begin with (issue 759). */
+function HoursSection({ school }: { school: School }) {
+  const { t } = useTranslation();
+  const save = useSetHours();
+  const change = (next: Partial<Pick<School, "quietHours" | "schoolHours">>) =>
+    save.mutate(next, {
+      onSuccess: () => toast.success(t("schoolSettings.saved")),
+      onError: () => toast.error(t("schoolSettings.failed")),
+    });
+  const { quietHours, schoolHours } = school;
+  return (
+    <PageSection title={t("schoolSettings.hours.title")}>
+      <div className="flex flex-col gap-6">
+        <DailyHours
+          label={t("schoolSettings.hours.open")}
+          help={t("schoolSettings.hours.openHelp")}
+          hours={schoolHours}
+          start={{ from: "08:00", to: "15:00" }}
+          onChange={(hours) => change({ schoolHours: hours })}
+        />
+        <DailyHours
+          label={t("schoolSettings.hours.quiet")}
+          help={t("schoolSettings.hours.quietHelp")}
+          hours={quietHours.kind === "daily" ? quietHours : null}
+          start={{ from: "21:00", to: "07:00" }}
+          overnight
+          onChange={(hours) =>
+            change({ quietHours: hours ? { ...hours, kind: "daily" } : { kind: "off" } })
+          }
+        />
+      </div>
     </PageSection>
   );
 }

@@ -313,12 +313,14 @@ export async function changeLeaving(
     });
 
   const lastDay = leftOn && addDays(leftOn, -1);
+  const atOnce = (startsAt: string) => startsAt.slice(0, 10) === today;
   const notices = [
     ...cancelled.flatMap((e): NewNotice[] =>
       e.kind === "conference" && lastDay
         ? [
             {
               ...noticeText.conferenceCancelledByLeaving(student, e.startsAt, lastDay),
+              atOnce: atOnce(e.startsAt),
               path: "/conferences",
               people: [e.teacherId],
             },
@@ -330,6 +332,7 @@ export async function changeLeaving(
         ? [
             {
               ...noticeText.conferenceBackOn(student, e.startsAt),
+              atOnce: atOnce(e.startsAt),
               path: "/conferences",
               people: [e.teacherId],
             },
@@ -368,6 +371,7 @@ export async function changeLeaving(
       if (teacher)
         notices.push({
           ...noticeText.familyConference(teacher, startsAt, again),
+          atOnce: atOnce(startsAt),
           path: "/conferences",
           people: parents,
         });

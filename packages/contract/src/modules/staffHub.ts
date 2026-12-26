@@ -39,8 +39,6 @@ export const hubPreferences = z.object({
   mutedChannels: z.array(key).max(500),
   favorites: z.array(emoji).max(12),
   snoozeUntil: instant.nullable(),
-  quietFrom: z.iso.time({ precision: -1 }).nullable(),
-  quietTo: z.iso.time({ precision: -1 }).nullable(),
   pauseInClass: z.boolean(),
 });
 export type HubPreferences = z.infer<typeof hubPreferences>;
@@ -53,8 +51,6 @@ export const hubDefaults: HubPreferences = {
   mutedChannels: [],
   favorites: ["👍", "❤️", "👏", "😊", "✅"],
   snoozeUntil: null,
-  quietFrom: null,
-  quietTo: null,
   pauseInClass: false,
 };
 const person = z.object({

@@ -145,6 +145,13 @@ const moreRoute = createRoute({
   component: lazy(() => import("./components/more-page.tsx"), "MorePage"),
 });
 
+// Reached from the account menu, Messages and Staff Hub's preferences (issue 759).
+const quietHoursRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/quiet-hours",
+  component: lazy(() => import("./components/quiet-hours-page.tsx"), "QuietHoursPage"),
+});
+
 const classesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/classes",
@@ -493,6 +500,7 @@ const routeTree = rootRoute.addChildren([
   workRoute,
   memoRoute,
   moreRoute,
+  quietHoursRoute,
   classesRoute,
   studentsRoute,
   studentRoute,

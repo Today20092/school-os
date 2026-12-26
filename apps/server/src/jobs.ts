@@ -9,10 +9,10 @@ export type JobHandlers = Record<string, (data: any) => Promise<void>>;
 
 export type Jobs<H extends JobHandlers> = {
   send<N extends keyof H & string>(name: N, data: Parameters<H[N]>[0]): Promise<string | null>;
-  /** One insert for many jobs. A job whose `id` is already queued or done is skipped. */
+  /** One insert for many jobs, each run after `startAfter` seconds. One whose `id` is already queued or done is skipped. */
   sendMany<N extends keyof H & string>(
     name: N,
-    jobs: { id?: string; data: Parameters<H[N]>[0] }[],
+    jobs: { id?: string; data: Parameters<H[N]>[0]; startAfter?: number }[],
   ): Promise<void>;
   stop(): Promise<void>;
 };

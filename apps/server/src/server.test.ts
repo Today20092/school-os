@@ -12,7 +12,7 @@ import {
   unitSources,
 } from "@school-os/contract";
 import type { ApiClient, Section } from "@school-os/contract";
-import { DEMO } from "@school-os/fake-data";
+import { DEMO, generateDataset } from "@school-os/fake-data";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -435,6 +435,42 @@ describePostgres("server on PostgreSQL", () => {
       await client.core.setLanguage({ language: "en" });
     } finally {
       await db.update(schoolSchema.school).set({ languages: ["en", "ar"] });
+    }
+  });
+
+  it("starts people with the school's quiet hours until they choose their own (issue 759)", async () => {
+    const { schoolDb, schoolSchema } = await import("./db/index.ts");
+    const db = schoolDb(seedUrl);
+    const principal = server(DEMO.principal);
+    const [parent, student] = [server(DEMO.parent), server(DEMO.student612)];
+    const hours = async (who: typeof parent) => (await who.core.me()).quietHours;
+    const night = { kind: "daily", from: "21:00", to: "07:00" } as const;
+    const early = { kind: "daily", from: "20:00", to: "06:30" } as const;
+    expect(await hours(parent)).toEqual({ kind: "off" });
+    try {
+      await principal.core.setHours({ quietHours: night });
+      expect([await hours(parent), await hours(student)]).toEqual([night, night]);
+      await parent.core.setQuietHours({ kind: "off" });
+      await principal.core.setHours({ quietHours: early });
+      // Turned off is a choice too.
+      expect([await hours(parent), await hours(student)]).toEqual([{ kind: "off" }, early]);
+      await student.core.setQuietHours(night);
+      await principal.core.setHours({ schoolHours: null });
+      expect(await hours(student)).toEqual(night);
+      const { school } = await principal.core.me();
+      expect([school.quietHours, school.schoolHours]).toEqual([early, null]);
+      for (const wrong of [
+        parent.core.setQuietHours({ ...night, to: "21:00" }),
+        principal.core.setHours({ schoolHours: { from: "15:00", to: "08:00" } }),
+      ])
+        await expect(wrong).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    } finally {
+      const { school, person } = schoolSchema;
+      await db.update(person).set({ quietHours: null });
+      await db.update(school).set({
+        quietHours: { kind: "off" },
+        schoolHours: generateDataset().school.schoolHours,
+      });
     }
   });
 

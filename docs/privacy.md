@@ -48,6 +48,7 @@ Status: draft. "Enforced now" means the server (`apps/server`, rules in `src/acc
 | Change or delete a calendar event, and Undo (#819): a person's own events are theirs alone; shared ones need `manageCalendar` | Shared and own | Shared and own | Own | Own | Own | Own |
 | Other tests that day, on a test or homework (#819): titles, classes and times of the grade's tests. No students, no scores | No, unless also a teacher | No | No | Yes | No | No |
 | Calendar feed switches (#36): private feeds off school-wide or by role, public feed on or off | Yes | No | No | No | No | No |
+| A person's quiet hours ([#759](https://github.com/Today20092/school-os/issues/759)): when their email and phone notifications wait. No one else sees them; families see only the school's hours. The school sets where people start | Own | Own | Own | Own | Own | Own |
 | Lunch orders (#487) | All, with the menus | All, with the menus | Own lunch | Own lunch | Own children's | No |
 | Invoices and payments | All | View only | All | No | Own | No |
 | Audit log | All | Own actions | Own actions | Own actions | Disclosures of own child's record | No |

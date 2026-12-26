@@ -432,8 +432,9 @@ export const staffHub = {
   favorites: "Quick reactions",
   favHelp: "Separate up to 12 emoji with spaces.",
   attention: "Notifications and quiet time",
-  quietStart: "Quiet hours start",
-  quietEnd: "Quiet hours end",
+  quietNow: "Quiet hours are {{from}} to {{to}}.",
+  quietOff: "Quiet hours are off.",
+  quietChange: "Change quiet hours",
   snooze: "Pause notifications until",
   lessons: "Pause during my lessons",
   reminderInfo: "Your messages stay in the inbox during quiet time. Open Unread to catch up.",
@@ -449,7 +450,7 @@ export const staffHub = {
   scheduledUnavailable:
     "The conversation or quote is no longer available. Cancel this send and start a new message.",
   noPending: "No messages waiting to send",
-  invalidPrefs: "Check the quiet hours and emoji. Enter both times or clear both.",
+  invalidPrefs: "Check the emoji. Separate up to 12 with spaces.",
   reviewReason:
     "Enter a reason to access this reported message. The school will record your name, time and reason.",
   inspect: "Open for review",
@@ -466,7 +467,6 @@ export const staffHub = {
   noReports: "No reports available for your review",
   reviewedInfo: "Review is complete. Only authorised exports and holds are available.",
   applyDecision: "Record decision",
-  clearTimes: "Clear quiet hours",
   recipient: "Recipient",
   outcome: "Decision",
   teachingToday: "School time",

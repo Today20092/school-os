@@ -120,6 +120,7 @@ async function tell(
           children: children.filter((c) => of.includes(c.id)),
         }),
         path: `/groups/${encodeURIComponent(group.id)}`,
+        atOnce: meeting.date === context.today,
         people,
       },
     ];

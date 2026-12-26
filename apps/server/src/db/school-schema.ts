@@ -69,6 +69,8 @@ import {
   DEFAULT_GRADE_CATEGORIES,
   DEFAULT_PRINT_SETTINGS,
   type PrintSettings,
+  type QuietHours,
+  type SchoolHours,
   type StandardCategories,
   type StandardSet,
 } from "@school-os/contract";
@@ -153,6 +155,10 @@ export const school = pgTable("school", {
     .default({ ...DEFAULT_PRINT_SETTINGS }),
   /** Do staff see emergency alerts in the app (issue 734)? Read when one is sent; the owner's default: yes. */
   staffAlerts: boolean("staff_alerts").notNull().default(true),
+  /** The quiet hours of everyone who hasn't chosen their own (issue 759); off until the school sets them. */
+  quietHours: jsonb("quiet_hours").$type<QuietHours>().notNull().default({ kind: "off" }),
+  /** When the school is open, said to families who write to staff (issue 759). Null: not said. */
+  schoolHours: jsonb("school_hours").$type<SchoolHours>(),
   /**
    * How the weekly memo goes out (issue 858). `since` is when sending by itself was last turned on
    * or moved, so a time already past then never fires. The migration leaves it off for schools that
@@ -214,6 +220,8 @@ export const person = pgTable(
     singleKeyShortcuts: boolean("single_key_shortcuts").notNull().default(true),
     // One choice for Messages and Staff Hub (issue 747).
     enterToSend: boolean("enter_to_send").notNull().default(true),
+    // One choice for every notification and Staff Hub (issue 759). Null: the school's start.
+    quietHours: jsonb("quiet_hours").$type<QuietHours>(),
     // Left the school: can't sign in, and their sessions stop, but their records stay (privacy.md).
     disabled: boolean().notNull().default(false),
     // A student's first day no longer at the school: no news from then (issue 925). Null: still here.
@@ -590,6 +598,8 @@ export const notice = pgTable(
     title: text().notNull(),
     body: text().notNull(),
     emergency: boolean().notNull().default(false),
+    /** About something today: its email and push don't wait for quiet hours (issue 759). */
+    atOnce: boolean("at_once").notNull().default(false),
     /** The app page its email link opens; null is the home page (issue 790). */
     path: text(),
     /** What leaves the app (email, push) instead of the title and body, so a lock screen says nothing (issue 963). */

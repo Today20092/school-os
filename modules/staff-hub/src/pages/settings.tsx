@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import {
@@ -13,6 +14,7 @@ import { Field, FieldGroup, FieldLabel, FieldDescription } from "@school-os/ui/c
 import { Input } from "@school-os/ui/components/input";
 import { Textarea } from "@school-os/ui/components/textarea";
 import { toast } from "@school-os/ui/components/toast";
+import { clockTime } from "@school-os/ui/lib/format";
 import {
   useLocalSaving,
   usePending,
@@ -86,7 +88,7 @@ function Preferences({ close }: Close) {
   const action = usePreferences();
   const [p, set] = useState(d.preferences);
   // Kept on the person, not in Staff Hub: Messages reads the same choice (issue 747).
-  const { enterToSend } = useMe();
+  const { enterToSend, quietHours } = useMe();
   const saveEnter = useSetEnterToSend();
   const [enter, setEnter] = useState(enterToSend);
   const [emoji, write] = useState(p.favorites.join(" "));
@@ -97,7 +99,7 @@ function Preferences({ close }: Close) {
       ...p,
       favorites: [...new Set(emoji.split(/\s+/).filter(Boolean))],
     });
-    if (!parsed.success || !!p.quietFrom !== !!p.quietTo) {
+    if (!parsed.success) {
       fail(true);
       return;
     }
@@ -186,37 +188,14 @@ function Preferences({ close }: Close) {
           checked={p.pauseInClass}
           set={(pauseInClass) => change({ pauseInClass })}
         />
-        <div className="grid grid-cols-2 gap-2">
-          <Field>
-            <FieldLabel htmlFor="hub-quiet-start">{t("quietStart")}</FieldLabel>
-            <Input
-              type="time"
-              id="hub-quiet-start"
-              value={p.quietFrom ?? ""}
-              onChange={(e) => change({ quietFrom: e.target.value || null })}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="hub-quiet-end">{t("quietEnd")}</FieldLabel>
-            <Input
-              type="time"
-              id="hub-quiet-end"
-              value={p.quietTo ?? ""}
-              onChange={(e) => change({ quietTo: e.target.value || null })}
-            />
-          </Field>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {t("timeZone", { zone: d.timeZone })}{" "}
-          {(p.quietFrom || p.quietTo) && (
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() => change({ quietFrom: null, quietTo: null })}
-            >
-              {t("clearTimes")}
-            </Button>
-          )}
+        {/* Kept on the person, like Enter above: every notification follows them (issue 759). */}
+        <p className="text-sm">
+          {quietHours.kind === "daily"
+            ? t("quietNow", { from: clockTime(quietHours.from), to: clockTime(quietHours.to) })
+            : t("quietOff")}{" "}
+          <Link to="/quiet-hours" className="text-primary underline">
+            {t("quietChange")}
+          </Link>
         </p>
         <DateTime
           label={t("snooze")}

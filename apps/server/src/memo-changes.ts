@@ -387,15 +387,22 @@ export async function tellChanges(
   if (!sending.length) return [];
 
   const people = new Map<string, Map<PersonId, Line[]>>();
+  // Who hears that something moved to or from today, by memo week: they don't wait for quiet hours.
+  const date = at.slice(0, 10);
+  const atOnce = new Set<string>();
   for (const { row, told, now, next: waiting } of sending) {
     // oxlint-disable-next-line no-await-in-loop -- only items that changed
     const lines = await linesOf(tx, row, told, now, {
       judged: waiting.on,
-      today: at.slice(0, 10),
+      today: date,
     });
     const week = people.get(row.weekOf) ?? new Map<PersonId, Line[]>();
     people.set(row.weekOf, week);
-    for (const [id, text] of lines) week.set(id, [...(week.get(id) ?? []), text]);
+    const touchesToday = onDate(toldAs(told).when, date) !== onDate(now.when, date);
+    for (const [id, text] of lines) {
+      week.set(id, [...(week.get(id) ?? []), text]);
+      if (touchesToday) atOnce.add(`${row.weekOf} ${id}`);
+    }
     const last = told.had.at(-1);
     const telling: MemoTelling = { audience: now.audience, when: now.when };
     // A moved event changes what readers see without an edit: the item still says so. A day of its
@@ -430,16 +437,17 @@ export async function tellChanges(
 
   // People who hear the same thing share one notice.
   return [...people].flatMap(([weekOf, readersOf]) => {
-    const same = new Map<string, { lines: Line[]; ids: PersonId[] }>();
+    const same = new Map<string, { lines: Line[]; ids: PersonId[]; now: boolean }>();
     for (const [id, lines] of readersOf) {
-      const key = stable(lines);
-      const group = same.get(key) ?? { lines, ids: [] };
+      const now = atOnce.has(`${weekOf} ${id}`);
+      const key = stable([lines, now]);
+      const group = same.get(key) ?? { lines, ids: [], now };
       group.ids.push(id);
       same.set(key, group);
     }
     const week = (lang: Lang) =>
       said({ start: `${weekOf}T00:00:00`, end: `${weekOf}T00:00:00`, allDay: true }, lang);
-    return [...same.values()].map(({ lines, ids }) => ({
+    return [...same.values()].map(({ lines, ids, now }) => ({
       title: `Memo change, week of ${week("en")}`,
       body: lines.map((l) => l.en).join("\n"),
       translations: {
@@ -450,6 +458,7 @@ export async function tellChanges(
       },
       path: `/memo?week=${weekOf}`,
       people: ids,
+      atOnce: now,
     }));
   });
 }
