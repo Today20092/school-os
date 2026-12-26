@@ -1415,6 +1415,35 @@ describePostgres("communication on PostgreSQL", () => {
       });
     expect(await meeting(parent)).toEqual([]);
     expect(await code(parent.conferences.cancel({ slotId }))).toBe("NOT_FOUND");
+
+    // That was two days ahead, so its notice may wait for quiet hours; today's never does (issue 759).
+    const { notice } = index.schoolSchema;
+    const urgent = async () =>
+      (
+        await index
+          .schoolDb(dbUrl("school"))
+          .select()
+          .from(notice)
+          .where(and(eq(notice.recipientId, DEMO.parent), eq(notice.atOnce, true)))
+      ).length;
+    const already = await urgent();
+    const { setNow } = await import("./clock.ts");
+    const startsAt = "2026-12-10T16:00:00";
+    await teacher.conferences.offer({ date: "2026-12-10", time: "16:00", count: 2, minutes: 20 });
+    const cancelNext = async () => {
+      const slot = (await parent.conferences.slots()).find((x) => x.startsAt >= startsAt);
+      await parent.conferences.book({ slotId: slot!.id, studentId: DEMO.student612 });
+      await teacher.conferences.cancel({ slotId: slot!.id });
+    };
+    try {
+      await cancelNext();
+      expect(await urgent()).toBe(already);
+      setNow("2026-12-10T13:00:00Z");
+      await cancelNext();
+      expect(await urgent()).toBe(already + 1);
+    } finally {
+      setNow(FAKE_SCHOOL_NOW);
+    }
   });
   it("pages beyond 100 household threads and 200 simultaneous replies, rejecting outsider cursors", async () => {
     const t = index.schoolSchema;

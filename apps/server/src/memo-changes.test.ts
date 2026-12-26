@@ -88,8 +88,8 @@ describePostgres("changes to a memo that went out, on PostgreSQL", () => {
     body = "Text.",
   ) => as(DEMO.principal).memo.edit({ id, heading, body, audience, ...(when && { when }) });
 
-  /** This person's change notices about the week, oldest first, their text only. */
-  const notices = async (id: string, weekOf: string) => {
+  /** This person's change notices about the week, oldest first. */
+  const noticeRows = async (id: string, weekOf: string) => {
     const school = await index.schoolForHost(HOST);
     const { notice } = index.schoolSchema;
     const rows = await school!.db
@@ -99,8 +99,10 @@ describePostgres("changes to a memo that went out, on PostgreSQL", () => {
         and(eq(notice.recipientId, PersonId.parse(id)), eq(notice.path, `/memo?week=${weekOf}`)),
       )
       .orderBy(notice.createdAt);
-    return rows.filter((n) => /change|تغيير/i.test(n.title)).map((n) => n.body);
+    return rows.filter((n) => /change|تغيير/i.test(n.title));
   };
+  const notices = async (id: string, weekOf: string) =>
+    (await noticeRows(id, weekOf)).map((n) => n.body);
   const item = async (id: string, weekOf: string, heading: string) =>
     (await as(id).memo.week({ weekOf })).items.find((i) => i.heading === heading);
   /** The sweep now, and again once ten quiet minutes have passed. */
@@ -690,6 +692,31 @@ describePostgres("changes to a memo that went out, on PostgreSQL", () => {
     expect(await evening()).toBeGreaterThan(2);
     expect(await evening()).toBeLessThanOrEqual(4);
     await as(DEMO.principal).memo.setSettings({ changeWait: 10 });
+  });
+
+  it("tells people at once what they gained or lost today, and lets another day wait (issue 759)", async () => {
+    const atOnce = async (week: string) =>
+      (await noticeRows(DEMO.parent, week)).map((n) => n.atOnce);
+    for (const [week, date, now] of [
+      ["2028-02-07", "2028-02-07", true],
+      ["2028-02-14", "2028-02-18", false],
+    ] as const) {
+      const part = await sent(week, "Bake sale", day(date));
+      at(week, "13:00");
+      await change(part.id, "Bake sale", day(date), { scope: "staff" });
+      await settle(week);
+      expect(await atOnce(week)).toEqual([now]);
+      at(week, "15:00");
+      await change(part.id, "Bake sale", day(date));
+      await settle(week, "16");
+      expect(await atOnce(week)).toEqual([now, now]);
+    }
+    const week = "2028-02-21";
+    const part = await sent(week, "Bake sale", day(week));
+    at(week, "13:00");
+    await change(part.id, "Bake sale", day("2028-02-24"));
+    await settle(week);
+    expect(await atOnce(week)).toEqual([true]);
   });
 
   it("marks a part changed only for someone who had it before the change", async () => {

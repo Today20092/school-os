@@ -387,7 +387,7 @@ export async function tellChanges(
   if (!sending.length) return [];
 
   const people = new Map<string, Map<PersonId, Line[]>>();
-  // Who hears that something moved to or from today, by memo week: they don't wait for quiet hours.
+  // Who hears that they gained or lost something today, by memo week: they don't wait for quiet hours.
   const date = at.slice(0, 10);
   const atOnce = new Set<string>();
   for (const { row, told, now, next: waiting } of sending) {
@@ -398,7 +398,11 @@ export async function tellChanges(
     });
     const week = people.get(row.weekOf) ?? new Map<PersonId, Line[]>();
     people.set(row.weekOf, week);
-    const touchesToday = onDate(toldAs(told).when, date) !== onDate(now.when, date);
+    const was = toldAs(told);
+    const isToday = onDate(now.when, date);
+    const touchesToday =
+      onDate(was.when, date) !== isToday ||
+      (isToday !== "" && stable(was.audience) !== stable(now.audience));
     for (const [id, text] of lines) {
       week.set(id, [...(week.get(id) ?? []), text]);
       if (touchesToday) atOnce.add(`${row.weekOf} ${id}`);

@@ -111,6 +111,11 @@ test("a parent reads when staff usually reply: the school's hours, never one per
   // It is for families: staff don't read it.
   await conversation(teacher);
   await expect(teacher.getByText(usually)).toHaveCount(0);
+  // Daniel Toure teaches here too, but in this conversation about his daughter he is the parent.
+  const father = await as("staff-homeroom-4");
+  await open(father, "/inbox");
+  await father.getByRole("link", { name: /Question about the field trip/ }).click();
+  await expect(father.getByText(usually)).toBeVisible();
 
   await open(principal, "/school-settings");
   const until = times(principal, school).until;

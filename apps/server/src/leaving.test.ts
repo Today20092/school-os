@@ -388,6 +388,28 @@ describePostgres("a student's last day (issue 948)", () => {
     expect(await familyNotices()).toEqual([]);
   });
 
+  it("tells people at once about a conference today, and lets a later one wait (issue 759)", async () => {
+    const atOnce = async () => {
+      const rows = await db().select().from(t().notice).where(eq(t().notice.path, "/conferences"));
+      const heard = (who: (id: string) => boolean) => [
+        ...new Set(rows.filter((n) => who(n.recipientId)).map((n) => n.atOnce)),
+      ];
+      return [heard((id) => id === second), heard((id) => id.startsWith("guardian"))];
+    };
+    for (const [now, today] of [
+      [FAKE_SCHOOL_NOW, false],
+      [`${LATE}T13:00:00Z`, true], // 8 AM; the conference is at 2 PM.
+    ] as const) {
+      clock.setNow(now);
+      await db().delete(t().notice);
+      const { saveId } = await set(EARLY);
+      expect(await atOnce()).toEqual([[today], [today]]);
+      await db().delete(t().notice);
+      await office().undoLeaving({ studentId: kid, saveId: saveId! });
+      expect(await atOnce()).toEqual([[today], [today]]);
+    }
+  });
+
   it("tells no parent who doesn't get the child's notices, and says so", async () => {
     const g = t().guardianship;
     const off = and(eq(g.studentId, kid), eq(g.guardianId, DEMO.parent));

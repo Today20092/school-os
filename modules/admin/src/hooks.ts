@@ -7,7 +7,7 @@ import {
   useSuspenseQuery,
   useMutationState,
 } from "@tanstack/react-query";
-import { errorKind, type School } from "@school-os/contract";
+import { errorKind, type QuietHours, type SchoolHours } from "@school-os/contract";
 import { useApi, readNow } from "@school-os/contract/react";
 import { forgetAlerts, noteAlertStarted } from "./alert-marker.ts";
 
@@ -527,8 +527,24 @@ export function useSetHours() {
   const api = useApi();
   const queryClient = useQueryClient();
   const key = api.core.me.queryKey();
-  const show = (school: Partial<School>) =>
-    queryClient.setQueryData(key, (me) => me && { ...me, school: { ...me.school, ...school } });
+  const show = (hours: {
+    quietHours?: QuietHours | undefined;
+    schoolHours?: SchoolHours | undefined;
+  }) =>
+    queryClient.setQueryData(
+      key,
+      (me) =>
+        me && {
+          ...me,
+          school: {
+            ...me.school,
+            quietHours: hours.quietHours ?? me.school.quietHours,
+            // Null is a choice too: the school doesn't say.
+            schoolHours:
+              hours.schoolHours === undefined ? me.school.schoolHours : hours.schoolHours,
+          },
+        },
+    );
   return useMutation(
     api.core.setHours.mutationOptions({
       // One save after another, so the last choice made is the one kept.

@@ -126,6 +126,8 @@ describePostgres("full export on PostgreSQL", () => {
       expect(Object.keys(files)).not.toContain(`${left}.json`);
     const people: unknown = JSON.parse(files["person.json"]!);
     expect(Array.isArray(people) && people.length).toBeGreaterThan(0);
+    // Someone's own quiet hours are for them alone (issue 759).
+    expect(files["person.json"]).not.toContain("quietHours");
 
     const t = index.schoolSchema;
     const [entry] = await schoolDb

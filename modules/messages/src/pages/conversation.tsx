@@ -75,6 +75,8 @@ export function Conversation({
   // Staff learn that a reply doesn't reach someone, never why: they may have left (issue 789).
   const nameList = useNameList();
   const staff = hasRole(me.person, "teacher") || hasRole(me.person, "admin");
+  // Staff who write about their own child here are the family.
+  const asFamily = !staff || thread.about?.guardianIds.includes(meId);
   const gone = thread.participants.filter(
     (p) => p.id !== meId && !thread.participantIds.includes(p.id),
   );
@@ -332,7 +334,7 @@ export function Conversation({
                 e.preventDefault();
                 e.currentTarget.form?.requestSubmit();
               }}
-              aria-describedby={staff ? "reply-hint" : "reply-hint reply-times"}
+              aria-describedby={asFamily ? "reply-hint reply-times" : "reply-hint"}
               placeholder={t("messages.replyPlaceholder")}
               className="max-h-40 min-h-10 flex-1 resize-none rounded-2xl"
             />
@@ -350,7 +352,7 @@ export function Conversation({
           </div>
           <EnterHint id="reply-hint" />
           {/* The school's hours, never one person's own quiet hours (issue 759). */}
-          {!staff && (
+          {asFamily && (
             <p id="reply-times" className="px-1 text-xs text-muted-foreground">
               {me.school.schoolHours
                 ? t("messages.replyTimes", {
