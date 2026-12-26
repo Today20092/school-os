@@ -1431,7 +1431,7 @@ describePostgres("communication on PostgreSQL", () => {
     const startsAt = "2026-12-10T16:00:00";
     await teacher.conferences.offer({ date: "2026-12-10", time: "16:00", count: 2, minutes: 20 });
     const cancelNext = async () => {
-      const slot = (await parent.conferences.slots()).find((x) => x.startsAt >= startsAt);
+      const slot = (await parent.conferences.list()).find((x) => x.startsAt >= startsAt);
       await parent.conferences.book({ slotId: slot!.id, studentId: DEMO.student612 });
       await teacher.conferences.cancel({ slotId: slot!.id });
     };
