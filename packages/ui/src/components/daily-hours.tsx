@@ -90,7 +90,7 @@ function Times({
       <div className="flex flex-wrap gap-3">
         {(["from", "to"] as const).map((end) => (
           <Field key={end} className="w-36" data-invalid={wrong || undefined}>
-            <FieldLabel htmlFor={`${id}-${end}`}>{t(`hours.${end}`)}</FieldLabel>
+            <FieldLabel htmlFor={`${id}-${end}`}>{t(`quietHours.${end}`)}</FieldLabel>
             <Input
               id={`${id}-${end}`}
               type="time"
@@ -106,7 +106,9 @@ function Times({
         ))}
       </div>
       {wrong && (
-        <FieldError id={`${id}-wrong`}>{t(overnight ? "hours.same" : "hours.endFirst")}</FieldError>
+        <FieldError id={`${id}-wrong`}>
+          {t(overnight ? "quietHours.same" : "quietHours.endFirst")}
+        </FieldError>
       )}
     </fieldset>
   );

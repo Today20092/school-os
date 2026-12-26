@@ -698,8 +698,8 @@ describePostgres("changes to a memo that went out, on PostgreSQL", () => {
     const atOnce = async (week: string) =>
       (await noticeRows(DEMO.parent, week)).map((n) => n.atOnce);
     for (const [week, date, now] of [
-      ["2028-02-07", "2028-02-07", true],
-      ["2028-02-14", "2028-02-18", false],
+      ["2028-11-27", "2028-11-27", true],
+      ["2028-12-04", "2028-12-08", false],
     ] as const) {
       const part = await sent(week, "Bake sale", day(date));
       at(week, "13:00");
@@ -711,10 +711,10 @@ describePostgres("changes to a memo that went out, on PostgreSQL", () => {
       await settle(week, "16");
       expect(await atOnce(week)).toEqual([now, now]);
     }
-    const week = "2028-02-21";
+    const week = "2028-12-11";
     const part = await sent(week, "Bake sale", day(week));
     at(week, "13:00");
-    await change(part.id, "Bake sale", day("2028-02-24"));
+    await change(part.id, "Bake sale", day("2028-12-14"));
     await settle(week);
     expect(await atOnce(week)).toEqual([true]);
   });

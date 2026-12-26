@@ -398,7 +398,7 @@ describeServer("a failed refresh keeps editors open", () => {
     ["conferences", DEMO.teacher, "/conferences", "conferences/list", "[name=minutes]"],
     ["lunch management", DEMO.office, "/lunch/manage", "lunch/menus", "[name=deadline]"],
     ["the memo", DEMO.principal, "/memo", "memo/week", "main h2"],
-    ["school settings", DEMO.principal, "/school-settings", "memo/settings", "input[type=time]"],
+    ["school settings", DEMO.principal, "/school-settings", "memo/settings", "input[id$=-time]"],
     ["the quiz builder", DEMO.teacher, "questions", "quizzes/get", "textarea"],
     ["the rubric builder", DEMO.teacher, "rubric", "rubrics/get", "form input"],
     ["nicknames", DEMO.teacher, "names", "core/names", "#school-nickname"],
