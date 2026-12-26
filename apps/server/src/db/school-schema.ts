@@ -20,7 +20,11 @@ import {
   Role,
   type ImportRef,
   type LineItem,
+  type LunchClosing,
   type LunchOrderer,
+  type LunchSettings,
+  type LunchWeek,
+  USUAL_LUNCH_CLOSING,
   type LeavingReason,
   type PersonId,
   DEFAULT_ABSENCE_REASONS,
@@ -1147,19 +1151,27 @@ export const studentLeaving = pgTable("student_leaving", {
   undo: jsonb().$type<LeavingUndo>(),
 });
 
-/** Who may order lunch (issue 487). No row means the defaults: families and staff. */
+/** How the school does lunch (issues 487 and 831). No row means the defaults (lunch.ts). */
 export const lunchSettings = pgTable("lunch_settings", {
   schoolId: schoolId().primaryKey(),
   orderers: text().array().$type<LunchOrderer[]>().notNull(),
+  way: text().$type<LunchSettings["way"]>().notNull().default("orderAhead"),
+  closing: jsonb().$type<LunchClosing>().notNull().default(USUAL_LUNCH_CLOSING.week),
 });
 
 /** A week's lunch menu: seven days from `startsOn`. Times are school-local wall time. */
-export const lunchWeek = pgTable("lunch_week", {
-  startsOn: date("starts_on", { mode: "string" }).primaryKey(),
-  schoolId: schoolId(),
-  deadline: text().notNull(),
-  reopenUntil: text("reopen_until"),
-});
+export const lunchWeek = pgTable(
+  "lunch_week",
+  {
+    startsOn: date("starts_on", { mode: "string" }).primaryKey(),
+    schoolId: schoolId(),
+    /** When the whole week closes, or else `dayClosing` says how each day does. */
+    deadline: text(),
+    dayClosing: jsonb("day_closing").$type<Exclude<LunchWeek["deadline"], string>>(),
+    reopenUntil: text("reopen_until"),
+  },
+  (t) => [check("lunch_week_closes", sql`num_nonnulls(${t.deadline}, ${t.dayClosing}) = 1`)],
+);
 
 /** One meal on one day; the week's date range holds `date` (lunch.ts). */
 export const lunchOption = pgTable(

@@ -41,7 +41,7 @@ describePostgres("lunch orders on PostgreSQL", () => {
   it("a parent orders and changes only for their own children; staff for themselves; a student not at all", async () => {
     const parent = as(DEMO.parent);
     const menus = await parent.lunch.menus();
-    expect(menus.weeks.map((w) => [w.startsOn, w.open])).toEqual([[monday, true]]);
+    expect(menus.weeks.map((w) => [w.startsOn, w.openDays.length])).toEqual([[monday, 5]]);
     expect(menus.orderFor.map((e) => e.personId)).toContain(DEMO.studentK5);
     expect(menus.orderFor.map((e) => e.personId)).not.toContain(DEMO.parent);
     expect(menus.orders).toEqual([
@@ -102,7 +102,7 @@ describePostgres("lunch orders on PostgreSQL", () => {
     const { timeZone } = await clock.school(index.schoolDb(dbs.url("a")));
     try {
       expect(clock.wallTimeIn(timeZone).slice(0, 13)).toBe("2026-12-11T13");
-      expect((await parent.lunch.menus()).weeks[0]?.open).toBe(false);
+      expect((await parent.lunch.menus()).weeks[0]?.openDays).toEqual([]);
       expect(await order()).toBe("CONFLICT");
       const [week] = (await office.lunch.menus()).weeks;
       await office.lunch.saveWeek({ ...week!, reopenUntil: "2026-12-11T15:00" });
@@ -179,7 +179,11 @@ describePostgres("lunch orders on PostgreSQL", () => {
 
   it("follows the school's choice of who may order", async () => {
     const office = as(DEMO.office);
-    expect(await office.lunch.settings()).toEqual({ orderers: ["families", "staff"] });
+    expect(await office.lunch.settings()).toMatchObject({
+      way: "orderAhead",
+      closing: { kind: "week", weekday: 5, time: "12:00" },
+      orderers: ["families", "staff"],
+    });
     await office.lunch.saveSettings({ orderers: ["families"] });
     try {
       const teacher = as(DEMO.teacher);
@@ -192,6 +196,126 @@ describePostgres("lunch orders on PostgreSQL", () => {
       expect((await as(DEMO.parent).lunch.menus()).orderFor.length).toBeGreaterThan(0);
     } finally {
       await office.lunch.saveSettings({ orderers: ["families", "staff"] });
+    }
+  });
+
+  it("closes each day by itself when a week says so (issue 831)", async () => {
+    const office = as(DEMO.office);
+    const parent = as(DEMO.parent);
+    const [before] = (await office.lunch.menus()).weeks;
+    const order = (day: number) =>
+      code(
+        parent.lunch.order({
+          personId: DEMO.studentK5,
+          date: `2026-12-${13 + day}`,
+          optionId: `lunch-${day}-1`,
+        }),
+      );
+    const openDays = async () => (await parent.lunch.menus()).weeks[0]?.openDays;
+    const close = async (day: "same" | "before", reopenUntil?: string) => {
+      const deadline = { kind: "day", day, time: "08:30" } as const;
+      const saved = await office.lunch.saveWeek({
+        ...before!,
+        version: undefined,
+        deadline,
+        reopenUntil,
+      });
+      expect(saved.deadline).toEqual(deadline);
+      // The same closing saved again is no newer version (stored JSON reorders its keys).
+      expect(await office.lunch.saveWeek(saved)).toEqual(saved);
+    };
+    try {
+      await close("same");
+      // Tuesday 2026-12-15 at 8:29, then 8:30, in New York.
+      clock.setNow("2026-12-15T13:29:00Z");
+      expect(await openDays()).toEqual(["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]);
+      expect(await order(2)).toBe("ok");
+      clock.setNow("2026-12-15T13:30:00Z");
+      expect(await openDays()).toEqual(["2026-12-16", "2026-12-17", "2026-12-18"]);
+      expect(await order(2)).toBe("CONFLICT");
+      // Clearing is a change too.
+      const clear = { personId: DEMO.studentK5, date: "2026-12-15", optionId: null };
+      expect(await code(parent.lunch.order(clear))).toBe("CONFLICT");
+      expect(await order(3)).toBe("ok");
+      await close("before");
+      expect(await order(3)).toBe("CONFLICT");
+      expect(await order(4)).toBe("ok");
+      // Late orders reopen the days still to come, never one that has passed.
+      await close("before", "2026-12-15T10:00");
+      expect(await order(2)).toBe("ok");
+      expect(await order(1)).toBe("CONFLICT");
+    } finally {
+      clock.setNow(FAKE_SCHOOL_NOW);
+      await office.lunch.saveWeek({ ...before!, version: undefined });
+    }
+  });
+
+  it("shows only a menu when the school picks that, and keeps every order (issue 831)", async () => {
+    const office = as(DEMO.office);
+    const parent = as(DEMO.parent);
+    const before = await parent.lunch.menus();
+    const list = await office.lunch.list({ startsOn: monday });
+    expect(before.orders.length).toBeGreaterThan(0);
+    expect((await office.lunch.settings()).futureOrders).toBe(list.length);
+    const student = as(DEMO.studentHigh);
+    const meals = async (who: typeof student) =>
+      (await who.core.find({ query: "type:meal chicken wrap" })).items.length;
+    expect((await student.core.me()).person.readsLunch).toBeUndefined();
+    expect(await meals(student)).toBe(0);
+
+    await office.lunch.saveSettings({ way: "menuOnly" });
+    try {
+      for (const who of [DEMO.parent, DEMO.teacher, DEMO.studentHigh]) {
+        const menus = await as(who).lunch.menus();
+        expect(menus).toMatchObject({ way: "menuOnly", orderFor: [], orders: [] });
+        expect(menus.weeks[0]?.openDays).toEqual([]);
+        expect(menus.weeks[0]?.options).toEqual(before.weeks[0]?.options);
+      }
+      for (const [who, personId] of [
+        [DEMO.parent, DEMO.studentK5],
+        [DEMO.teacher, DEMO.teacher],
+        [DEMO.studentHigh, DEMO.studentHigh],
+      ] as const)
+        for (const optionId of ["lunch-1-1", null])
+          expect(await code(as(who).lunch.order({ personId, date: monday, optionId }))).toBe(
+            "FORBIDDEN",
+          );
+      expect((await student.core.me()).person.readsLunch).toBe(true);
+      expect(await meals(student)).toBeGreaterThan(0);
+      expect(await office.lunch.list({ startsOn: monday })).toEqual(list);
+    } finally {
+      await office.lunch.saveSettings({ way: "orderAhead" });
+    }
+    expect((await parent.lunch.menus()).orders).toEqual(before.orders);
+  });
+
+  it("logs what changed, changes only what was sent, and leaves existing weeks alone (issue 831)", async () => {
+    const office = as(DEMO.office);
+    const { auditEntry } = index.schoolSchema;
+    const entries = async () =>
+      (await index.schoolDb(dbs.url("a")).select().from(auditEntry)).filter(
+        (e) => e.action === "lunchSettings.changed",
+      );
+    const { futureOrders: _, ...before } = await office.lunch.settings();
+    const { weeks } = await office.lunch.menus();
+    const logged = (await entries()).length;
+    const closing = { kind: "day", day: "before", time: "15:00" } as const;
+    expect(await office.lunch.saveSettings({ closing })).toMatchObject({ ...before, closing });
+    try {
+      // The same again changes nothing.
+      await office.lunch.saveSettings({ closing });
+      const written = await entries();
+      expect(written).toHaveLength(logged + 1);
+      expect(written.map((e) => e.details)).toContainEqual({
+        before,
+        after: { ...before, closing },
+      });
+      expect((await office.lunch.menus()).weeks).toEqual(weeks);
+      expect(await code(as(DEMO.teacher).lunch.saveSettings({ way: "menuOnly" }))).toBe(
+        "FORBIDDEN",
+      );
+    } finally {
+      await office.lunch.saveSettings({ closing: before.closing });
     }
   });
 

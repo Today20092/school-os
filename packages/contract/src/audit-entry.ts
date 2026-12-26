@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { Id, IsoDate, IsoDateTime, SchoolScoped } from "./record.ts";
+import { LunchSettings } from "./modules/lunch.ts";
 import { MemoSettings } from "./modules/memo.ts";
 import { Ability } from "./abilities.ts";
 import { RoleScope, StaffGroup } from "./staff-roles.ts";
@@ -260,6 +261,12 @@ export const AuditEntry = z.discriminatedUnion("action", [
     // Entries written before issue 859 have no wait.
     before: MemoSettings.partial({ changeWait: true }),
     after: MemoSettings.partial({ changeWait: true }),
+  }),
+  /** How the school does lunch changed (issue 831); the subject is the school. */
+  AuditBase.extend({
+    action: z.literal("lunchSettings.changed"),
+    before: LunchSettings,
+    after: LunchSettings,
   }),
   /** A memo item was taken out, or put back; the subject is the item. */
   AuditBase.extend({

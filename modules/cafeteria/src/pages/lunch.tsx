@@ -5,6 +5,7 @@ import {
   holds,
   type LunchEater,
   type LunchOrder,
+  lunchClosesAt,
   type LunchWeek,
 } from "@school-os/contract";
 import { useTranslation } from "react-i18next";
@@ -20,19 +21,24 @@ import { byDay, useLunchFormat } from "../format.ts";
 
 /**
  * Lunch orders (issue 487): families pick a meal for each child and day, staff for themselves,
- * until the week's deadline. Each choice saves at once.
+ * until ordering closes. Each choice saves at once. A school that
+ * doesn't take orders shows everyone the menu alone (issue 831).
  */
 export function LunchPage() {
   const { t } = useTranslation();
   const me = useMe();
   const lunch = useLunch();
   const manages = holds(me.person, "manageLunch");
+  const menuOnly = lunch.data?.way === "menuOnly";
+  const weeks = lunch.data?.weeks.filter((w) =>
+    w.options.some((o) => !menuOnly || o.date >= me.today),
+  );
 
   return (
     <Page width="narrow">
       <PageHeader
         title={t("lunch.title")}
-        description={t("lunch.description")}
+        description={t(menuOnly ? "lunch.menuDescription" : "lunch.description")}
         actions={
           manages && (
             <Button variant="outline" render={<Link to="/lunch/manage" />}>
@@ -45,9 +51,9 @@ export function LunchPage() {
         <Skeleton className="h-40" />
       ) : lunch.isError ? (
         <QueryError kind={errorKind(lunch.error)} onRetry={lunch.refetch} />
-      ) : !lunch.data.orderFor.length ? (
+      ) : !menuOnly && !lunch.data.orderFor.length ? (
         <p className="text-muted-foreground">{t("lunch.notForYou")}</p>
-      ) : !lunch.data.weeks.some((w) => w.options.length) ? (
+      ) : !weeks?.length ? (
         <Empty>
           <EmptyHeader>
             <EmptyTitle>{t("lunch.noMenu")}</EmptyTitle>
@@ -55,9 +61,10 @@ export function LunchPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        lunch.data.weeks
-          .filter((w) => w.options.length)
-          .map((week) => (
+        weeks.map((week) =>
+          menuOnly ? (
+            <MenuWeek key={week.startsOn} week={week} today={me.today} />
+          ) : (
             <WeekSection
               key={week.startsOn}
               week={week}
@@ -65,9 +72,42 @@ export function LunchPage() {
               orders={lunch.data.orders}
               today={me.today}
             />
-          ))
+          ),
+        )
       )}
     </Page>
+  );
+}
+
+/** What there is to eat each day, where nobody orders. */
+function MenuWeek({ week, today }: { week: LunchWeek; today: string }) {
+  const { t } = useTranslation();
+  const fmt = useLunchFormat();
+  const target = useSourceTarget();
+  return (
+    <PageSection title={t("lunch.weekOf", { day: longDate(week.startsOn) })}>
+      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+        {[...byDay(week.options)]
+          .filter(([date]) => date >= today)
+          .map(([date, meals]) => (
+            <div key={date}>
+              <h3 {...target("meal-" + date)} className="text-sm font-medium">
+                {longDate(date)}
+              </h3>
+              <ul className="mt-1 flex flex-col gap-1">
+                {meals.map((m) => (
+                  <li key={m.id}>
+                    <bdi>{m.name}</bdi>
+                    {m.priceCents > 0 && (
+                      <span className="text-muted-foreground"> · {fmt.price(m.priceCents)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+      </div>
+    </PageSection>
   );
 }
 
@@ -87,11 +127,16 @@ function WeekSection({
   const order = useOrderLunch();
   const target = useSourceTarget();
   const days = [...byDay(week.options)].filter(([date]) => date >= today);
-  const status = week.open
-    ? week.reopenUntil && week.deadline < week.reopenUntil
-      ? t("lunch.reopened", { time: fmt.when(week.reopenUntil) })
-      : t("lunch.orderBy", { time: fmt.when(week.deadline) })
-    : t("lunch.closed");
+  /** When this day closes or closed, and who to ask after that. */
+  const closing = (date: string) => {
+    const at = lunchClosesAt(week, date);
+    const time = fmt.when(at);
+    if (!week.openDays.includes(date)) return t("lunch.closed", { time });
+    return t(at === week.reopenUntil ? "lunch.reopened" : "lunch.orderBy", { time });
+  };
+  // One closing for the whole week is said once; else each day says its own.
+  const daily = typeof week.deadline !== "string";
+  const status = daily ? t("lunch.daily") : closing(days[0]?.[0] ?? week.startsOn);
 
   return (
     <PageSection title={t("lunch.weekOf", { day: longDate(week.startsOn) })} description={status}>
@@ -133,7 +178,11 @@ function WeekSection({
                     { id: "", label: t("lunch.noLunch") },
                   ];
                   return (
-                    <fieldset key={date} disabled={!week.open || order.isPending}>
+                    <fieldset
+                      key={date}
+                      disabled={!week.openDays.includes(date) || order.isPending}
+                      aria-describedby={daily ? `${name}-closing` : undefined}
+                    >
                       <legend
                         // The first who still eats that day, so a search result has where to land.
                         {...(eater === orderFor.find((e) => !e.lastDay || date <= e.lastDay) &&
@@ -142,6 +191,11 @@ function WeekSection({
                       >
                         {longDate(date)}
                       </legend>
+                      {daily && (
+                        <p id={`${name}-closing`} className="text-sm text-muted-foreground">
+                          {closing(date)}
+                        </p>
+                      )}
                       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
                         {choices.map((c) => (
                           <label key={c.id} className="flex min-h-11 items-center gap-2 sm:min-h-0">

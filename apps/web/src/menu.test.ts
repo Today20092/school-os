@@ -38,6 +38,13 @@ describe("menus by role (#26)", () => {
     expect(running).toContain("/groups");
   });
 
+  it("shows students Lunch only where everyone just reads the menu (issue 831)", () => {
+    const student = person("student");
+    expect(menu(student)).not.toContain("lunch");
+    const reading = navFor(manifests, { ...student, readsLunch: true }).map((i) => i.to);
+    expect(reading).toContain("/lunch");
+  });
+
   it("shows each role only its own entries", () => {
     expect(menu(person("parent"))).toEqual([
       "home",

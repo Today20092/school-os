@@ -105,17 +105,21 @@ export async function classesFor(v: Viewing, sections: Section[], studentId?: Pe
   return sections.map((s) => ({ ...s, studentIds: can.classList(f, s, studentId) }));
 }
 
-/** The school with its grading periods, as the contract's School. */
-export const schoolRecord = shared(async (db: SchoolDb, schoolId: string): Promise<School> => {
-  const [row] = await db.select().from(t.school).where(eq(t.school.id, schoolId));
-  if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "School not seeded." });
+/** The school's record, and what else `core.me` asks of the school, in the same reads. */
+const schoolFacts = shared(async (db: SchoolDb, schoolId: string) => {
+  const [found] = await db
+    .select({ row: t.school, lunchWay: t.lunchSettings.way })
+    .from(t.school)
+    .leftJoin(t.lunchSettings, eq(t.lunchSettings.schoolId, t.school.id))
+    .where(eq(t.school.id, schoolId));
+  if (!found) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "School not seeded." });
   const {
     billingTool,
     feedSettings: _feeds,
     surveyRules: _surveys,
     printSettings: print,
     ...school
-  } = row;
+  } = found.row;
   const gradingPeriods = await db
     .select({
       id: t.gradingPeriod.id,
@@ -125,13 +129,18 @@ export const schoolRecord = shared(async (db: SchoolDb, schoolId: string): Promi
     })
     .from(t.gradingPeriod)
     .orderBy(asc(t.gradingPeriod.startsOn));
-  return {
+  const record: School = {
     ...school,
     ...(billingTool && { billingTool }),
     gradingPeriods,
     print,
   };
+  return { record, menuOnly: found.lunchWay === "menuOnly" };
 });
+
+/** The school with its grading periods, as the contract's School. */
+export const schoolRecord = async (db: SchoolDb, schoolId: string) =>
+  (await schoolFacts(db, schoolId)).record;
 
 /** The classes a person sees: a student's when asked about one, else the viewer's own (core.sections, home.teacher). */
 export async function sectionsFor(context: SignedIn, input: { studentId?: PersonId | undefined }) {
@@ -169,14 +178,18 @@ export const core = {
     const { db, schoolId } = context;
     const person = context.viewer;
     const me = toPerson(person);
-    const [school, students, runs] = await Promise.all([
-      schoolRecord(db, schoolId),
+    const [{ record: school, menuOnly }, students, runs] = await Promise.all([
+      schoolFacts(db, schoolId),
       studentsOf(db, person),
       // Asked only where the answer changes the menu.
       !seesGroupsByRole(me) && runsAnyGroup(db, person.id),
     ]);
     return {
-      person: { ...me, ...(runs && { runsGroup: true as const }) },
+      person: {
+        ...me,
+        ...(runs && { runsGroup: true as const }),
+        ...(menuOnly && person.roles.includes("student") && { readsLunch: true as const }),
+      },
       school,
       // Children still at the school come first, so screens open on one of them (issue 925).
       students: students

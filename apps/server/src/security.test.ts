@@ -2965,7 +2965,7 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "lunch.saveWeek": "not-logged", // A menu, like a calendar event; no one's record changes.
     "lunch.list": "read",
     "lunch.settings": "read",
-    "lunch.saveSettings": "not-logged", // A school setting, like the attendance codes.
+    "lunch.saveSettings": "lunchSettings.changed",
     "projects.list": "read",
     "projects.delete": "project.deleted",
     "projects.create": "not-logged",
@@ -3672,6 +3672,12 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     const ownChild = (await fresh(DEMO.teacherParent).core.me()).students[0]!.id;
     const leaver = taught.studentIds.at(-1)!;
     const writers: Record<string, Writer> = {
+      "lunch.saveSettings": {
+        actor: DEMO.office,
+        call: (c) =>
+          c.lunch.saveSettings({ closing: { kind: "day", day: "before", time: "15:00" } }),
+        subject: schoolA,
+      },
       "memo.edit": {
         actor: DEMO.principal,
         call: (c) =>

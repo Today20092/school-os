@@ -4,6 +4,9 @@ import type { ComponentType, LazyExoticComponent } from "react";
 import { holds, sectionsHeld, type CLASS_ABILITIES } from "./abilities.ts";
 import { hasRole, type Person, type Role } from "./schemas.ts";
 
+/** The person, with what the server adds only for the menu (`core.me`). */
+type MenuPerson = Person & { runsGroup?: true | undefined; readsLunch?: true | undefined };
+
 /** One entry in the app's main menu. The shell reads these from every manifest (ADR 0005). */
 export type ModuleNavItem = {
   to: string;
@@ -15,7 +18,7 @@ export type ModuleNavItem = {
   /** The help page for this screen: apps/help/src/content/docs/<helpSlug>.md (#29). */
   helpSlug: string;
   /** Narrower than the module's roles, for example admins with one permission. Default: everyone in `roles`. */
-  visible?: (person: Person & { runsGroup?: true | undefined }) => boolean;
+  visible?: (person: MenuPerson) => boolean;
   /** Shows the module's unread count beside the label. */
   badge?: "unread-messages" | "unread-staff";
   /** One lowercase letter: `g` then this letter goes here (issue 475). Unique across all manifests. */
@@ -67,10 +70,7 @@ export type ModuleManifest = {
 };
 
 /** The menu entries this person sees, in manifest order. */
-export function navFor(
-  manifests: readonly ModuleManifest[],
-  person: Person & { runsGroup?: true | undefined },
-): ModuleNavItem[] {
+export function navFor(manifests: readonly ModuleManifest[], person: MenuPerson): ModuleNavItem[] {
   return manifests
     .filter((m) => m.roles.some((r) => person.roles.includes(r)))
     .flatMap((m) => m.nav)

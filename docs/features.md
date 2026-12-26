@@ -536,5 +536,5 @@ A board for staff work, such as events, trips, accreditation and fundraising.
 |---|---|---|---|---|---|
 | `volunteers` | Parents sign up to volunteer for events. | P, A | School Pro | later | Planned |
 | `library` | Tracks library books and loans. | 612, A | new | later | Planned |
-| `cafeteria` | Lunch orders and balances. Lunch ordering is built (#487): weekly menus with a deadline and late orders, orders by families and staff, totals and a hand-out list with CSV; balances and payment come later. | P, A | new | later | Working |
+| `cafeteria` | Lunch orders and balances. Lunch ordering is built (#487): weekly menus that close once for the week or each day, late orders, a menu-only choice for schools where nobody orders (#831), orders by families and staff, totals and a hand-out list with CSV; balances and payment come later. | P, A | new | later | Working |
 | `surveys` | Surveys for families, students or staff, optionally by grade (#484). The sender makes each one anonymous (the default) or named (#594). Anonymous answers carry no name and show only for groups of 5 or more; a named survey shows each person's answers, and everyone asked is told first. Results show only after the survey closes. Named surveys of students need a school setting, off by default. Who may send one is the school's `runSurveys` ability. | all | new | later | Working |

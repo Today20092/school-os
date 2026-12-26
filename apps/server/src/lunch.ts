@@ -1,9 +1,17 @@
 // Lunch orders (issue 487), the first part of the cafeteria module. The office sets each week's
 // menu, deadline and any late-order time; families order for their children and staff for
 // themselves until then; the office sees every order. Ordering only: no prices are charged here.
-// Who may order is the school's choice (lunch_settings), families and staff by default.
+// Whether anyone orders, when ordering closes and who may order are the school's choice
+// (lunch_settings): families and staff until Friday noon by default.
 import { ORPCError } from "@orpc/server";
-import { holds, type LunchEater, type LunchOrderer, type LunchWeek } from "@school-os/contract";
+import {
+  holds,
+  lunchClosesAt,
+  type LunchEater,
+  LunchSettings,
+  type LunchWeek,
+  USUAL_LUNCH_CLOSING,
+} from "@school-os/contract";
 import { and, asc, eq, gt, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import {
   atSchool,
@@ -15,13 +23,18 @@ import {
   type SignedIn,
   type Viewer,
 } from "./access.ts";
+import * as audit from "./audit.ts";
 import { addDays, schoolNow } from "./clock.ts";
 import { excluded, schoolSchema as t, type SchoolDb } from "./db/index.ts";
 
 import { contentsVersion, NONE, refuseStaleList } from "./versions.ts";
 import { recordMatch, rankedText, type SearchTerms } from "./search-query.ts";
 const os = authed;
-const DEFAULT_ORDERERS: LunchOrderer[] = ["families", "staff"];
+const DEFAULTS: LunchSettings = {
+  way: "orderAhead",
+  closing: USUAL_LUNCH_CLOSING.week,
+  orderers: ["families", "staff"],
+};
 
 /** Holds `key` until the transaction ends. */
 const lock = (tx: Pick<SchoolDb, "execute">, key: string) =>
@@ -31,15 +44,29 @@ const lock = (tx: Pick<SchoolDb, "execute">, key: string) =>
 const stored = (wallTime: string) => `${wallTime}:00`;
 const shown = (wallTime: string) => wallTime.slice(0, 16);
 
-async function orderers(db: SchoolDb) {
+/** How the school does lunch. */
+async function lunchSettingsOf(db: Pick<SchoolDb, "select">): Promise<LunchSettings> {
   const [row] = await db.select().from(t.lunchSettings);
-  return row?.orderers ?? DEFAULT_ORDERERS;
+  return row ? LunchSettings.parse(row) : DEFAULTS;
 }
 
-/** Who this viewer may order for: themself as staff, their children as a parent, if the school allows it. */
+/** The settings as their page shows them, with the orders a change would leave waiting. */
+async function settingsView(db: SchoolDb, today: string) {
+  const [settings, futureOrders] = await Promise.all([
+    lunchSettingsOf(db),
+    db.$count(t.lunchOrder, gte(t.lunchOrder.date, today)),
+  ]);
+  return { ...settings, futureOrders };
+}
+
+/**
+ * Who this viewer may order for: themself as staff, their children as a parent, if the school allows
+ * it. Nobody where the school only shows a menu.
+ */
 export async function eatersOf(v: SignedIn, children?: Viewer[]): Promise<LunchEater[]> {
   const { db, viewer } = v;
-  const allowed = await orderers(db);
+  const { way, orderers: allowed } = await lunchSettingsOf(db);
+  if (way === "menuOnly") return [];
   const staff = allowed.includes("staff") && can.orderLunchForSelf(viewer) ? [viewer] : [];
   const kids =
     allowed.includes("families") && can.orderLunchForChildren(viewer)
@@ -54,18 +81,27 @@ export async function eatersOf(v: SignedIn, children?: Viewer[]): Promise<LunchE
   }));
 }
 
-const isOpen = (week: typeof t.lunchWeek.$inferSelect, now: string) =>
-  now < week.deadline || (week.reopenUntil !== null && now < week.reopenUntil);
+/** When a stored week closes, as the contract says it. */
+function closingOf(week: typeof t.lunchWeek.$inferSelect) {
+  const deadline = week.dayClosing ?? (week.deadline && shown(week.deadline));
+  // The table's check keeps one of the two.
+  if (!deadline) throw new ORPCError("INTERNAL_SERVER_ERROR");
+  return { deadline, ...(week.reopenUntil !== null && { reopenUntil: shown(week.reopenUntil) }) };
+}
+
+const isOpen = (week: typeof t.lunchWeek.$inferSelect, date: string, now: string) =>
+  date >= now.slice(0, 10) && now < lunchClosesAt(closingOf(week), date);
 
 type Meal = { date: string; name: string; caterer: string; priceCents: number };
 
 /** What the week's editor saves, without the meals' IDs, so a meal saved twice reads the same. */
 const contentsOfWeek = (week: {
-  deadline: string;
+  deadline: LunchWeek["deadline"];
   reopenUntil?: string | undefined;
   options: readonly Meal[];
 }) => [
-  week.deadline,
+  // Stored JSON comes back with its keys in another order.
+  typeof week.deadline === "string" ? week.deadline : `${week.deadline.day} ${week.deadline.time}`,
   week.reopenUntil ?? null,
   week.options
     .map((o) => JSON.stringify([o.date, o.name, o.caterer, o.priceCents]))
@@ -103,16 +139,19 @@ async function weeksFrom(db: SchoolDb, today: string, startsOn?: string): Promis
         )
         .orderBy(asc(t.lunchOption.date), asc(t.lunchOption.name))
     : [];
-  const now = await schoolNow(db);
-  return weeks.map((w) => ({
-    startsOn: w.startsOn,
-    deadline: shown(w.deadline),
-    ...(w.reopenUntil !== null && { reopenUntil: shown(w.reopenUntil) }),
-    open: isOpen(w, now),
-    options: options
+  const [now, { way }] = await Promise.all([schoolNow(db), lunchSettingsOf(db)]);
+  return weeks.map((w) => {
+    const meals = options
       .filter((o) => o.startsOn === w.startsOn)
-      .map(({ id, date, name, caterer, priceCents }) => ({ id, date, name, caterer, priceCents })),
-  }));
+      .map(({ id, date, name, caterer, priceCents }) => ({ id, date, name, caterer, priceCents }));
+    const days = way === "menuOnly" ? [] : [...new Set(meals.map((o) => o.date))];
+    return {
+      startsOn: w.startsOn,
+      ...closingOf(w),
+      openDays: days.filter((date) => isOpen(w, date, now)),
+      options: meals,
+    };
+  });
 }
 
 export const lunch = {
@@ -120,7 +159,7 @@ export const lunch = {
     const { db, today } = context;
     const found = await weeksFrom(db, today);
     const weeks = holds(context.viewer, "manageLunch") ? found.map(withVersion) : found;
-    const orderFor = await eatersOf(context);
+    const [{ way }, orderFor] = await Promise.all([lunchSettingsOf(db), eatersOf(context)]);
     const first = weeks[0]?.startsOn;
     const orders =
       first && orderFor.length
@@ -141,11 +180,11 @@ export const lunch = {
               ),
             )
         : [];
-    return { weeks, orderFor, orders };
+    return { way, weeks, orderFor, orders };
   }),
 
   order: os.lunch.order.handler(async ({ context, input }) => {
-    const { db, schoolId, viewer, today } = context;
+    const { db, schoolId, viewer } = context;
     if (!(await eatersOf(context)).some((e) => e.personId === input.personId))
       throw new ORPCError("FORBIDDEN");
     const o = t.lunchOption;
@@ -179,8 +218,7 @@ export const lunch = {
         .select()
         .from(t.lunchWeek)
         .where(eq(t.lunchWeek.startsOn, option.startsOn));
-      if (!week || !isOpen(week, await schoolNow(tx)) || input.date < today)
-        throw new ORPCError("CONFLICT");
+      if (!week || !isOpen(week, input.date, await schoolNow(tx))) throw new ORPCError("CONFLICT");
       const key = and(eq(t.lunchOrder.personId, input.personId), eq(t.lunchOrder.date, input.date));
       if (!input.optionId) {
         await tx.delete(t.lunchOrder).where(key);
@@ -246,7 +284,9 @@ export const lunch = {
         .limit(1);
       if (overlap) throw new ORPCError("CONFLICT");
       const week = {
-        deadline: stored(input.deadline),
+        ...(typeof input.deadline === "string"
+          ? { deadline: stored(input.deadline), dayClosing: null }
+          : { deadline: null, dayClosing: input.deadline }),
         reopenUntil: input.reopenUntil ? stored(input.reopenUntil) : null,
       };
       await tx
@@ -352,22 +392,40 @@ export const lunch = {
 
   settings: os.lunch.settings.handler(async ({ context }) => {
     can.manageLunch(context.viewer);
-    return { orderers: await orderers(context.db) };
+    return settingsView(context.db, context.today);
   }),
 
   saveSettings: os.lunch.saveSettings.handler(async ({ context, input }) => {
-    const { db, schoolId } = context;
-    can.manageLunch(context.viewer);
-    const value = [...new Set(input.orderers)];
-    await db
-      .insert(t.lunchSettings)
-      .values({ schoolId, orderers: value })
-      .onConflictDoUpdate({ target: t.lunchSettings.schoolId, set: { orderers: value } });
-    return { orderers: value };
+    const { db, schoolId, viewer, today } = context;
+    can.manageLunch(viewer);
+    await audit.change(db, async (tx) => {
+      // Before the first save there is no row to lock.
+      await lock(tx, "lunch-settings");
+      const before = await lunchSettingsOf(tx);
+      const next = LunchSettings.parse({ ...before, ...input });
+      const after = { ...next, orderers: [...new Set(next.orderers)] };
+      if (JSON.stringify(before) === JSON.stringify(after)) return { result: null, audit: null };
+      await tx
+        .insert(t.lunchSettings)
+        .values({ schoolId, ...after })
+        .onConflictDoUpdate({ target: t.lunchSettings.schoolId, set: after });
+      return {
+        result: null,
+        audit: {
+          schoolId,
+          actorId: viewer.id,
+          subjectId: schoolId,
+          action: "lunchSettings.changed",
+          before,
+          after,
+        },
+      };
+    });
+    return settingsView(db, today);
   }),
 };
 
-/** Only menu choices the order page still shows. No orders, eaters or prices in results. */
+/** Only menu choices the lunch page still shows this person. No orders, eaters or prices in results. */
 export async function searchMeals(c: SignedIn, q: SearchTerms) {
   const meal = t.lunchOption;
   const rows = await c.db
@@ -375,7 +433,9 @@ export async function searchMeals(c: SignedIn, q: SearchTerms) {
     .from(meal)
     .where(and(gte(meal.date, c.today), recordMatch(q, "meal", meal.id, meal.name, meal.caterer)))
     .orderBy(asc(meal.date), asc(meal.name));
-  if (!rows.length || !(await eatersOf(c)).length) return [];
+  if (!rows.length) return [];
+  // Everyone reads a menu nobody orders from.
+  if ((await lunchSettingsOf(c.db)).way === "orderAhead" && !(await eatersOf(c)).length) return [];
   return rows.map((r) =>
     rankedText(
       q,

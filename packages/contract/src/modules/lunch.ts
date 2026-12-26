@@ -6,10 +6,38 @@ import { PersonId } from "../schemas.ts";
 
 /** Who a school lets order lunch (issue 487); the school decides, families and staff by default. */
 export const LunchOrderer = z.enum(["families", "staff"]);
-export const LunchSettings = z.object({ orderers: z.array(LunchOrderer) });
 
 /** School-local wall time to the minute, "2026-12-11T12:00", as a time field gives it. */
 const WallTime = z.iso.datetime({ local: true, precision: -1 });
+/** A time on the school's clock, "08:30". */
+const ClockTime = z.iso.time({ precision: -1 });
+
+/** Each day's meals close by themselves: that morning, or the day before. */
+const DayClosing = z.object({
+  kind: z.literal("day"),
+  day: z.enum(["same", "before"]),
+  time: ClockTime,
+});
+
+/**
+ * When ordering closes in a new week (issue 831): once, at a weekday (1 Monday to 7 Sunday) and time
+ * in the seven days before the week starts, or day by day.
+ */
+export const LunchClosing = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("week"),
+    weekday: z.number().int().min(1).max(7),
+    time: ClockTime,
+  }),
+  DayClosing,
+]);
+
+export const LunchSettings = z.object({
+  /** Families and staff order from the menu, or everyone only reads it. */
+  way: z.enum(["orderAhead", "menuOnly"]),
+  closing: LunchClosing,
+  orderers: z.array(LunchOrderer),
+});
 
 /** One meal on one day of a week's menu. Prices are in cents. */
 export const LunchOption = z.object({
@@ -21,20 +49,21 @@ export const LunchOption = z.object({
   priceCents: z.number().int().min(0).max(100_000),
 });
 
-/** A week's menu: seven days from `startsOn`, closing for orders at `deadline`. */
+/** A week's menu: seven days from `startsOn`. */
 export const LunchWeek = z.object({
   startsOn: z.iso.date(),
-  deadline: WallTime,
+  /** When the whole week closes for orders, or how each of its days does. */
+  deadline: z.union([WallTime, DayClosing]),
   /** The office reopened ordering until this time for people who forgot. */
   reopenUntil: WallTime.optional(),
   options: z.array(LunchOption),
-  /** Orders can be placed or changed now. */
-  open: z.boolean(),
+  /** The days with meals whose orders can be placed or changed now. */
+  openDays: z.array(z.iso.date()),
   /** Only for people who manage lunch. Saving takes the one opened; `""` for a week not there yet. */
   version: z.string().optional(),
 });
 
-export const SaveLunchWeek = LunchWeek.omit({ open: true, options: true }).extend({
+export const SaveLunchWeek = LunchWeek.omit({ openDays: true, options: true }).extend({
   /** Options without an `id` are new. Leaving one out removes it, unless someone ordered it. */
   options: z.array(LunchOption.partial({ id: true })).max(100),
 });
@@ -63,6 +92,7 @@ export const LunchListRow = LunchOrder.extend({
 });
 
 export type LunchOrderer = z.infer<typeof LunchOrderer>;
+export type LunchClosing = z.infer<typeof LunchClosing>;
 export type LunchSettings = z.infer<typeof LunchSettings>;
 export type LunchOption = z.infer<typeof LunchOption>;
 export type LunchWeek = z.infer<typeof LunchWeek>;
@@ -71,16 +101,48 @@ export type LunchOrder = z.infer<typeof LunchOrder>;
 export type LunchEater = z.infer<typeof LunchEater>;
 export type LunchListRow = z.infer<typeof LunchListRow>;
 
+/** The usual closing of each kind: Friday noon for a caterer, that morning for a school kitchen. */
+export const USUAL_LUNCH_CLOSING = {
+  week: { kind: "week", weekday: 5, time: "12:00" },
+  day: { kind: "day", day: "same", time: "08:30" },
+} as const satisfies { [K in LunchClosing["kind"]]: Extract<LunchClosing, { kind: K }> };
+
+const daysBefore = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+
+/** The closing a new week starts with, by the school's rule. */
+export function lunchDeadline(rule: LunchClosing, startsOn: string): LunchWeek["deadline"] {
+  if (rule.kind === "day") return rule;
+  const first = new Date(`${startsOn}T00:00:00Z`).getUTCDay();
+  return `${daysBefore(startsOn, (first - rule.weekday + 7) % 7 || 7)}T${rule.time}`;
+}
+
+/** When orders for `date` close, by its week's closing or the later late-order time. */
+export function lunchClosesAt(
+  { deadline, reopenUntil }: Pick<LunchWeek, "deadline" | "reopenUntil">,
+  date: string,
+) {
+  const usual =
+    typeof deadline === "string"
+      ? deadline
+      : `${deadline.day === "same" ? date : daysBefore(date, 1)}T${deadline.time}`;
+  return reopenUntil && usual < reopenUntil ? reopenUntil : usual;
+}
+
+/** The settings, and how many lunches are ordered for today or later. */
+const LunchSettingsView = LunchSettings.extend({ futureOrders: z.number().int() });
+
 export const lunchProcedures = {
   menus: api
     .route({
       method: "GET",
       path: "/lunch",
       summary:
-        "Menus for weeks that haven't ended, who the viewer may order for, and their orders in those weeks",
+        "Menus for weeks that haven't ended, who the viewer may order for, and their orders in those weeks. Where the school only shows a menu, nobody orders",
     })
     .output(
       z.object({
+        way: LunchSettings.shape.way,
         weeks: z.array(LunchWeek),
         orderFor: z.array(LunchEater),
         orders: z.array(LunchOrder),
@@ -91,7 +153,7 @@ export const lunchProcedures = {
       method: "PUT",
       path: "/lunch/orders",
       summary:
-        "Order one option for one person and day, or clear it with null. Only for themself as staff or their own child, while the week is open (CONFLICT once closed)",
+        "Order one option for one person and day, or clear it with null. Only for themself as staff or their own child, while the day is open (CONFLICT once closed). FORBIDDEN where the school only shows a menu",
     })
     .errors({ FORBIDDEN: {}, NOT_FOUND: {}, CONFLICT: {} })
     .input(z.object({ personId: PersonId, date: z.iso.date(), optionId: Id.nullable() }))
@@ -116,16 +178,17 @@ export const lunchProcedures = {
     .input(z.object({ startsOn: z.iso.date() }))
     .output(z.array(LunchListRow)),
   settings: api
-    .route({ method: "GET", path: "/lunch/settings", summary: "Who may order lunch" })
+    .route({ method: "GET", path: "/lunch/settings", summary: "How the school does lunch" })
     .errors({ FORBIDDEN: {} })
-    .output(LunchSettings),
+    .output(LunchSettingsView),
   saveSettings: api
     .route({
       method: "PUT",
       path: "/lunch/settings",
-      summary: "Choose who may order lunch. People who manage lunch only",
+      summary:
+        "Choose how the school does lunch, when ordering closes in new weeks and who may order. Only what is sent changes, and no order is deleted. People who manage lunch only",
     })
     .errors({ FORBIDDEN: {} })
-    .input(LunchSettings)
-    .output(LunchSettings),
+    .input(LunchSettings.partial())
+    .output(LunchSettingsView),
 };

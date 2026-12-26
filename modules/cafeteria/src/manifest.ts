@@ -5,7 +5,8 @@ export const manifest = {
   id: "cafeteria",
   name: "Cafeteria",
   // Families order for their children and staff for themselves; the school chooses which (issue 487).
-  roles: ["parent", "teacher", "admin"],
+  // Students only where everyone just reads the menu (issue 831).
+  roles: ["parent", "teacher", "admin", "student"],
   pages: [{ path: "/lunch" }, { path: "/lunch/manage", helpSlug: "order-lunch" }],
   nav: [
     {
@@ -14,6 +15,7 @@ export const manifest = {
       hintKey: "navHint.lunch",
       icon: UtensilsIcon,
       helpSlug: "order-lunch",
+      visible: (p) => p.roles.some((r) => r !== "student") || !!p.readsLunch,
     },
   ],
   commands: [],

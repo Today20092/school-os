@@ -2,25 +2,19 @@ import { Link } from "@tanstack/react-router";
 import {
   errorKind,
   holds,
-  type LunchOrderer,
+  type LunchClosing,
   type LunchListRow,
   type LunchOption,
   type LunchWeek,
+  lunchDeadline,
+  USUAL_LUNCH_CLOSING,
 } from "@school-os/contract";
 import { Fragment, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { getI18n, useTranslation } from "react-i18next";
 import { statusIcon } from "@school-os/ui/lib/icons";
 import { Button } from "@school-os/ui/components/button";
-import { Checkbox } from "@school-os/ui/components/checkbox";
-import { ErrorText } from "@school-os/ui/components/error-text";
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@school-os/ui/components/field";
+import { Field, FieldGroup, FieldLabel } from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
 import { Page, PageHeader, PageSection } from "@school-os/ui/components/page";
 import { PrintButton, PrintDocument, PrintPlaceholder } from "@school-os/ui/components/print";
@@ -47,18 +41,20 @@ import {
   useMe,
   usePrintSettings,
   useRefreshForPrint,
-  useSaveLunchSettings,
   useSaveLunchWeek,
 } from "../hooks.ts";
+import { ClosingKind, DayClosing } from "./choices.tsx";
+import { LunchSettingsSections } from "./settings.tsx";
 
 /**
- * The office's lunch screen (issue 487): who may order, each week's menu and deadline, reopening
- * for late orders, and the totals and hand-out list to send to the caterer.
+ * The office's lunch screen (issue 487): how the school does lunch, each week's menu and deadline,
+ * reopening for late orders, and the totals and hand-out list to send to the caterer.
  */
 export function LunchManagePage() {
   const { t } = useTranslation();
   const me = useMe();
   const lunch = useLunch();
+  const settings = useLunchSettings();
   const print = usePrintSettings();
   const refreshForPrint = useRefreshForPrint();
   // No weeks until the menus load; the printout says it's still loading meanwhile.
@@ -75,23 +71,26 @@ export function LunchManagePage() {
         <p className="text-muted-foreground">{t("lunch.manage.notForYou")}</p>
       </Page>
     );
+  const menuOnly = lunch.data?.way === "menuOnly";
+  // Orders from before the school went to a menu only stay here until their days have passed.
+  const showOrders = !menuOnly || !!settings.data?.futureOrders;
   return (
     <Page>
       <PageHeader
         title={t("lunch.manage.title")}
-        description={t("lunch.manage.description")}
+        description={t(menuOnly ? "lunch.manage.menuDescription" : "lunch.manage.description")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {lunch.isSuccess && (
+            {lunch.isSuccess && showOrders && (
               <PrintButton disabled={!ready || print === "loading"} refresh={refreshForPrint} />
             )}
             <Button variant="outline" render={<Link to="/lunch" />}>
-              {t("lunch.manage.orderLink")}
+              {t(menuOnly ? "lunch.manage.menuLink" : "lunch.manage.orderLink")}
             </Button>
           </div>
         }
       />
-      <Orderers />
+      <LunchSettingsSections />
       {!lunch.data ? (
         lunch.isError ? (
           <QueryError kind={errorKind(lunch.error)} onRetry={lunch.refetch} />
@@ -106,16 +105,36 @@ export function LunchManagePage() {
               title={t("lunch.weekOf", { day: longDate(week.startsOn) })}
             >
               <Reopenable current={week}>
-                {(opened, reopen) => <WeekEditor week={opened} reopen={reopen} />}
+                {(opened, reopen) => (
+                  <WeekEditor
+                    week={opened}
+                    reopen={reopen}
+                    menuOnly={menuOnly}
+                    rule={settings.data?.closing}
+                  />
+                )}
               </Reopenable>
-              <WeekOrders week={week} />
+              {showOrders && <WeekOrders week={week} />}
             </PageSection>
           ))}
-          <PageSection title={t("lunch.manage.newWeek")}>
-            <Reopenable key={lunch.data.weeks.length} current={newWeek(me.today, lunch.data.weeks)}>
-              {(opened, reopen) => <WeekEditor week={opened} reopen={reopen} isNew />}
-            </Reopenable>
-          </PageSection>
+          {settings.data && (
+            <PageSection title={t("lunch.manage.newWeek")}>
+              <Reopenable
+                key={lunch.data.weeks.length}
+                current={newWeek(me.today, lunch.data.weeks, settings.data.closing)}
+              >
+                {(opened, reopen) => (
+                  <WeekEditor
+                    week={opened}
+                    reopen={reopen}
+                    menuOnly={menuOnly}
+                    rule={settings.data.closing}
+                    isNew
+                  />
+                )}
+              </Reopenable>
+            </PageSection>
+          )}
         </>
       )}
       {!lunch.isSuccess && <PrintPlaceholder />}
@@ -146,48 +165,12 @@ export function LunchManagePage() {
   );
 }
 
-/** The Monday after the last week shown (or after today), closing the Friday before at noon. */
-function newWeek(today: string, weeks: LunchWeek[]): LunchWeek {
+/** The Monday after the last week shown (or after today), closing by the school's rule. */
+function newWeek(today: string, weeks: LunchWeek[], rule: LunchClosing): LunchWeek {
   const after = weeks.at(-1) ? addDays(weeks.at(-1)?.startsOn ?? today, 7) : addDays(today, 1);
   const weekday = new Date(`${after}T00:00:00Z`).getUTCDay();
   const startsOn = addDays(after, (8 - weekday) % 7);
-  return { startsOn, deadline: `${addDays(startsOn, -3)}T12:00`, options: [], open: true };
-}
-
-const ORDERERS: LunchOrderer[] = ["families", "staff"];
-
-function Orderers() {
-  const { t } = useTranslation();
-  const settings = useLunchSettings();
-  const save = useSaveLunchSettings();
-  const ids = useId();
-  if (settings.isPending) return <Skeleton className="h-20" />;
-  if (settings.isError)
-    return <QueryError kind={errorKind(settings.error)} onRetry={settings.refetch} />;
-  const on = settings.data.orderers;
-  return (
-    <PageSection title={t("lunch.manage.whoTitle")} description={t("lunch.manage.whoHelp")}>
-      <FieldSet>
-        <FieldLegend className="sr-only">{t("lunch.manage.whoTitle")}</FieldLegend>
-        <FieldGroup className="gap-3">
-          {ORDERERS.map((o) => (
-            <Field key={o} orientation="horizontal">
-              <Checkbox
-                id={`${ids}-${o}`}
-                checked={on.includes(o)}
-                disabled={save.isPending}
-                onCheckedChange={(checked) =>
-                  save.mutate({ orderers: checked ? [...on, o] : on.filter((x) => x !== o) })
-                }
-              />
-              <FieldLabel htmlFor={`${ids}-${o}`}>{t(`lunch.manage.who.${o}`)}</FieldLabel>
-            </Field>
-          ))}
-        </FieldGroup>
-      </FieldSet>
-      {save.isError && <ErrorText>{t("lunch.failed")}</ErrorText>}
-    </PageSection>
-  );
+  return { startsOn, deadline: lunchDeadline(rule, startsOn), options: [], openDays: [] };
 }
 
 type Row = { key: string; id?: string; date: string; name: string; caterer: string; price: string };
@@ -205,10 +188,16 @@ const toRows = (week: LunchWeek): Row[] =>
 function WeekEditor({
   week,
   reopen,
+  menuOnly,
+  rule,
   isNew = false,
 }: {
   week: LunchWeek;
   reopen: (theirs: LunchWeek) => void;
+  /** Nobody orders, so the week keeps its closing without showing it. */
+  menuOnly: boolean;
+  /** The school's rule: a new week's closing, and what the other kind starts from in any week. */
+  rule: LunchClosing | undefined;
   isNew?: boolean;
 }) {
   const { t } = useTranslation();
@@ -223,7 +212,17 @@ function WeekEditor({
   // A week not there yet has none.
   const readFor = read.startsOn === startsOn ? read.version : "";
   const [added, setAdded] = useState(0);
-  const lastDay = addDays(startsOn, 6);
+  // A time typed here, or a rule that follows the first day. A new week starts from the school's rule.
+  const [picked, setPicked] = useState<string | LunchClosing | undefined>(
+    isNew && week.version === undefined ? undefined : week.deadline,
+  );
+  const closing = picked ?? rule ?? "";
+  const deadline =
+    typeof closing === "string" || closing.kind === "day"
+      ? closing
+      : startsOn && lunchDeadline(closing, startsOn);
+  const [reopenUntil, setReopenUntil] = useState(week.reopenUntil ?? "");
+  const lastDay = startsOn && addDays(startsOn, 6);
   const caterers = [...new Set(rows.map((r) => r.caterer).filter(Boolean))];
   const change = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -238,18 +237,12 @@ function WeekEditor({
     send: (version) => {
       // "Save mine" gets here without the form's own check.
       if (!element.current?.reportValidity()) return;
-      const form = new FormData(element.current);
-      const get = (key: string) => {
-        const v = form.get(key);
-        return typeof v === "string" ? v : "";
-      };
-      const reopenUntil = get("reopenUntil");
       save.mutate(
         {
           startsOn,
           version,
-          deadline: get("deadline").slice(0, 16),
-          ...(reopenUntil && { reopenUntil: reopenUntil.slice(0, 16) }),
+          deadline,
+          ...(reopenUntil && { reopenUntil }),
           options: rows.map((r) => ({
             ...(r.id && { id: r.id }),
             date: r.date,
@@ -278,49 +271,68 @@ function WeekEditor({
       <FieldGroup>
         {/* Still while the other version loads: what is typed now would be lost. */}
         <div inert={versioned.loading} className="contents">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {isNew && (
-              <Field>
-                <FieldLabel htmlFor={`${ids}-starts`}>{t("lunch.manage.startsOn")}</FieldLabel>
-                <Input
-                  id={`${ids}-starts`}
-                  type="date"
-                  required
-                  value={startsOn}
-                  onChange={(e) => {
-                    setStartsOn(e.target.value);
-                    // A refusal was about the other date.
-                    save.reset();
-                  }}
-                />
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor={`${ids}-deadline`}>{t("lunch.manage.deadline")}</FieldLabel>
+          {isNew && (
+            <Field className="sm:max-w-xs">
+              <FieldLabel htmlFor={`${ids}-starts`}>{t("lunch.manage.startsOn")}</FieldLabel>
               <Input
-                id={`${ids}-deadline`}
-                name="deadline"
-                type="datetime-local"
+                id={`${ids}-starts`}
+                type="date"
                 required
-                defaultValue={week.deadline}
+                value={startsOn}
+                onChange={(e) => {
+                  setStartsOn(e.target.value);
+                  // A refusal was about the other date.
+                  save.reset();
+                }}
               />
             </Field>
-            {!isNew && (
-              <Field>
-                <FieldLabel htmlFor={`${ids}-reopen`}>{t("lunch.manage.reopenUntil")}</FieldLabel>
-                <Input
-                  id={`${ids}-reopen`}
-                  name="reopenUntil"
-                  type="datetime-local"
-                  defaultValue={week.reopenUntil ?? ""}
-                  aria-describedby={`${ids}-reopen-help`}
-                />
-                <p id={`${ids}-reopen-help`} className="text-sm text-muted-foreground">
-                  {t("lunch.manage.reopenHelp")}
-                </p>
-              </Field>
-            )}
-          </div>
+          )}
+          {!menuOnly && (
+            <>
+              <ClosingKind
+                value={typeof deadline === "string" ? "week" : "day"}
+                onChange={(next) => {
+                  const usual = rule?.kind === next ? rule : USUAL_LUNCH_CLOSING[next];
+                  // Back to the week's own closing, when that is of this kind.
+                  if (!isNew && (typeof week.deadline === "string") === (next === "week"))
+                    setPicked(week.deadline);
+                  // A new week back on the school's kind follows its rule again.
+                  else setPicked(isNew && usual === rule ? undefined : usual);
+                }}
+              />
+              {typeof deadline === "string" ? (
+                <Field className="sm:max-w-xs">
+                  <FieldLabel htmlFor={`${ids}-deadline`}>{t("lunch.manage.deadline")}</FieldLabel>
+                  <Input
+                    id={`${ids}-deadline`}
+                    name="deadline"
+                    type="datetime-local"
+                    required
+                    value={deadline}
+                    onChange={(e) => setPicked(e.target.value.slice(0, 16))}
+                  />
+                </Field>
+              ) : (
+                <DayClosing value={deadline} onChange={setPicked} />
+              )}
+            </>
+          )}
+          {!isNew && !menuOnly && (
+            <Field className="sm:max-w-xs">
+              <FieldLabel htmlFor={`${ids}-reopen`}>{t("lunch.manage.reopenUntil")}</FieldLabel>
+              <Input
+                id={`${ids}-reopen`}
+                name="reopenUntil"
+                type="datetime-local"
+                value={reopenUntil}
+                onChange={(e) => setReopenUntil(e.target.value.slice(0, 16))}
+                aria-describedby={`${ids}-reopen-help`}
+              />
+              <p id={`${ids}-reopen-help`} className="text-sm text-muted-foreground">
+                {t("lunch.manage.reopenHelp")}
+              </p>
+            </Field>
+          )}
           <datalist id={`${ids}-caterers`}>
             {caterers.map((c) => (
               <option key={c} value={c}>
