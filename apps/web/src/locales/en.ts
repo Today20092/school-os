@@ -27,6 +27,7 @@ import { drills } from "./en/drills.ts";
 import { form } from "./en/form.ts";
 import { webhooks } from "./en/webhooks.ts";
 import { alerts } from "./en/alerts.ts";
+import { quietHours } from "./en/quietHours.ts";
 import { conferences } from "./en/conferences.ts";
 import { editor } from "./en/editor.ts";
 import { discussions } from "./en/discussions.ts";
@@ -64,6 +65,7 @@ export const en = {
   drills,
   form,
   alerts,
+  quietHours,
   conferences,
   editor,
   discussions,

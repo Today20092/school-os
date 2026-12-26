@@ -234,6 +234,7 @@ const screens: Record<string, Screen> = {
   lunch: { route: "/lunch", viewer: parent, path: "/lunch" },
   "lunch menus": { route: "/lunch/manage", viewer: principal, path: "/lunch/manage" },
   inbox: { route: "/inbox", viewer: teacher, path: "/inbox" },
+  "quiet hours": { route: "/quiet-hours", viewer: teacher, path: "/quiet-hours" },
   "Staff Hub": { route: "/staff-hub", viewer: teacher, path: "/staff-hub" },
   "Staff Hub discussion": {
     route: "/staff-hub",

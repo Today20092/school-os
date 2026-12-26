@@ -289,8 +289,9 @@ export const conferences = {
           ? tellFamily(tx, me, { ...gone, studentId: gone.studentId }, defaultLanguage, sentAt)
           : [];
       });
+      const atOnce = slot.startsAt.slice(0, 10) === sentAt.slice(0, 10);
       // oxlint-disable-next-line no-await-in-loop -- notify only collects the notice in memory
-      for (const notice of notices) await context.notify?.(notice);
+      for (const notice of notices) await context.notify?.({ ...notice, atOnce });
     } else {
       const kids = (await childrenOf(db, me.id)).map((k) => k.id);
       if (!slot.studentId || !kids.includes(slot.studentId)) throw new ORPCError("NOT_FOUND");

@@ -13,6 +13,10 @@ The same choice applies to Staff Hub.
 
 Only the people in a conversation can read it.
 
+To hold email and phone notifications at night, set your [quiet hours](/quiet-hours/).
+
+Parents see under the box when teachers and the office usually reply.
+
 ## Find and sort messages
 
 - To find an old message, type in **Search messages**.

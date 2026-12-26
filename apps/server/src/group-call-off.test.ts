@@ -112,6 +112,18 @@ describePostgres("calling off a group's meeting on PostgreSQL", () => {
         .where(eq(t().studentGroup.id, g.id));
   });
 
+  it("tells people at once about a meeting today, and marks no other day so (issue 759)", async () => {
+    for (const date of [today, monday]) {
+      const { changeId, done } = off(coach, date);
+      await done;
+      await on(coach, changeId);
+      const sent = await notices();
+      expect(sent).toHaveLength(2 * everyone().length);
+      expect(new Set(sent.map((n) => n.atOnce))).toEqual(new Set([date === today]));
+      await forget();
+    }
+  });
+
   it("is for whoever runs the group or manages groups, a private group too", async () => {
     for (const who of [DEMO.parent, DEMO.student612, DEMO.office, "staff-homeroom-1"]) {
       expect(await code(off(who, monday).done)).toBe("FORBIDDEN");

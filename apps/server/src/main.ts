@@ -61,11 +61,11 @@ let jobs:
   | undefined;
 const notifications = createNotifications({
   schoolFor: schoolById,
-  enqueue: (batch) => {
+  enqueue: (batch, startAfter = 0) => {
     if (!jobs) throw new Error("Notices were sent before the job queue started.");
     return jobs.sendMany(
       "notice.deliver",
-      batch.map((data) => ({ id: deliveryJobId(data.noticeId), data })),
+      batch.map((data) => ({ id: deliveryJobId(data.noticeId, data.waits), data, startAfter })),
     );
   },
   email:

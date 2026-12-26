@@ -13,7 +13,7 @@ import {
   type ApiClient,
 } from "@school-os/contract";
 import { DEMO } from "@school-os/fake-data";
-import { and, eq, getTableName, inArray, is, sql } from "drizzle-orm";
+import { and, eq, getTableName, inArray, is, isNotNull, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import * as z from "zod";
 import { readFile, rm } from "node:fs/promises";
@@ -213,6 +213,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "core.setLanguage": (c) => c.core.setLanguage({ language: "ar" }),
     "core.setSingleKeyShortcuts": (c) => c.core.setSingleKeyShortcuts({ on: false }),
     "core.setEnterToSend": (c) => c.core.setEnterToSend({ on: false }),
+    "core.setQuietHours": (c) => c.core.setQuietHours({ kind: "off" }),
+    "core.setHours": (c) => c.core.setHours({ quietHours: { kind: "off" } }),
     "core.setPrintSettings": (c) =>
       c.core.setPrintSettings({ paperSize: "a4", confidentialLine: false }),
     "core.setStaffAlerts": (c) => c.core.setStaffAlerts({ on: false }),
@@ -1166,6 +1168,41 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     ).rejects.toBe(undo);
   });
 
+  it("the quiet hours migration keeps the hours saved in Staff Hub (issue 759)", async () => {
+    const db = index.schoolDb(dbUrl("a"));
+    const { person, hubProfile } = index.schoolSchema;
+    const file = new URL("../drizzle/school/0087_quiet_hours.sql", import.meta.url);
+    const copy = (await readFile(file, "utf8"))
+      .split("--> statement-breakpoint")
+      .filter((s) => /^UPDATE/m.test(s));
+    expect(copy).toHaveLength(1);
+    const undo = new Error("undo");
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.delete(hubProfile);
+        // What the release before this one stored: hours, none, and the same time twice.
+        for (const [personId, quietFrom, quietTo] of [
+          [DEMO.teacher, "21:30", "06:45"],
+          [DEMO.office, null, null],
+          [DEMO.homeroomTeacher, "09:00", "09:00"],
+        ] as const)
+          await tx.execute(
+            sql`insert into hub_profile (person_id, preferences) values (${personId}, ${JSON.stringify({ quietFrom, quietTo })}::jsonb)`,
+          );
+        await tx.execute(sql`insert into hub_profile (person_id) values (${DEMO.principal})`);
+        for (const statement of copy) await tx.execute(sql.raw(statement));
+        const kept = await tx
+          .select({ id: person.id, quietHours: person.quietHours })
+          .from(person)
+          .where(isNotNull(person.quietHours));
+        expect(kept).toEqual([
+          { id: DEMO.teacher, quietHours: { kind: "daily", from: "21:30", to: "06:45" } },
+        ]);
+        throw undo;
+      }),
+    ).rejects.toBe(undo);
+  });
+
   it("the Enter-sends migration keeps the choice saved in Staff Hub (issue 747)", async () => {
     const db = index.schoolDb(dbUrl("a"));
     const { person, hubProfile } = index.schoolSchema;
@@ -1710,12 +1747,14 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "core.setLanguage": [{ ...everyone, noRole: "yes" }],
     "core.setSingleKeyShortcuts": [everyone],
     "core.setEnterToSend": [everyone],
+    "core.setQuietHours": [everyone],
     // School settings (issue 672): the Principal and whoever the school gives changeSchoolSettings.
     "core.setPrintSettings": [
       nobody,
       (c) => c.core.setPrintSettings({ paperSize: "a4", confidentialLine: false }),
     ],
     "core.setStaffAlerts": [nobody, (c) => c.core.setStaffAlerts({ on: false })],
+    "core.setHours": [nobody, (c) => c.core.setHours({ quietHours: { kind: "off" } })],
     "core.sections": [officeOnly, (c, f) => c.core.sections({ studentId: f.notTaught.student })],
     "core.roster": [officeOnly, (c, f) => c.core.roster({ sectionId: f.notTaught.id })],
     "core.departed": [officeOnly, (c, f) => c.core.departed({ sectionId: f.notTaught.id })],
@@ -2781,6 +2820,8 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "core.setLanguage": "self",
     "core.setSingleKeyShortcuts": "self",
     "core.setEnterToSend": "self",
+    "core.setQuietHours": "self",
+    "core.setHours": "not-logged",
     "core.setPrintSettings": "not-logged",
     "core.setStaffAlerts": "not-logged",
     "core.sections": "read",

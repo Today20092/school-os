@@ -11,5 +11,6 @@ Find your role, then the question you have.
 - **Office:** [Import students and families](/import-students/), [find a student](/find-a-student/), [let a substitute take a class](/arrange-cover/), [set lunch menus](/order-lunch/), [write to staff](/staff-hub/)
 - **Principal:** [Send an emergency alert](/send-emergency-alert/), [let a substitute take a class](/arrange-cover/), [send class lists to learning tools](/export-rosters/), [change staff permissions](/staff-permissions/), [write to staff](/staff-hub/), [send events to other systems](/webhooks/), [read feedback](/read-feedback/), [send a survey](/surveys/), [record drills and training](/record-drills/), [import curriculum standards](/curriculum-standards/), [change how printouts look](/school-settings/)
 - **All staff** can [use a shared device](/staff-hub-shared/), [run a staff poll](/staff-hub-poll/) or [report a message](/staff-hub-report/).
+- **Everyone** can [stop notifications at night](/quiet-hours/).
 
 New to school-os? Start with [Getting started](/getting-started/).

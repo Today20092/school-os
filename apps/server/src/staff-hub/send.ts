@@ -11,6 +11,7 @@ import { and, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { type SignedIn } from "../access.ts";
 import { wallTimeIn } from "../clock.ts";
 import { schoolSchema as t, type SchoolDb } from "../db/index.ts";
+import { quietHoursOf, quietMinutes } from "../quiet-hours.ts";
 import {
   type HubDirectory,
   audience,
@@ -226,11 +227,17 @@ async function alertMembers(
   );
   if (!people.length) return;
   const prefs = await db
-    .select({ personId: p.personId, preferences: p.preferences })
-    .from(p)
-    .where(sql`${p.personId} = any(${sql.param(people)}::text[])`);
+    .select({ personId: t.person.id, preferences: p.preferences, quietHours: quietHoursOf })
+    .from(t.person)
+    .innerJoin(t.school, eq(t.school.id, t.person.schoolId))
+    .leftJoin(p, eq(p.personId, t.person.id))
+    .where(sql`${t.person.id} = any(${sql.param(people)}::text[])`);
   const profiles = new Map(prefs.map((profile) => [profile.personId, profile.preferences]));
-  const time = wallTimeIn(d.timeZone).slice(11, 16);
+  const at = wallTimeIn(d.timeZone);
+  const quiet = new Set(
+    prefs.filter((x) => quietMinutes(x.quietHours, at) > 0).map((x) => x.personId),
+  );
+  const time = at.slice(11, 16);
   const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
   const day = new Date(today).getUTCDay() || 7;
   const teaching = people.filter((id) => profiles.get(id)?.pauseInClass);
@@ -261,16 +268,10 @@ async function alertMembers(
   for (const personId of people) {
     const state = statesById.get(personId);
     const preferences = profiles.get(personId) ?? hubDefaults;
-    const { snoozeUntil, quietFrom, quietTo } = preferences;
-    const quiet =
-      quietFrom &&
-      quietTo &&
-      (quietFrom <= quietTo
-        ? time >= quietFrom && time < quietTo
-        : time >= quietFrom || time < quietTo);
+    const { snoozeUntil } = preferences;
     if (
       state?.muted ||
-      quiet ||
+      quiet.has(personId) ||
       (snoozeUntil && snoozeUntil > stamp()) ||
       inClass.has(personId) ||
       (topic.channelId && preferences.mutedChannels.includes(topic.channelId) && !state?.following)

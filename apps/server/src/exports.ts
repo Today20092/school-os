@@ -24,7 +24,7 @@ const os = authed;
  * Left out: sign-in sessions, keys and tokens (they would let someone act as a person), replay caches,
  * notices, webhook endpoints and deliveries (a sealed signing key, and logs of what was sent), and
  * survey tables (single answers, and who answered; docs/privacy.md, Surveys), and why a student is
- * leaving (docs/privacy.md). "No school contact" goes in only for those who may set it, and a
+ * leaving, and a person's own quiet hours (docs/privacy.md). "No school contact" goes in only for those who may set it, and a
  * conversation it closes to the person exporting never does (issue 789). Nor does what another guardian
  * said about the exporter's own child being away (issue 769), or a project for only the people on it, its
  * due date and its audit entries, unless they are on it or are the Principal (issue 843). Private messages, and the reasons in the audit log for opening one or exporting them (a reason can
@@ -33,7 +33,6 @@ const os = authed;
 const exported = [
   t.school,
   t.gradingPeriod,
-  t.person,
   t.staffRole,
   t.roleGrant,
   t.staffGroup,
@@ -112,6 +111,10 @@ export const exports = {
         ...(await Promise.all(
           exported.map(async (table) => file(table, await tx.select().from(table))),
         )),
+        file(
+          t.person,
+          (await tx.select().from(t.person)).map((p) => ({ ...p, quietHours: undefined })),
+        ),
         file(
           t.auditEntry,
           log.map((e) =>

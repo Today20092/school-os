@@ -57,7 +57,7 @@ The notification center covers all modules. Staff Hub organises conversations. N
 
 | Default | Behaviour |
 | --- | --- |
-| Emergency | Only authorised emergency actions bypass quiet hours and use emergency delivery (#23). |
+| Emergency | Only authorised emergency actions use emergency delivery (#23). They bypass quiet hours. So does ordinary news about today, such as an absence, a meeting called off or a conference cancelled (#759, `atOnce` in `apps/server/src/notifications.ts`). |
 | Important | Prominent schedule changes or required notices follow school policy. |
 | Personal | Direct messages, individual mentions, replies and assignments normally alert immediately. |
 | Routine | Ordinary channel activity, reactions and routine bot updates stay in the inbox or digest. Following is configurable. |

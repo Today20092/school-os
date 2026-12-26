@@ -2,6 +2,12 @@ import * as z from "zod";
 import { Ability } from "./abilities.ts";
 import { Id, IsoDate, NoNul, SchoolScoped } from "./record.ts";
 import { isPushServiceEndpoint } from "./endpoints.ts";
+import {
+  DEFAULT_PRINT_SETTINGS,
+  PrintSettings,
+  QuietHours,
+  SchoolHours,
+} from "./school-settings.ts";
 
 /** IDs that are easy to mix up are branded, so a section ID can't go where a person ID belongs. */
 export const PersonId = NoNul.brand<"PersonId">();
@@ -10,18 +16,6 @@ export const SectionId = NoNul.brand<"SectionId">();
 export type SectionId = z.infer<typeof SectionId>;
 
 export const Language = z.enum(["en", "ar"]);
-
-/** How the school's printouts look (issue 672). The school changes these on its School settings page. */
-export const PrintSettings = z.object({
-  paperSize: z.enum(["letter", "a4"]),
-  /** Printouts that show student or family details say so in their footer. */
-  confidentialLine: z.boolean(),
-});
-export type PrintSettings = z.infer<typeof PrintSettings>;
-export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
-  paperSize: "letter",
-  confidentialLine: true,
-};
 
 export const School = z
   .object({
@@ -44,6 +38,9 @@ export const School = z
     defaultLanguage: Language,
     print: PrintSettings.default(DEFAULT_PRINT_SETTINGS),
     staffAlerts: z.boolean(),
+    /** The quiet hours of everyone who hasn't chosen their own (issue 759). */
+    quietHours: QuietHours.default({ kind: "off" }),
+    schoolHours: SchoolHours.default(null),
   })
   .refine((s) => s.languages.includes(s.defaultLanguage), {
     message: "defaultLanguage must be one of languages",

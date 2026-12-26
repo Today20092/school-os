@@ -2328,7 +2328,8 @@ describePostgres("Staff Hub on PostgreSQL", () => {
       clock.setNow("2026-12-09T22:30:00Z");
       await note("Duty notice during a holiday");
       await head.policy(policy);
-      await sara.preferences({ ...preferences, quietFrom: "21:00", quietTo: "07:00" });
+      await sara.preferences(preferences);
+      await as(DEMO.teacher).core.setQuietHours({ kind: "daily", from: "21:00", to: "07:00" });
       clock.setNow("2026-12-10T03:00:00Z");
       await note("Duty notice overnight");
       clock.setNow("2026-12-10T12:00:00Z");
@@ -2339,6 +2340,8 @@ describePostgres("Staff Hub on PostgreSQL", () => {
         (await sara.activity({ ...scope, filter: "alerts" })).items.map((i) => i.message.body),
       ).toEqual(["Duty notice at opening", "Duty notice after class"]);
     } finally {
+      const { person } = index.schoolSchema;
+      await db().update(person).set({ quietHours: null }).where(eq(person.id, DEMO.teacher));
       clock.setNow(FAKE_SCHOOL_NOW);
       await sara.preferences(preferences);
       await head.policy(policy);

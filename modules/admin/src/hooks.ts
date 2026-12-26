@@ -7,7 +7,7 @@ import {
   useSuspenseQuery,
   useMutationState,
 } from "@tanstack/react-query";
-import { errorKind } from "@school-os/contract";
+import { errorKind, type QuietHours, type SchoolHours } from "@school-os/contract";
 import { useApi, readNow } from "@school-os/contract/react";
 import { forgetAlerts, noteAlertStarted } from "./alert-marker.ts";
 
@@ -518,6 +518,47 @@ export function useSetStaffAlerts() {
         );
         return queryClient.invalidateQueries({ queryKey: api.alerts.key() });
       },
+    }),
+  );
+}
+
+/** Saves the school's hours or its starting quiet hours (issue 759); core.me carries both. */
+export function useSetHours() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const key = api.core.me.queryKey();
+  const show = (hours: {
+    quietHours?: QuietHours | undefined;
+    schoolHours?: SchoolHours | undefined;
+  }) =>
+    queryClient.setQueryData(
+      key,
+      (me) =>
+        me && {
+          ...me,
+          school: {
+            ...me.school,
+            quietHours: hours.quietHours ?? me.school.quietHours,
+            // Null is a choice too: the school doesn't say.
+            schoolHours:
+              hours.schoolHours === undefined ? me.school.schoolHours : hours.schoolHours,
+          },
+        },
+    );
+  return useMutation(
+    api.core.setHours.mutationOptions({
+      // One save after another, so the last choice made is the one kept.
+      scope: { id: "school-hours" },
+      onMutate: (hours) => {
+        const before = queryClient.getQueryData(key)?.school;
+        show(hours);
+        return before;
+      },
+      onError: (_error, _hours, before) => {
+        if (before) show({ quietHours: before.quietHours, schoolHours: before.schoolHours });
+      },
+      // The viewer's own quiet hours follow the school's until they choose.
+      onSettled: () => queryClient.invalidateQueries({ queryKey: api.core.me.key() }),
     }),
   );
 }

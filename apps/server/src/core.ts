@@ -191,6 +191,7 @@ export const core = {
       today: context.today,
       singleKeyShortcuts: person.singleKeyShortcuts,
       enterToSend: person.enterToSend,
+      quietHours: person.quietHours ?? school.quietHours,
     };
   }),
 
@@ -239,6 +240,20 @@ export const core = {
       .set({ enterToSend: input.on })
       .where(eq(t.person.id, context.viewer.id));
     return { ok: true };
+  }),
+
+  setQuietHours: os.core.setQuietHours.handler(async ({ context, input }) => {
+    await context.db
+      .update(t.person)
+      .set({ quietHours: input })
+      .where(eq(t.person.id, context.viewer.id));
+    return { ok: true };
+  }),
+
+  /** Everyone who chose their own quiet hours keeps them: theirs are on their row. */
+  setHours: os.core.setHours.handler(async ({ context, input }) => {
+    can.changeSchoolSettings(context.viewer);
+    if (Object.keys(input).length) await context.db.update(t.school).set(input);
   }),
 
   setPrintSettings: os.core.setPrintSettings.handler(async ({ context, input }) => {

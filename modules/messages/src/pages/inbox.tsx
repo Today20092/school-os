@@ -214,6 +214,12 @@ export function InboxPage({
               {t("messages.olderConversations")}
             </Button>
           )}
+          <Link
+            to="/quiet-hours"
+            className="flex min-h-6 w-fit items-center px-1 text-sm text-primary underline"
+          >
+            {t("messages.quietHours")}
+          </Link>
         </section>
 
         <div className={cn("min-w-0 lg:sticky lg:top-20", !detailOpen && "max-lg:hidden")}>

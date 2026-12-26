@@ -89,6 +89,7 @@ export {
   widgetsFor,
 } from "./module.ts";
 export * from "./schemas.ts";
+export * from "./school-settings.ts";
 export { NoNul } from "./record.ts";
 export { newRequestId } from "./request-id.ts";
 export * from "./audit-entry.ts";
