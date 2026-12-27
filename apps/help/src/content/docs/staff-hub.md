@@ -3,10 +3,11 @@ title: "How do I send a staff message?"
 ---
 
 1. Open **Staff Hub** and select **New message**. You can also select **New staff message** from another screen.
-2. Type a channel name, such as Grade 6. For a private chat, select your colleagues and choose **Start a private chat**.
-3. Open the participant count to check who can read your message. In a channel, check how far back members can read.
+2. Under **Who?**, type a channel or a colleague's name and select it. The whole group sees a message to a channel. Only that person sees a message to a colleague. Start with # to see only channels, or @ to see only people. If you started inside a channel, it is filled in already.
+3. For one private chat with several colleagues, select **Write to several people**, select each name, then **Continue**. One message can't go to both people and a channel.
 4. Write your message. Leave **Topic title (optional)** blank to use the first line or check the suggested title and change it.
-5. Select **Send**. To send later, open **Delivery**, set **Send at**, check the time zone and select **Done**. Then select **Schedule send**.
+5. Check the line below the message box: it says who will see it. Select it for their names and, in a channel, how far back members can read. **Change recipients** keeps what you typed.
+6. Select **Send**. To send later, open **Delivery**, set **Send at**, check the time zone and select **Done**. Then select **Schedule send**.
 
 On a shared computer, [turn on shared device mode](/staff-hub-shared/) before you write.
 

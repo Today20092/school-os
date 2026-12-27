@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   hubAddress,
   hubSend,
   newRequestId,
   type HubAddress,
   type HubTarget,
+  type PersonId,
 } from "@school-os/contract";
 import { deviceStorage, draftKeys, readDraft, saveDraft } from "@school-os/ui/lib/drafts";
 import { z } from "zod";
@@ -143,6 +151,29 @@ export function dropDraftQuote(address: HubAddress) {
   window.dispatchEvent(new CustomEvent(storageEvent, { detail: current.clientId }));
 }
 
+/** A draft on its way to someone else, and where it is still stored. */
+export type Moved = { draft: Draft; from: { key: string; clientId: string } };
+type Readers = { ids: PersonId[]; canPublish: boolean };
+/** Keep what was typed. Drop only what the new readers can't take: a quote from another conversation,
+ * and alerts for people who won't see it. A poll keeps its voters, because an empty list means everyone:
+ * the composer asks the writer to choose again. */
+export function readdressed(draft: Draft, audience: string, readers: Readers): Draft {
+  const reads = (id: PersonId) => readers.ids.includes(id);
+  return {
+    ...draft,
+    audience,
+    quote: null,
+    mentions: draft.mentions.filter(reads),
+    everyone: draft.everyone && readers.canPublish,
+    clientId: newRequestId(),
+  };
+}
+/** The place it came from may hold something newer, written in another tab. */
+function forgetMoved({ key, clientId }: Moved["from"]) {
+  const storage = deviceStorage();
+  if (decode(readDraft(storage, key), "").clientId === clientId) saveDraft(storage, key, "");
+}
+
 function encode(next: Draft) {
   return next.body ||
     next.title ||
@@ -171,7 +202,12 @@ export function finishStaffDraft(input: unknown, savedKey?: string) {
 
 /** Mount once for a particular destination. Compare with the last save before writing in case
  * another tab is also editing. Keep the original audience until a change is confirmed. */
-export function useComposerDraft(target: HubTarget, requestedTopic?: string) {
+export function useComposerDraft(
+  target: HubTarget,
+  readers: Readers,
+  requestedTopic?: string,
+  moved?: Moved,
+) {
   const temporary = useSessionOnly();
   const audience = target.kind === "direct" ? "" : target.audience;
   // A merge can leave two drafts for one conversation. Keep each at its own
@@ -191,10 +227,22 @@ export function useComposerDraft(target: HubTarget, requestedTopic?: string) {
   const [reviewed, review] = useState<string>();
   const merged = target.kind === "topic" && draftKey(target) !== key && reviewed !== target.topicId;
   const [initial] = useState(() => (temporary ? "" : readDraft(deviceStorage(), key)));
-  const written = useRef(initial);
-  const [draft, set] = useState(() => decode(initial, audience));
+  const arrives = !!moved && moved.from.key !== key;
+  const [from, arrive] = useState(arrives ? moved.from : undefined);
+  // Something else is saved here: an older draft, or one changed in another tab on the way back.
+  // The writer picks one, and neither is lost before that.
+  const [clash] = useState(
+    !!moved && !!initial && (arrives || decode(initial, "").clientId !== moved.from.clientId),
+  );
+  const written = useRef(clash ? "" : initial);
+  const [draft, set] = useState(() =>
+    arrives
+      ? readdressed(moved.draft, audience, readers)
+      : (moved?.draft ?? decode(initial, audience)),
+  );
   const latest = useRef(draft);
-  const [conflict, flag] = useState(false);
+  const [arrived] = useState(draft.clientId);
+  const [conflict, flag] = useState(clash);
   const [volatile, warn] = useState(false);
   const restore = useCallback(() => {
     written.current = sessionOnly() ? "" : readDraft(deviceStorage(), key);
@@ -234,7 +282,15 @@ export function useComposerDraft(target: HubTarget, requestedTopic?: string) {
     written.current = readDraft(storage, key);
     warn(text !== written.current);
     flag(false);
+    if (from && text === written.current) {
+      forgetMoved(from);
+      arrive(undefined);
+    }
   }
+  const settle = useEffectEvent(() => {
+    if (moved && !conflict) save(latest.current);
+  });
+  useEffect(() => settle(), []);
   const change = (update: Partial<Draft> | ((v: Draft) => Partial<Draft>)) => {
     const current = latest.current;
     save({
@@ -245,7 +301,10 @@ export function useComposerDraft(target: HubTarget, requestedTopic?: string) {
   };
   const choose = (local: boolean) => {
     if (local) save(latest.current, true);
-    else restore();
+    else {
+      arrive(undefined);
+      restore();
+    }
   };
   return {
     draft,
@@ -253,7 +312,19 @@ export function useComposerDraft(target: HubTarget, requestedTopic?: string) {
     merged,
     change,
     conflict,
+    /** The other draft was already here, not written in another tab. */
+    waiting: conflict && !!from,
     choose,
+    /** What was typed, to take to someone else. Nothing typed leaves the next draft alone. */
+    carry: (): Moved | undefined => {
+      if (!encode(draft)) return undefined;
+      // It never settled here, so it goes on as it came: still right for the place that has it.
+      if (from && moved)
+        return draft.clientId === arrived
+          ? moved
+          : { draft: { ...draft, audience: moved.draft.audience }, from };
+      return { draft, from: { key, clientId: draft.clientId } };
+    },
     volatile,
     temporary,
     changed: merged || draft.audience !== audience,

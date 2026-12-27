@@ -604,12 +604,12 @@ for (const language of languages) {
     const start = ar ? "رسالة جديدة" : "New message";
     await action(start).press("Enter");
     await check(start);
-    const to = page.getByRole("searchbox", { name: ar ? "إلى" : "To", exact: true });
+    const to = page.getByRole("combobox", { name: ar ? "لمن؟" : "Who?" });
     await to.fill("grade 6");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: /Grade 6 team/ })
-      .press("Enter");
+      .getByRole("option", { name: /Grade 6 team/ })
+      .click();
     await expect(
       page.getByRole("textbox", { name: ar ? "الرسالة" : "Message", exact: true }),
     ).toBeVisible();

@@ -1,24 +1,187 @@
-import { useState } from "react";
-import { useInbox, useSettledPhrase } from "../hooks.ts";
-import { ArrowLeftIcon, CheckIcon, HashIcon, UsersIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { HashIcon, XIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { PersonId } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
-import { Input } from "@school-os/ui/components/input";
-import { Field, FieldLabel } from "@school-os/ui/components/field";
-import { draftKey } from "../draft.ts";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@school-os/ui/components/command";
+import { draftKey, type Moved } from "../draft.ts";
+import { useInbox } from "../hooks.ts";
 import { Composer, type Destination } from "./composer.tsx";
 import {
-  HistoryNote,
+  Check,
+  Failure,
+  Loading,
   Modal,
-  People,
   PersonLine,
   StaffOnly,
-  Loading,
-  Failure,
   matches,
   useHub,
+  useStart,
   useText,
 } from "./parts.tsx";
+
+/** A channel or people, never both. */
+type To =
+  | { kind: "topic"; id: string }
+  | { kind: "channel"; id: string }
+  | { kind: "direct"; people: PersonId[] };
+
+/** The most people in one group chat, as the contract has it. */
+const MOST = 30;
+
+function Who({ initial, choose }: { initial: PersonId[]; choose: (to: To) => void }) {
+  const { t: root } = useTranslation();
+  const { d, t, channelName, name, matchPerson } = useHub();
+  const [several, writeToSeveral] = useState(initial.length > 1);
+  const [picked, pick] = useState(several ? initial : []);
+  const [query, search] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useStart(input);
+  const [limit, show] = useState(12);
+  const only = /^\s*[#@]/u.exec(query)?.[0].trim();
+  const words = query.replace(/^\s*[#@]/u, "");
+  const channels =
+    several || only === "@"
+      ? []
+      : d.channels.filter(
+          (c) => c.joined && c.canStart && matches(channelName(c.id) + " " + c.purpose, words),
+        );
+  const matching = matchPerson(words);
+  const people =
+    only === "#" || !d.preferences.acceptDirect
+      ? []
+      : d.people.filter((p) => p.acceptDirect && p.id !== d.viewerId && matching(p));
+  const toggle = (id: PersonId) =>
+    pick(picked.includes(id) ? picked.filter((v) => v !== id) : [...picked, id]);
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <Command
+        className="h-auto overflow-visible p-0"
+        filter={false}
+        query={query}
+        onQueryChange={(text) => {
+          search(text);
+          show(12);
+        }}
+        onLoadMore={() => {
+          if (people.length > limit) show(limit + 24);
+        }}
+        announcement={(change) =>
+          change.type !== "results"
+            ? null
+            : change.count
+              ? root("palette.results", { count: change.count })
+              : t("noMatches")
+        }
+      >
+        <p aria-hidden className="px-1 font-medium">
+          {t("who")}
+        </p>
+        <CommandInput
+          ref={input}
+          data-start
+          dir="auto"
+          autoComplete="off"
+          aria-label={t("who")}
+          placeholder={t("whoExample")}
+        />
+        <p className="px-1 py-1 text-xs text-muted-foreground">
+          {several ? t("severalHelp") : t("whoHelp")}
+        </p>
+        {picked.length > 0 && (
+          <div className="flex flex-wrap gap-1 p-1">
+            {picked.map((id) => (
+              <Button key={id} variant="secondary" size="sm" onClick={() => toggle(id)}>
+                <bdi>{name(id)}</bdi>
+                <XIcon aria-label={t("remove")} />
+              </Button>
+            ))}
+          </div>
+        )}
+        <CommandEmpty>{t("noMatches")}</CommandEmpty>
+        <CommandList className="max-h-[45dvh] overscroll-contain">
+          {channels.length > 0 && (
+            <CommandGroup heading={t("channelsSee")}>
+              {channels.map((c) => (
+                <CommandItem
+                  key={c.id}
+                  value={"channel:" + c.id}
+                  label={channelName(c.id)}
+                  onSelect={() => choose({ kind: "channel", id: c.id })}
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
+                    <HashIcon aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1 text-start">
+                    <bdi className="block truncate font-medium">{channelName(c.id)}</bdi>
+                    <span className="block text-xs text-muted-foreground">
+                      {t("channelPeople", { count: c.members.length })}
+                    </span>
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {people.length > 0 && (
+            <CommandGroup heading={t("peopleSee")}>
+              {people.slice(0, limit).map((p) => {
+                const chosen = picked.includes(p.id);
+                return (
+                  <CommandItem
+                    key={p.id}
+                    value={"person:" + p.id}
+                    label={name(p.id)}
+                    data-checked={chosen}
+                    disabled={!chosen && picked.length >= MOST}
+                    onSelect={() => {
+                      if (!several) {
+                        choose({ kind: "direct", people: [p.id] });
+                        return;
+                      }
+                      toggle(p.id);
+                      search("");
+                    }}
+                  >
+                    <PersonLine person={p} />
+                    {chosen && <span className="sr-only">{t("selected")}</span>}
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          )}
+        </CommandList>
+      </Command>
+      {picked.length >= MOST && <output>{t("peopleLimit", { total: MOST })}</output>}
+      {d.preferences.acceptDirect ? (
+        <Check
+          label={t("several")}
+          checked={several}
+          set={(on) => {
+            writeToSeveral(on);
+            pick([]);
+          }}
+        />
+      ) : (
+        <p>{t("directOff")}</p>
+      )}
+      {several && (
+        <Button
+          disabled={!picked.length}
+          onClick={() => choose({ kind: "direct", people: picked })}
+        >
+          {t("continue")}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function NewMessage({
   initialChannel,
@@ -33,242 +196,93 @@ export function NewMessage({
   close: () => void;
   onSent?: (topicId: string, channelId: string | null) => void;
 }) {
-  const { d, t, channelName, channels, name, reach, matchPerson } = useHub();
-  const [topicId, continueIn] = useState<string>();
-  const [channelId, choose] = useState(initialChannel);
-  const [picked, pick] = useState(initialPeople);
-  const [ready, begin] = useState(!!initialPeople.length);
-  const [query, search] = useState("");
-  const [limit, show] = useState(12);
-  const phrase = useSettledPhrase(query.trim().slice(0, 150));
-  const topics = useInbox(
-    topicId ? { topicId, filter: "recent" } : { phrase },
-    !!topicId || (!channelId && !picked.length && phrase === query.trim()),
+  const { d, t, channelName, channels, name } = useHub();
+  const [to, choose] = useState<To | undefined>(
+    initialChannel
+      ? { kind: "channel", id: initialChannel }
+      : initialPeople.length
+        ? { kind: "direct", people: initialPeople }
+        : undefined,
   );
-  const topic = topics.data?.topics.find((row) => row.id === topicId);
-  const address = topic?.channelId ?? channelId;
-  const channel = address ? channels.get(address) : undefined;
-  const suggesting = !picked.length && phrase === query.trim();
-  const suggestions =
-    suggesting && topics.isSuccess
-      ? topics.data.topics.filter((row) => row.channelId && row.canReply).slice(0, 5)
-      : null;
-  const failed = <Failure error={topics.error} retry={topics.refetch} />;
-  const reset = () => {
-    continueIn(undefined);
+  const [last, remember] = useState<PersonId[]>([]);
+  const [moved, move] = useState<Moved>();
+  const topicId = to?.kind === "topic" ? to.id : undefined;
+  const topics = useInbox({ topicId, filter: "recent" }, !!topicId);
+  const change = () => {
+    remember(to?.kind === "direct" ? to.people : []);
     choose(undefined);
-    begin(false);
-    search("");
   };
-  const reply = (id: string) => {
-    reset();
-    continueIn(id);
-  };
-  const matching = matchPerson(query);
-  const individuals = d.people.filter(
-    (p) => d.preferences.acceptDirect && p.acceptDirect && p.id !== d.viewerId && matching(p),
-  );
-  const groups = d.channels.filter(
-    (c) => c.joined && c.canStart && matches(channelName(c.id) + " " + c.purpose, query),
-  );
-  const toggle = (id: PersonId) =>
-    pick(picked.includes(id) ? picked.filter((v) => v !== id) : [...picked, id]);
-  const permitted =
-    d.preferences.acceptDirect &&
-    picked.length > 0 &&
-    picked.every((id) => d.people.some((p) => p.id === id && p.acceptDirect));
-  const destination: Destination | undefined = topicId
-    ? topic?.canReply && channel
-      ? {
+  const find = (): Destination | undefined => {
+    switch (to?.kind) {
+      case undefined:
+        return undefined;
+      case "topic": {
+        const topic = topics.data?.topics.find((row) => row.id === to.id);
+        const channel = topic?.channelId ? channels.get(topic.channelId) : undefined;
+        if (!topic?.canReply || !channel) return undefined;
+        return {
           channel,
           target: { kind: "topic", topicId: topic.id, audience: topic.audience },
           label: channelName(channel.id) + " · " + topic.title,
           participants: topic.participants.length ? topic.participants : channel.members,
-        }
-      : undefined
-    : channel?.canStart
-      ? {
+        };
+      }
+      case "channel": {
+        const channel = channels.get(to.id);
+        if (!channel?.canStart) return undefined;
+        return {
           channel,
           target: { kind: "channel", channelId: channel.id, audience: channel.audience, title: "" },
           label: channelName(channel.id),
           participants: channel.members,
-        }
-      : ready && permitted
-        ? {
-            target: { kind: "direct", recipients: picked },
-            label: picked.map(name).join(" · "),
-            participants: [d.viewerId, ...picked],
-            channel: undefined,
-          }
-        : undefined;
+        };
+      }
+      case "direct": {
+        const open = (id: PersonId) => d.people.some((p) => p.id === id && p.acceptDirect);
+        if (!d.preferences.acceptDirect || !to.people.every(open)) return undefined;
+        return {
+          channel: undefined,
+          target: { kind: "direct", recipients: to.people },
+          label: to.people.map(name).join(" · "),
+          participants: [d.viewerId, ...to.people],
+        };
+      }
+      default:
+        return to satisfies never;
+    }
+  };
   if (!d.policy.enabled) return <p>{t("unavailable")}</p>;
+  if (!to) return <Who initial={last} choose={choose} />;
   if (topicId && topics.isPending) return <Loading />;
-  if (topicId && topics.error && !topics.data)
+  const destination = find();
+  if (!destination)
     return (
       <>
-        {failed}
-        <Button onClick={reset}>{t("editAudience")}</Button>
-      </>
-    );
-  if (destination)
-    return (
-      <>
-        <div className="flex min-w-0 items-start gap-2">
-          <Button size="icon" variant="ghost" aria-label={t("editAudience")} onClick={reset}>
-            <ArrowLeftIcon className="rtl:rotate-180" aria-hidden />
-          </Button>
-          <div className="min-w-0 flex-1">
-            <p className="text-base font-semibold wrap-anywhere">
-              <bdi>{destination.label}</bdi>
-            </p>
-            <details className="text-sm">
-              <summary className="cursor-pointer py-1 text-muted-foreground hover:underline">
-                {reach(destination.participants.length)}
-              </summary>
-              {channel ? <HistoryNote channel={channel} /> : <p>{t("privateNote")}</p>}
-              <People ids={destination.participants} />
-            </details>
-          </div>
-        </div>
-        <Composer
-          {...destination}
-          sectionId={sectionId}
-          confirmSent={!onSent}
-          key={draftKey(destination.target)}
-          onSent={(id) => {
-            close();
-            if (id) onSent?.(id, destination.channel?.id ?? null);
-          }}
-          onOpen={reply}
-        />
-      </>
-    );
-  if (channelId || topicId || ready)
-    return (
-      <>
-        <p role="alert">{t("missing")}</p>
-        <Button
-          onClick={() => {
-            reset();
-            pick([]);
-          }}
-        >
-          {t("editAudience")}
-        </Button>
+        {topicId && topics.error ? (
+          <Failure error={topics.error} retry={topics.refetch} />
+        ) : (
+          <p role="alert">{t("missing")}</p>
+        )}
+        <Button onClick={change}>{t("editAudience")}</Button>
       </>
     );
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <Field>
-        <FieldLabel htmlFor="hub-audience">{t("to")}</FieldLabel>
-        <Input
-          id="hub-audience"
-          type="search"
-          dir="auto"
-          value={query}
-          placeholder={t("findAudience")}
-          onChange={(e) => {
-            search(e.target.value);
-            show(12);
-          }}
-        />
-        <span className="text-sm text-muted-foreground">{t("pickChannel")}</span>
-      </Field>
-      {picked.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {picked.map((person) => (
-            <Button key={person} variant="secondary" size="sm" onClick={() => toggle(person)}>
-              <bdi>{name(person)}</bdi>
-              <CheckIcon aria-label={t("remove")} />
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="flex max-h-[48dvh] flex-col gap-1 overflow-y-auto overscroll-contain">
-        {!picked.length && groups.length > 0 && (
-          <>
-            <h3 className="py-1 text-sm font-medium text-muted-foreground">{t("channels")}</h3>
-            {groups.slice(0, limit).map((c) => (
-              <Button
-                className="h-auto min-h-12 w-full justify-start gap-3 px-2 py-2"
-                variant="ghost"
-                key={c.id}
-                onClick={() => choose(c.id)}
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
-                  <HashIcon aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1 text-start">
-                  <bdi className="block truncate">{channelName(c.id)}</bdi>
-                  <span className="block truncate text-xs font-normal text-muted-foreground">
-                    {reach(c.members.length)}
-                  </span>
-                </span>
-              </Button>
-            ))}
-          </>
-        )}
-        {suggesting && topics.isPending && <Loading />}
-        {suggesting && topics.isError && failed}
-        {suggestions && suggestions.length > 0 && (
-          <>
-            <h3 className="mt-2 py-1 text-sm font-medium text-muted-foreground">
-              {t("resumeTopic")}
-            </h3>
-            {suggestions.map(
-              (row) =>
-                row.channelId && (
-                  <Button
-                    key={row.id}
-                    variant="ghost"
-                    className="h-auto w-full min-w-0 justify-start px-2 py-2"
-                    onClick={() => reply(row.id)}
-                  >
-                    <bdi className="truncate">
-                      {t("recentTopic", { topic: row.title, channel: channelName(row.channelId) })}
-                    </bdi>
-                  </Button>
-                ),
-            )}
-          </>
-        )}
-        {individuals.length > 0 && (
-          <h3 className="mt-2 py-1 text-sm font-medium text-muted-foreground">{t("people")}</h3>
-        )}
-        {individuals.slice(0, limit).map((p) => (
-          <Button
-            key={p.id}
-            variant="ghost"
-            className="h-auto min-h-12 w-full justify-start gap-3 px-2 py-1.5"
-            aria-pressed={picked.includes(p.id)}
-            disabled={picked.length >= 30 && !picked.includes(p.id)}
-            onClick={() => {
-              toggle(p.id);
-              search("");
-            }}
-          >
-            <PersonLine person={p} />
-            {picked.includes(p.id) && <CheckIcon aria-hidden />}
-          </Button>
-        ))}
-        {((!groups.length && suggestions?.length === 0) || !!picked.length) &&
-          !individuals.length && (
-            <output className="p-2 text-muted-foreground">{t("noMatches")}</output>
-          )}
-        {(individuals.length > limit || (!picked.length && groups.length > limit)) && (
-          <Button variant="ghost" onClick={() => show(limit + 24)}>
-            {t("showMore")}
-          </Button>
-        )}
-      </div>
-      {!d.preferences.acceptDirect && <p>{t("directOff")}</p>}
-      {picked.length > 0 && (
-        <Button onClick={() => begin(true)} disabled={!permitted}>
-          <UsersIcon aria-hidden data-icon="inline-start" />
-          {t("selectDirect")}
-        </Button>
-      )}
-    </div>
+    <Composer
+      {...destination}
+      sectionId={sectionId}
+      confirmSent={!onSent}
+      key={draftKey(destination.target)}
+      moved={moved}
+      onSent={(id) => {
+        close();
+        if (id) onSent?.(id, destination.channel?.id ?? null);
+      }}
+      readdress={(typed, topic) => {
+        move(typed);
+        if (topic) choose({ kind: "topic", id: topic });
+        else change();
+      }}
+    />
   );
 }
 
@@ -276,7 +290,7 @@ export function NewMessage({
 export default function QuickMessage({ context, close }: { context: string; close: () => void }) {
   const t = useText();
   return (
-    <Modal title={t("newStaff")} close={close}>
+    <Modal title={t("newStaff")} close={close} ownFocus>
       <StaffOnly>
         <NewMessage sectionId={context.match(/^\/classes\/([\w-]+)(?:\/|$)/u)?.[1]} close={close} />
       </StaffOnly>

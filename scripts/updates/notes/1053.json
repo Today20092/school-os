@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "en": {
+    "title": "Pick who first in a new staff message",
+    "detail": "New message in Staff Hub starts with “Who?”, with channels and people in separate groups. You can write to several people in one private group chat. A line by Send says who will see the message, and changing who it goes to keeps what you typed."
+  },
+  "ar": {
+    "title": "اختر المستلم أولًا في رسالة الموظفين الجديدة",
+    "detail": "تبدأ الرسالة الجديدة في ملتقى الموظفين بسؤال «لمن؟»، مع فصل القنوات عن الأشخاص. ويمكنك الكتابة إلى عدة أشخاص في محادثة جماعية خاصة واحدة. ويبيّن سطر قرب زر الإرسال من سيرى الرسالة، ويبقى ما كتبته عند تغيير المستلم."
+  }
+}

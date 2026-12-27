@@ -107,10 +107,10 @@ test("on a touch keyboard Enter adds a line, in Messages and in Staff Hub", asyn
 
   await open(page, "/staff-hub");
   await page.getByRole("button", { name: "New message" }).click();
-  await page.getByRole("searchbox", { name: "To", exact: true }).fill("grade 6");
+  await page.getByRole("combobox", { name: "Who?" }).fill("grade 6");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: /Grade 6 team/ })
+    .getByRole("option", { name: /Grade 6 team/ })
     .click();
   const staff = page.getByRole("textbox", { name: "Message" });
   await staff.fill("One");

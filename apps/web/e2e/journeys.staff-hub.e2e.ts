@@ -23,9 +23,8 @@ const button = (page: Page, name: string | RegExp) =>
 async function write(page: Page, to: string, text: string) {
   await button(page, "New message").first().click();
   const dialog = page.getByRole("dialog", { name: "New message" });
-  await dialog.getByRole("searchbox", { name: "To", exact: true }).fill(to);
-  await dialog.getByRole("button", { name: new RegExp(to) }).click();
-  await dialog.getByRole("button", { name: "Start a private chat" }).click();
+  await dialog.getByRole("combobox", { name: "Who?" }).fill(to);
+  await dialog.getByRole("option", { name: new RegExp(to) }).click();
   await dialog.getByRole("textbox", { name: "Message" }).fill(text);
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("article").filter({ hasText: text })).toBeVisible();
@@ -442,8 +441,8 @@ test("People stays on the front page when every private chat is waiting (issue 8
   await expect(people).toContainText("All your private chats are in Needs you.");
   await people.getByRole("button", { name: "Write to a colleague" }).press("Enter");
   await expect(
-    billing.getByRole("dialog", { name: "New message" }).getByRole("searchbox", { name: "To" }),
-  ).toBeVisible();
+    billing.getByRole("dialog", { name: "New message" }).getByRole("combobox", { name: "Who?" }),
+  ).toBeFocused();
   // With older private chats not loaded, it must not claim that all of them are waiting.
   await billing.route("**/rpc/staffHub/inbox", async (route) => {
     const response = await route.fetch();
@@ -1356,4 +1355,196 @@ test("on a shared device, an unsent reply ends when they are taken out of the ch
       await expect(reply).toHaveValue("");
     });
   }
+});
+
+for (const phone of [false, true])
+  test(`a teacher picks who first, then writes, ${phone ? "on phones" : "on computers"} (issue 750)`, async ({
+    as,
+  }) => {
+    const size = phone ? "phone" : "computer";
+    const teacher = await as("staff-homeroom-1", { phone });
+    await open(teacher, "/staff-hub");
+    const dialog = teacher.getByRole("dialog", { name: "New message" });
+    const who = dialog.getByRole("combobox", { name: "Who?" });
+    const message = dialog.getByRole("textbox", { name: "Message", exact: true });
+    const channels = dialog.getByRole("group", { name: "Channels · the whole group sees it" });
+    const people = dialog.getByRole("group", { name: "People · only they see it" });
+    const start = button(teacher, "New message").first();
+    const text = `Who ${size}: where do the visitors park?`;
+
+    await start.click();
+    await expect(who).toBeFocused();
+    await expect(channels.getByRole("option", { name: /All staff.*\d+ people/ })).toBeVisible();
+    await expect(people.getByRole("option").first()).toBeVisible();
+    // # and @ narrow it to one kind, and typing filters both.
+    await teacher.keyboard.type("#");
+    await expect(people).toHaveCount(0);
+    await expect(channels.getByRole("option").first()).toBeVisible();
+    await who.fill("@");
+    await expect(channels).toHaveCount(0);
+    await expect(people.getByRole("option").first()).toBeVisible();
+    await who.fill("nobody at all");
+    await expect(dialog.getByRole("option")).toHaveCount(0);
+    await expect(dialog.getByText("No matches. Try a different name.")).toBeVisible();
+
+    // Arrow keys and Enter pick, and the cursor moves on to the message.
+    await who.fill("#all staff");
+    await expect(channels.getByRole("option")).toHaveCount(1);
+    await teacher.keyboard.press("Enter");
+    await expect(message).toBeFocused();
+    await expect(dialog.getByText(/^All \d+ people in All staff will see this\.$/)).toBeVisible();
+    await teacher.keyboard.type(text);
+
+    // Someone else instead: what was typed goes along, and doesn't stay behind.
+    await button(teacher, "Change recipients").click();
+    await expect(who).toBeFocused();
+    await who.fill("@k");
+    const second = people.getByRole("option").nth(1);
+    const name = await second.locator("bdi").innerText();
+    await teacher.keyboard.press("ArrowDown");
+    await teacher.keyboard.press("Enter");
+    await expect(dialog.getByText(`Only ${name} will see this.`)).toBeVisible();
+    await expect(message).toHaveValue(text);
+    await expect(message).toBeFocused();
+    await button(teacher, "Change recipients").click();
+    await who.fill("#all staff");
+    await teacher.keyboard.press("Enter");
+    await expect(message).toHaveValue(text);
+
+    // An older unsent message waits at the next place: neither is lost until the writer picks one.
+    await teacher.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(start).toBeFocused();
+    const older = `Who ${size}: an older draft.`;
+    await start.click();
+    await who.fill("@Dina Kamal");
+    await teacher.keyboard.press("Enter");
+    await message.fill(older);
+    await button(teacher, "Change recipients").click();
+    await who.fill("#all staff");
+    await teacher.keyboard.press("Enter");
+    await expect(message).toHaveValue(older);
+    await expect(dialog.getByText(/^You already had an unsent message here/)).toBeVisible();
+    await button(teacher, "Use the other version").click();
+    await expect(message).toHaveValue(text);
+
+    // Several people: one private chat with all of them, and never a channel in it.
+    await button(teacher, "Change recipients").click();
+    await dialog.getByRole("checkbox", { name: "Write to several people" }).click();
+    await expect(channels).toHaveCount(0);
+    await expect(dialog.getByText(/can’t go to both people and a channel/)).toBeVisible();
+    for (const person of ["Dina Kamal", "Sara Mansour"]) {
+      await who.fill(person);
+      await people.getByRole("option", { name: new RegExp(person) }).click();
+      await expect(dialog.getByRole("button", { name: new RegExp(person) })).toBeVisible();
+      await expect(who).toHaveValue("");
+      await expect(who).toBeFocused();
+    }
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(dialog.getByText("Only Dina Kamal and Sara Mansour will see this.")).toBeVisible();
+    // Dina's older draft is hers alone: the group starts with what was just typed.
+    await expect(message).toHaveValue(text);
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(teacher.getByRole("article").filter({ hasText: text })).toBeVisible();
+    const link = new URL(teacher.url()).search;
+
+    // Both read it in the same conversation.
+    for (const id of ["staff-office", "staff-math"]) {
+      const reader = await as(id, { phone });
+      await open(reader, "/staff-hub" + link);
+      await expect(reader.getByRole("article").filter({ hasText: text })).toBeVisible();
+    }
+
+    // Inside a channel the channel is filled in already.
+    await open(teacher, "/staff-hub?channel=demo-math");
+    await start.click();
+    await expect(message).toBeFocused();
+    await expect(dialog.getByText(/people in .* will see this\.$/)).toBeVisible();
+  });
+
+test("a poll for one colleague never opens to everyone when the message goes to someone else (issue 750)", async ({
+  as,
+}) => {
+  const teacher = await as("staff-homeroom-1");
+  await open(teacher, "/staff-hub?channel=staff");
+  await button(teacher, "New topic").click();
+  const dialog = teacher.getByRole("dialog", { name: "New message" });
+  await dialog.getByRole("button", { name: "Create a poll" }).click();
+  const poll = teacher.getByRole("dialog", { name: "Create a poll" });
+  await poll.getByRole("textbox", { name: "Question" }).fill("Which day suits you?");
+  await poll.getByRole("textbox", { name: "Option 1" }).fill("Sunday");
+  await poll.getByRole("textbox", { name: "Option 2" }).fill("Monday");
+  await poll.getByRole("checkbox", { name: "Anonymous results" }).click();
+  await poll.getByRole("checkbox", { name: "Limit who can vote" }).click();
+  await poll.getByRole("searchbox", { name: "Find a colleague" }).fill("Sara Mansour");
+  await poll.getByRole("button", { name: /Sara Mansour/ }).click();
+  await poll.getByRole("button", { name: "Add poll" }).click();
+  const sendNow = dialog.getByRole("button", { name: "Send", exact: true });
+  await expect(sendNow).toBeEnabled();
+
+  await button(teacher, "Change recipients").click();
+  await dialog.getByRole("combobox", { name: "Who?" }).fill("@Dina Kamal");
+  await teacher.keyboard.press("Enter");
+  const warning = dialog.getByText(/^Some people who can vote won’t see this message/);
+  await expect(warning).toBeVisible();
+  await expect(sendNow).toBeDisabled();
+  await dialog.getByRole("button", { name: "Edit poll" }).click();
+  const edit = teacher.getByRole("dialog", { name: "Edit poll" });
+  await edit.getByRole("checkbox", { name: "Limit who can vote" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(sendNow).toBeEnabled();
+});
+
+test("a new staff message says when something fails to load, and keeps what was typed (issue 750)", async ({
+  as,
+}) => {
+  const title = "Who fails: the gym key";
+  const teacher = await as("staff-homeroom-1", { refused: 500 });
+  await open(teacher, "/staff-hub?channel=staff");
+  await button(teacher, "New topic").click();
+  const dialog = teacher.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Message" }).fill(title);
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(teacher.getByRole("article").filter({ hasText: title })).toBeVisible();
+
+  let failing = true;
+  const fail = (path: string) =>
+    teacher.route(path, (route) => (failing ? route.fulfill({ status: 500 }) : route.fallback()));
+  const retry = dialog.getByRole("button", { name: "Try again" });
+  const focusInside = () =>
+    expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  await fail("**/rpc/staffHub/directory");
+  await open(teacher, "/");
+  await button(teacher, "New staff message").press("Enter");
+  await expect(retry).toBeVisible();
+  await focusInside();
+  failing = false;
+  await retry.click();
+  const who = dialog.getByRole("combobox", { name: "Who?" });
+  await expect(who).toBeFocused();
+
+  // Related topics, then the related topic itself.
+  await who.fill("#all staff");
+  await teacher.keyboard.press("Enter");
+  const message = dialog.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Is it back?");
+  await fail("**/rpc/staffHub/inbox");
+  failing = true;
+  await dialog.getByRole("textbox", { name: "Topic title (optional)" }).fill(title);
+  await expect(retry).toBeVisible();
+  await expect(message).toHaveValue("Is it back?");
+  failing = false;
+  await retry.click();
+  const related = dialog.getByRole("button", { name: title });
+  await expect(related).toBeVisible();
+  failing = true;
+  await related.click();
+  await expect(retry).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Change recipients" })).toBeVisible();
+  failing = false;
+  await retry.click();
+  await expect(dialog.getByRole("textbox", { name: /^Reply to All staff/ })).toHaveValue(
+    "Is it back?",
+  );
 });

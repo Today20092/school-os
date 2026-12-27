@@ -69,8 +69,8 @@ function flow(
 flow("staff-cover", "staff-math", async (page, act) => {
   await act.click(page.getByRole("button", { name: "New staff message" }));
   const message = page.getByRole("dialog", { name: "New staff message" });
-  await act.fill(message.getByRole("searchbox", { name: "To", exact: true }), "Grade 6");
-  await act.click(message.getByRole("button", { name: /^Grade 6 team/ }));
+  await act.fill(message.getByRole("combobox", { name: "Who?" }), "Grade 6");
+  await act.click(message.getByRole("option", { name: /Grade 6 team/ }));
   await act.click(message.locator("summary").filter({ hasText: "6 people" }));
   await expect(message.getByText("Imran Siddiqui", { exact: true })).toBeVisible();
   await act.fill(

@@ -156,9 +156,8 @@ test("a message with a button stays while it is hovered on purpose, and its butt
   await writer.getByRole("button", { name: "New message", exact: true }).first().click();
   const dialog = writer.getByRole("dialog", { name: "New message" });
   const name = "Leila Barakat";
-  await dialog.getByRole("searchbox", { name: "To", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: new RegExp(name) }).click();
-  await dialog.getByRole("button", { name: "Start a private chat" }).click();
+  await dialog.getByRole("combobox", { name: "Who?" }).fill(name);
+  await dialog.getByRole("option", { name: new RegExp(name) }).click();
   await dialog.getByRole("textbox", { name: "Message" }).fill(text);
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
 

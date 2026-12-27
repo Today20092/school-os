@@ -1,12 +1,14 @@
 import {
   createContext,
   use,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, XIcon } from "lucide-react";
@@ -232,14 +234,31 @@ export const touchSizes =
 export const smallTouch =
   "relative z-1 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-top-4 max-md:after:-bottom-3.5";
 
+/**
+ * For the field marked `data-start`: takes the focus when it comes into a dialog that is already open.
+ * While the dialog opens, the focus is still on the button outside. The dialog moves it then, or it
+ * could not give it back on closing.
+ */
+export function useStart(field: RefObject<HTMLElement | null>, starts = true) {
+  useEffect(() => {
+    if (!starts) return;
+    const active = document.activeElement;
+    if (active === document.body || field.current?.closest("[role=dialog]")?.contains(active))
+      field.current?.focus();
+  }, [field, starts]);
+}
+
 export function Modal({
   title,
   description,
   close,
   children,
+  ownFocus = false,
 }: {
   title: string;
   description?: string;
+  /** Start in the field marked `data-start`, also on a touch screen, or on the dialog until there is one. */
+  ownFocus?: boolean;
   close: () => void;
   children: ReactNode;
 }) {
@@ -252,6 +271,7 @@ export function Modal({
       }}
     >
       <DialogContent
+        initialFocus={ownFocus ? "[data-start]" : "auto"}
         className={cn(
           "max-h-[90dvh] min-w-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain p-5 sm:max-w-xl",
           // These forms have no responsive fields. Chromium 146 can skip the

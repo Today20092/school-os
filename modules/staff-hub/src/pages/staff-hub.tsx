@@ -257,7 +257,10 @@ function Hub({ topic, message, channel, view, person }: Route) {
         address satisfies never;
     }
   };
-  const compose = () => set({ kind: "compose", channelId: c?.canStart ? c.id : undefined });
+  /** The channel on screen, also when a link opened only the conversation. */
+  const inside = c ?? (expanded && seen ? channels.get(seen) : undefined);
+  const compose = () =>
+    set({ kind: "compose", channelId: inside?.canStart ? inside.id : undefined });
   // Stable handlers, so memoised rows and messages skip redraws when the page state changes.
   const handlers = useRef({ open, jump, chat });
   useLayoutEffect(() => {
@@ -621,7 +624,7 @@ function Hub({ topic, message, channel, view, person }: Route) {
         </Panes>
       )}
       {person ? (
-        <Modal title={t("newMessage")} close={close}>
+        <Modal title={t("newMessage")} close={close} ownFocus={!!recipient}>
           {recipient ? (
             <NewMessage
               key={recipient.id}
@@ -634,7 +637,7 @@ function Hub({ topic, message, channel, view, person }: Route) {
           )}
         </Modal>
       ) : popup?.kind === "compose" ? (
-        <Modal title={t("newMessage")} close={close}>
+        <Modal title={t("newMessage")} close={close} ownFocus>
           <NewMessage
             initialChannel={popup.channelId}
             initialPeople={popup.people ?? []}

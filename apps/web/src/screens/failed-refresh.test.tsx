@@ -259,12 +259,21 @@ describeServer("a failed refresh keeps editors open", () => {
   it("a message added to a similar conversation", async () => {
     const school = fakeSchool(DEMO.teacher);
     const { topics } = await school.client.staffHub.inbox({ phrase: "" });
-    const topic = topics.find((t) => t.channelId && t.canReply)!;
+    const { channels } = await school.client.staffHub.directory();
+    const startable = channels.filter((c) => c.joined && c.canStart).map((c) => c.id);
+    const topic = topics.find((t) => t.canReply && startable.includes(t.channelId ?? ""))!;
     const app = await renderApp("/staff-hub", school);
     await click(await findButton("New message"));
+    const at = startable.indexOf(topic.channelId!);
     await click(
-      await findButton(new RegExp(topic.title), document.querySelector("[role=dialog]")!),
+      await waitFor(
+        () => document.querySelectorAll<HTMLElement>("[role=dialog] [role=option]")[at],
+        "the channel",
+      ),
     );
+    await type(await findField("Topic title (optional)"), topic.title);
+    await click(await findButton(topic.title, document.querySelector("[role=dialog]")!));
+    await findText(`· ${topic.title}`);
     expect(
       await typedThenRefreshed(
         school,
