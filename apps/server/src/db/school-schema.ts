@@ -1747,6 +1747,8 @@ export const messageThread = pgTable("message_thread", {
   otherStudentIds: text("other_student_ids").array().$type<PersonId[]>().notNull().default([]),
   /** False in rows from before every child was kept: it may be about others in its class too (issue 789). */
   childrenKnown: boolean("children_known").notNull().default(false),
+  /** The newest message when staff marked "No reply needed" (issue 760). A later one needs a reply again. */
+  noReplyTo: text("no_reply_to"),
   sectionId: text("section_id")
     .$type<SectionId>()
     .references(() => section.id),

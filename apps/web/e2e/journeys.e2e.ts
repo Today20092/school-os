@@ -679,7 +679,7 @@ test.describe("announcements on Home", () => {
 
     const conversation = page.getByRole("link", { name: new RegExp(subject) });
     async function folder(name: string) {
-      await page.getByRole("main").getByRole("combobox").click();
+      await page.getByRole("main").getByRole("combobox", { name: "Show" }).click();
       await page.getByRole("option", { name, exact: true }).click();
     }
     await page.getByRole("button", { name: /^Star: keep/ }).click();
@@ -706,11 +706,11 @@ test.describe("announcements on Home", () => {
       await expect(page.getByText("Nothing matches your search.")).toBeVisible();
     }
 
-    // Teacher: sees the reply, and in words that a parent wrote it.
+    // Teacher: the row leads with the student, and words say that a parent wrote.
     await viewAs(page, teacher);
     await go(page, "/inbox");
     const fromParent = new RegExp(`Parent · ${student}`);
-    await expect(conversation).toContainText(fromParent);
+    await expect(conversation).toHaveAccessibleName(new RegExp(`^${student}.* · Parent · .*Nadia`));
     await conversation.click();
     await expect(page.getByRole("article").getByText(fromParent).first()).toBeVisible();
 
@@ -4112,7 +4112,6 @@ test("a guardian pages through older conversations and messages without losing a
   await click("Load older conversations");
   await expect(results).toHaveCount(51);
   const conversation = page.getByRole("link", { name: new RegExp(subject) });
-  await expect(conversation).toContainText("101 messages");
   await conversation.click();
   const article = page.getByRole("article");
   const entries = article.getByText(/^Journal entry \d+$/);

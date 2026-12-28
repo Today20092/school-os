@@ -33,9 +33,11 @@ import {
   childrenAmong,
   closedByOffice,
   inConversation,
+  isStaff,
   mustExist,
   type SignedIn,
   type Viewer,
+  whoIsStaff,
 } from "./access.ts";
 import * as audit from "./audit.ts";
 import { visibleGroups } from "./groups.ts";
@@ -64,15 +66,34 @@ function isUnread(
   return readAt === undefined ? last.authorId !== personId : readAt < last.sentAt;
 }
 
+/**
+ * SQL: does this `threadParticipant` owe the family an answer (issue 760)? They are the staff member who
+ * started it, the family wrote last, and that message isn't marked "No reply needed". Query it with its
+ * `messageThread`.
+ */
+const needsReply = sql<boolean>`(${t.threadParticipant.position} = 0
+  and exists (select 1 from ${t.person} who where who.id = ${t.threadParticipant.personId} and ${whoIsStaff})
+  and exists (
+    select 1 from (
+      select l.id, l.author_id from ${t.message} l where l.thread_id = ${t.threadParticipant.threadId}
+      order by l.sent_at desc, l.id desc limit 1
+    ) newest
+    where newest.author_id <> ${t.threadParticipant.personId}
+      and newest.id is distinct from ${t.messageThread.noReplyTo}
+  ))`;
+
 function aboutOf(
-  { givenName, familyName, arabicName }: Person,
+  children: Person[],
   participants: { personId: PersonId }[],
   guardians: Set<PersonId>,
 ) {
   return {
-    givenName,
-    familyName,
-    ...(arabicName && { arabicName }),
+    children: children.map(({ givenName, familyName, arabicName, arabicGivenName }) => ({
+      givenName,
+      familyName,
+      ...(arabicName && { arabicName }),
+      ...(arabicGivenName && { arabicGivenName }),
+    })),
     guardianIds: participants.flatMap((p) => (guardians.has(p.personId) ? [p.personId] : [])),
   };
 }
@@ -120,6 +141,7 @@ async function threadViews(
     .select({
       ...getTableColumns(t.threadParticipant),
       current: inConversation,
+      needsReply,
     })
     .from(t.threadParticipant)
     .innerJoin(t.messageThread, eq(t.messageThread.id, t.threadParticipant.threadId))
@@ -130,7 +152,9 @@ async function threadViews(
     .from(newest)
     .where(lte(newest.n, limit + 1))
     .orderBy(asc(newest.sentAt), asc(newest.id));
-  const studentIds = threads.flatMap((th) => th.studentId ?? []);
+  const childrenOf = (th: (typeof threads)[number]) =>
+    th.studentId ? [th.studentId, ...th.otherStudentIds] : [];
+  const studentIds = threads.flatMap(childrenOf);
   const own = await childrenAmong(
     db,
     [...new Set(participants.map((p) => p.personId))],
@@ -144,25 +168,22 @@ async function threadViews(
     ? await db.select().from(t.section).where(inArray(t.section.id, sectionIds))
     : [];
   return ids.map((id) => {
-    const {
-      studentId,
-      sectionId,
-      otherStudentIds: _,
-      childrenKnown: _known,
-      ...th
-    } = mustExist(threads.find((x) => x.id === id));
+    const thread = mustExist(threads.find((x) => x.id === id));
+    const { schoolId, subject, studentId, sectionId } = thread;
     const ps = participants.filter((p) => p.threadId === id);
     const loaded = messages.filter((m) => m.threadId === id);
     const ms = loaded
       .slice(-limit)
       .map((m) => ({ id: m.id, authorId: m.authorId, body: m.body, sentAt: m.sentAt }));
     const mine = ps.find((p) => p.personId === personId);
-    const student = studentId && people.get(studentId);
+    const children = childrenOf(thread).flatMap((child) => people.get(child) ?? []);
     // Only guardians who are in the thread, so it names no one the viewer can't already see.
     const guardians = new Set(own.flatMap((o) => (o.studentId === studentId ? [o.staffId] : [])));
     const sectionName = sections.find((s) => s.id === sectionId)?.courseName;
     return {
-      ...th,
+      id,
+      schoolId,
+      subject,
       ...(studentId && { studentId }),
       ...(sectionId && { sectionId }),
       participantIds: ps.flatMap((p) => (p.current ? [p.personId] : [])),
@@ -172,13 +193,10 @@ async function threadViews(
       }),
       messages: ms,
       ...(loaded.length > limit && { hasOlder: true }),
-      readAt: Object.fromEntries(
-        // Null: never opened. "": marked unread, which only `unread` tells, and only to that person.
-        ps.flatMap((p) => (p.readAt ? [[p.personId, p.readAt]] : [])),
-      ),
       ...(sectionName && { sectionName }),
-      ...(student && { about: aboutOf(toPerson(student), ps, guardians) }),
+      ...(children.length > 0 && { about: aboutOf(children.map(toPerson), ps, guardians) }),
       unread: isUnread(ms, mine?.readAt ?? undefined, personId),
+      needsReply: mine?.needsReply ?? false,
       starred: mine?.starred ?? false,
       archived: mine?.archived ?? false,
     };
@@ -548,11 +566,11 @@ export async function threadsOf(context: SignedIn) {
   );
 }
 
-/** Choose the current member's folder, class and search results before paging. The
+/** Choose the current member's folder, class, child and search results before paging. The
  * newest message determines unread state. A match or a sent reply can be years older. */
 async function householdInbox(
   context: SignedIn,
-  { before, phrase, folder = "inbox", sectionId }: MessageFilter,
+  { before, phrase, folder = "inbox", sectionId, studentId }: MessageFilter,
 ) {
   const { threadParticipant: p, message: m, messageThread: th, person, section } = t;
   const { db, viewer } = context;
@@ -570,38 +588,46 @@ async function householdInbox(
     starred: eq(p.starred, true),
     sent: sql`exists(select 1 from ${m} sent where sent.thread_id=${p.threadId} and sent.author_id=${viewer.id})`,
   }[folder];
+  const children = sql`array_prepend(${th.studentId}, ${th.otherStudentIds})`;
   const contains = phrase
     ? sql`(position(lower(${phrase}) in lower(${th.subject}))>0
     or exists(select 1 from ${m} entry where entry.thread_id=${p.threadId} and position(lower(${phrase}) in lower(entry.body))>0)
     or exists(select 1 from ${p} member join ${person} family on family.id=member.person_id
       where member.thread_id=${p.threadId} and position(lower(${phrase}) in
-      lower(concat_ws(' ',family.given_name,family.family_name,family.arabic_name)))>0))`
+      lower(concat_ws(' ',family.given_name,family.family_name,family.arabic_name)))>0)
+    or exists(select 1 from ${person} child where child.id = any(${children}) and position(lower(${phrase}) in
+      lower(concat_ws(' ',child.given_name,child.family_name,child.arabic_name)))>0))`
     : undefined;
-  // An ID is only a position. Starred items precede the rest, even across timestamp ties.
+  const matches = and(
+    member,
+    inFolder,
+    sectionId ? eq(th.sectionId, sectionId) : undefined,
+    studentId ? sql`${studentId} = any(${children})` : undefined,
+    contains,
+  );
+  // An ID is only a position. Those that need a reply come first, then starred ones, even across
+  // timestamp ties.
   const cursor = before
-    ? sql`(${p.starred},${m.sentAt},${p.threadId}) <
-    (${before.starred ?? false}::boolean,${before.sentAt},${before.id})`
+    ? sql`(${needsReply},${p.starred},${m.sentAt},${p.threadId}) <
+    (${before.needsReply ?? false}::boolean,${before.starred ?? false}::boolean,${before.sentAt},${before.id})`
     : undefined;
-  const [rows, counts, classes] = await Promise.all([
+  const [rows, waiting, counts, classes] = await Promise.all([
     db
       .select({
-        cursor: { id: p.threadId, sentAt: m.sentAt, starred: p.starred },
-        messageCount: sql<number>`(select count(*)::int from ${m} totals where totals.thread_id=${p.threadId})`,
+        cursor: { id: p.threadId, sentAt: m.sentAt, needsReply, starred: p.starred },
       })
       .from(p)
       .innerJoin(m, last)
       .innerJoin(th, eq(th.id, p.threadId))
-      .where(
-        and(
-          member,
-          inFolder,
-          sectionId ? eq(th.sectionId, sectionId) : undefined,
-          contains,
-          cursor,
-        ),
-      )
-      .orderBy(desc(p.starred), desc(m.sentAt), desc(p.threadId))
+      .where(and(matches, cursor))
+      .orderBy(desc(needsReply), desc(p.starred), desc(m.sentAt), desc(p.threadId))
       .limit(PAGE_SIZE + 1),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(p)
+      .innerJoin(m, last)
+      .innerJoin(th, eq(th.id, p.threadId))
+      .where(and(matches, needsReply)),
     db
       .select({ total: sql<number>`count(*)::int` })
       .from(p)
@@ -625,13 +651,11 @@ async function householdInbox(
     1,
   );
   return {
-    items: items.map((item) => ({
-      ...item,
-      messageCount: mustExist(page.find((row) => row.cursor.id === item.id)).messageCount,
-    })),
+    items,
     classes,
     next: rows.length > PAGE_SIZE ? (page.at(-1)?.cursor ?? null) : null,
     unread: counts[0]?.total ?? 0,
+    needsReply: waiting[0]?.total ?? 0,
   };
 }
 
@@ -721,6 +745,23 @@ export const messaging = {
     const { db } = context;
     const me = context.viewer;
     await ownThread(context, input.threadId);
+    if (input.noReplyTo !== undefined) {
+      // Theirs to mark only as the staff member who started it, not as a parent in it.
+      const [mine] = await db
+        .select({ position: t.threadParticipant.position })
+        .from(t.threadParticipant)
+        .where(
+          and(
+            eq(t.threadParticipant.threadId, input.threadId),
+            eq(t.threadParticipant.personId, me.id),
+          ),
+        );
+      if (mine?.position !== 0 || !isStaff(me)) throw new ORPCError("FORBIDDEN");
+      await db
+        .update(t.messageThread)
+        .set({ noReplyTo: input.noReplyTo })
+        .where(eq(t.messageThread.id, input.threadId));
+    }
     const [last] = await db
       .select({ sentAt: t.message.sentAt })
       .from(t.message)

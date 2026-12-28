@@ -439,7 +439,7 @@ const childRows = batched(async (db: SchoolDb, ids: PersonId[]) =>
  * stored roles, only a group filled by hand that gives a role can make them so: every other group holds
  * only teachers (`membersOf`). shared-family.test.ts holds the two together.
  */
-const whoIsStaff = sql`(who.roles && '{teacher,admin}' or ('student' <> all(who.roles) and exists (
+export const whoIsStaff = sql`(who.roles && '{teacher,admin}' or ('student' <> all(who.roles) and exists (
   select 1 from ${t.staffGroup} grp
   where grp.members->>'kind' = 'people' and grp.members->'personIds' ? who.id and grp.roles <> '[]'
 )))`;

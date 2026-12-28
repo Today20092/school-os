@@ -624,6 +624,13 @@
       "when": 1798461720658,
       "tag": "0088_news_last_day",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798467235628,
+      "tag": "0089_no_reply_needed",
+      "breakpoints": true
     }
   ]
 }

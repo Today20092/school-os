@@ -277,6 +277,24 @@ describePostgres("a family whose parents don't share every child (issue 972)", (
       expect(threads.find((th) => th.about !== shared)!.to).toEqual(
         people(DEMO.teacher, father, DEMO.parent),
       );
+      // It names both, to the family and to staff, and is under each child's name (issue 760).
+      const [sisters, brother] = [["Layla", "Maryam"], ["Abdur-Rahman"]];
+      const under = async (who: PersonId, studentId?: PersonId) =>
+        (await as(who).messaging.inbox({ phrase: "Trip money", studentId })).items
+          .map((th) => th.about!.children.map((c) => c.givenName).toSorted())
+          .toSorted((a, b) => a.length - b.length);
+      for (const who of [DEMO.teacher, DEMO.parent]) {
+        expect(await under(who)).toEqual(expect.arrayContaining([brother, sisters]));
+        for (const one of [DEMO.studentK5, notShared])
+          expect(await under(who, one)).toEqual([sisters]);
+        expect(await under(who, shared)).toEqual([brother]);
+      }
+      // A child's name in the search finds it; their sister's never does for a parent of one only.
+      const found = async (who: PersonId, phrase: string) =>
+        (await as(who).messaging.inbox({ phrase })).items.map((th) => th.subject);
+      expect(await found(DEMO.teacher, "maryam")).toContain("Trip money");
+      expect(await found(second, "maryam")).toEqual([]);
+      expect(await under(second, DEMO.studentK5)).toEqual([]);
     } finally {
       await db()
         .delete(t.sectionMember)
@@ -391,7 +409,8 @@ describePostgres("a family whose parents don't share every child (issue 972)", (
       for (const who of [DEMO.teacher, DEMO.parent]) {
         expect(await code(as(who).messaging.inbox({}))).toBe("ok");
         const seen = await as(who).messaging.history({ threadId: id });
-        expect(Object.keys(seen.readAt)).not.toContain(father);
+        // Nor when anyone read it (issue 760).
+        expect(seen).not.toHaveProperty("readAt");
       }
     };
     await open();

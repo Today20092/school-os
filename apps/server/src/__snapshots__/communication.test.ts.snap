@@ -23718,9 +23718,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
 [
   {
     "about": {
-      "arabicName": "مريم حداد الراشدي",
-      "familyName": "Haddad-Al-Rashidi",
-      "givenName": "Maryam",
+      "children": [
+        {
+          "arabicGivenName": "مريم",
+          "arabicName": "مريم حداد الراشدي",
+          "familyName": "Haddad-Al-Rashidi",
+          "givenName": "Maryam",
+        },
+      ],
       "guardianIds": [
         "guardian-demo-1",
       ],
@@ -23735,6 +23740,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-09T09:05:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-office",
       "guardian-demo-1",
@@ -23765,9 +23771,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "staff-office": "2026-12-09T09:05:00",
-    },
     "schoolId": "school-cedar-hill",
     "starred": false,
     "studentId": "student-demo-k5",
@@ -23776,9 +23779,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "عبد الرحمن حداد الراشدي",
-      "familyName": "Haddad-Al-Rashidi",
-      "givenName": "Abdur-Rahman",
+      "children": [
+        {
+          "arabicGivenName": "عبد الرحمن",
+          "arabicName": "عبد الرحمن حداد الراشدي",
+          "familyName": "Haddad-Al-Rashidi",
+          "givenName": "Abdur-Rahman",
+        },
+      ],
       "guardianIds": [
         "guardian-demo-1",
       ],
@@ -23793,6 +23801,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-08T15:42:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-demo-1",
@@ -23823,9 +23832,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "staff-math": "2026-12-08T15:42:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-36",
     "sectionName": "Math 7",
@@ -23836,9 +23842,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "ليلى حداد الراشدي",
-      "familyName": "Haddad-Al-Rashidi",
-      "givenName": "Layla",
+      "children": [
+        {
+          "arabicGivenName": "ليلى",
+          "arabicName": "ليلى حداد الراشدي",
+          "familyName": "Haddad-Al-Rashidi",
+          "givenName": "Layla",
+        },
+      ],
       "guardianIds": [
         "guardian-demo-1",
       ],
@@ -23859,6 +23870,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-04T07:55:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-demo-1",
@@ -23889,10 +23901,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "guardian-demo-1": "2026-12-04T08:30:00",
-      "staff-math": "2026-12-04T07:55:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-49",
     "sectionName": "Geometry",
@@ -23914,9 +23922,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
 [
   {
     "about": {
-      "arabicName": "هدى زمان",
-      "familyName": "Zaman",
-      "givenName": "Huda",
+      "children": [
+        {
+          "arabicGivenName": "هدى",
+          "arabicName": "هدى زمان",
+          "familyName": "Zaman",
+          "givenName": "Huda",
+        },
+      ],
       "guardianIds": [
         "guardian-2",
         "guardian-3",
@@ -23939,6 +23952,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-06T09:15:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-2",
@@ -23996,10 +24010,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "title": "4th grade teacher",
       },
     ],
-    "readAt": {
-      "guardian-2": "2026-12-06T09:15:00",
-      "staff-math": "2026-12-06T09:15:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-42",
     "sectionName": "Math 8",
@@ -24024,6 +24034,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-09T07:20:00",
       },
     ],
+    "needsReply": true,
     "participantIds": [
       "staff-math",
       "guardian-7",
@@ -24054,7 +24065,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {},
     "schoolId": "school-cedar-hill",
     "sectionId": "section-50",
     "sectionName": "Algebra II",
@@ -24064,9 +24074,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "عبد الرحمن حداد الراشدي",
-      "familyName": "Haddad-Al-Rashidi",
-      "givenName": "Abdur-Rahman",
+      "children": [
+        {
+          "arabicGivenName": "عبد الرحمن",
+          "arabicName": "عبد الرحمن حداد الراشدي",
+          "familyName": "Haddad-Al-Rashidi",
+          "givenName": "Abdur-Rahman",
+        },
+      ],
       "guardianIds": [
         "guardian-demo-1",
       ],
@@ -24081,6 +24096,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-08T15:42:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-demo-1",
@@ -24111,9 +24127,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "staff-math": "2026-12-08T15:42:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-36",
     "sectionName": "Math 7",
@@ -24124,9 +24137,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "عمر سالم",
-      "familyName": "Salem",
-      "givenName": "Omar",
+      "children": [
+        {
+          "arabicGivenName": "عمر",
+          "arabicName": "عمر سالم",
+          "familyName": "Salem",
+          "givenName": "Omar",
+        },
+      ],
       "guardianIds": [
         "guardian-4",
         "guardian-5",
@@ -24154,6 +24172,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-07T10:15:00",
       },
     ],
+    "needsReply": true,
     "participantIds": [
       "staff-math",
       "guardian-4",
@@ -24197,9 +24216,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "guardian-4": "2026-12-07T10:15:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-30",
     "sectionName": "Math 6",
@@ -24210,9 +24226,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "هدى زمان",
-      "familyName": "Zaman",
-      "givenName": "Huda",
+      "children": [
+        {
+          "arabicGivenName": "هدى",
+          "arabicName": "هدى زمان",
+          "familyName": "Zaman",
+          "givenName": "Huda",
+        },
+      ],
       "guardianIds": [
         "guardian-2",
         "guardian-3",
@@ -24235,6 +24256,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-06T09:15:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-2",
@@ -24292,10 +24314,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "title": "4th grade teacher",
       },
     ],
-    "readAt": {
-      "guardian-2": "2026-12-06T09:15:00",
-      "staff-math": "2026-12-06T09:15:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-42",
     "sectionName": "Math 8",
@@ -24306,9 +24324,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "مريام عزيز",
-      "familyName": "Aziz",
-      "givenName": "Mariam",
+      "children": [
+        {
+          "arabicGivenName": "مريام",
+          "arabicName": "مريام عزيز",
+          "familyName": "Aziz",
+          "givenName": "Mariam",
+        },
+      ],
       "guardianIds": [
         "guardian-6",
         "guardian-7",
@@ -24324,6 +24347,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-05T08:15:00",
       },
     ],
+    "needsReply": true,
     "participantIds": [
       "staff-math",
       "guardian-6",
@@ -24367,9 +24391,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "guardian-6": "2026-12-05T08:15:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-48",
     "sectionName": "Algebra I",
@@ -24380,9 +24401,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
   },
   {
     "about": {
-      "arabicName": "ليلى حداد الراشدي",
-      "familyName": "Haddad-Al-Rashidi",
-      "givenName": "Layla",
+      "children": [
+        {
+          "arabicGivenName": "ليلى",
+          "arabicName": "ليلى حداد الراشدي",
+          "familyName": "Haddad-Al-Rashidi",
+          "givenName": "Layla",
+        },
+      ],
       "guardianIds": [
         "guardian-demo-1",
       ],
@@ -24403,6 +24429,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-04T07:55:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-demo-1",
@@ -24433,10 +24460,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "guardian-demo-1": "2026-12-04T08:30:00",
-      "staff-math": "2026-12-04T07:55:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-49",
     "sectionName": "Geometry",
@@ -24462,6 +24485,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-02T08:10:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-math",
       "guardian-12",
@@ -24492,10 +24516,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "guardian-12": "2026-12-02T09:00:00",
-      "staff-math": "2026-12-02T08:10:00",
-    },
     "schoolId": "school-cedar-hill",
     "sectionId": "section-49",
     "sectionName": "Geometry",
@@ -24510,9 +24530,14 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
 [
   {
     "about": {
-      "arabicName": "مريم حداد الراشدي",
-      "familyName": "Haddad-Al-Rashidi",
-      "givenName": "Maryam",
+      "children": [
+        {
+          "arabicGivenName": "مريم",
+          "arabicName": "مريم حداد الراشدي",
+          "familyName": "Haddad-Al-Rashidi",
+          "givenName": "Maryam",
+        },
+      ],
       "guardianIds": [
         "guardian-demo-1",
       ],
@@ -24527,6 +24552,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-09T09:05:00",
       },
     ],
+    "needsReply": false,
     "participantIds": [
       "staff-office",
       "guardian-demo-1",
@@ -24557,9 +24583,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {
-      "staff-office": "2026-12-09T09:05:00",
-    },
     "schoolId": "school-cedar-hill",
     "starred": false,
     "studentId": "student-demo-k5",
@@ -24582,6 +24605,7 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "sentAt": "2026-12-08T18:30:00",
       },
     ],
+    "needsReply": true,
     "participantIds": [
       "staff-principal",
       "guardian-3",
@@ -24612,7 +24636,6 @@ exports[`communication on PostgreSQL > serves the seeded announcements, calendar
         "schoolId": "school-cedar-hill",
       },
     ],
-    "readAt": {},
     "schoolId": "school-cedar-hill",
     "starred": false,
     "subject": "موعد اجتماع أولياء الأمور",

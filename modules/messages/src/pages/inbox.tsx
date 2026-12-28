@@ -1,9 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { errorKind, hasRole, holds, messageFolders, type SectionId } from "@school-os/contract";
+import {
+  errorKind,
+  hasRole,
+  holds,
+  messageFolders,
+  type PersonId,
+  type SectionId,
+  type ThreadWithPeople,
+} from "@school-os/contract";
 import { InboxIcon, PencilIcon, SearchIcon, StarIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { InboxThread } from "@school-os/contract";
+import { Badge } from "@school-os/ui/components/badge";
 import { Button } from "@school-os/ui/components/button";
 import {
   Empty,
@@ -16,24 +24,26 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@school-os/ui/comp
 import { Page, PageHeader } from "@school-os/ui/components/page";
 import { QueryError } from "@school-os/ui/components/query-error";
 import { Skeleton } from "@school-os/ui/components/skeleton";
-import { messageIcon } from "@school-os/ui/lib/icons";
+import { toast } from "@school-os/ui/components/toast";
+import { ToggleGroup, ToggleGroupItem } from "@school-os/ui/components/toggle-group";
+import { firstName } from "@school-os/ui/lib/format";
 import { cn } from "@school-os/ui/lib/utils";
-import { useMe, useRecipients, useThread, useThreads } from "../hooks.ts";
+import { useMe, useRecipients, useThread, useThreads, useUpdateThread } from "../hooks.ts";
 import { Compose, GroupCompose } from "./compose.tsx";
 import { Conversation } from "./conversation.tsx";
 import { Oversee } from "./oversee.tsx";
 import {
   BackLink,
+  focusIfLost,
   LabeledSelect,
   PersonAvatar,
   useDates,
-  usePersonName,
-  useWriterWords,
+  useThreadNames,
 } from "./parts.tsx";
 
 /**
  * Conversations between families and staff, only those the viewer is in (docs/privacy.md).
- * The list sits on the start side, the open thread or a new message on the end side; phones show one.
+ * The list has the page to itself until a thread or a new message opens beside it; phones show one.
  */
 export function InboxPage({
   threadId,
@@ -52,9 +62,13 @@ export function InboxPage({
 }) {
   const { t } = useTranslation();
   const me = useMe();
-  const meId = me.person.id;
+  const staff = hasRole(me.person, "teacher") || hasRole(me.person, "admin");
   const [folder, setFolder] = useState<(typeof messageFolders)[number]>("inbox");
   const [choice, setSectionId] = useState<SectionId>();
+  // A parent of several children (issue 760). Staff filter by class.
+  const children = hasRole(me.person, "parent") && me.students.length > 1 ? me.students : [];
+  const [child, setChild] = useState<PersonId>();
+  const studentId = children.find((c) => c.id === child)?.id;
   const [q, setQ] = useState("");
   const [phrase, search] = useState("");
   useEffect(() => {
@@ -65,9 +79,9 @@ export function InboxPage({
   const current = useThreads().data?.pages[0]?.classes;
   const sectionId =
     current && (current.length < 2 || !current.some((c) => c.id === choice)) ? undefined : choice;
-  const threads = useThreads({ phrase, folder, sectionId });
+  const threads = useThreads({ phrase, folder, sectionId, studentId });
   const classes = threads.data?.pages[0]?.classes ?? current;
-  const showClassFilter = !hasRole(me.person, "parent") && classes && classes.length > 1;
+  const showClassFilter = (staff || !hasRole(me.person, "parent")) && classes && classes.length > 1;
   const selected = useThread(compose ? undefined : threadId, anchor);
   const recipients = useRecipients();
   const shown = threads.isSuccess
@@ -77,6 +91,34 @@ export function InboxPage({
         ).values(),
       ]
     : [];
+  // They come first, so the rows are the count, unless more follow. A message can arrive between the
+  // server's count and its rows.
+  const loaded = shown.filter((th) => th.needsReply).length;
+  const waiting =
+    threads.hasNextPage && shown.at(-1)?.needsReply
+      ? Math.max(loaded, threads.data?.pages[0]?.needsReply ?? 0)
+      : loaded;
+  const filtered = !!phrase || !!sectionId || !!studentId || folder !== "inbox";
+  // "No reply needed" leaves with its row, so the focus goes to Undo, and from Undo to the row again.
+  const noReply = useUpdateThread();
+  const [undo, setUndo] = useState<{ threadId: string; messageId: string; name: string }>();
+  const [restored, setRestored] = useState<string>();
+  const searchBox = useRef<HTMLInputElement>(null);
+  const rowOf = (id: string | undefined) => shown.find((th) => th.id === id);
+  // Undone elsewhere, or a newer message from either side: this Undo is old news.
+  const marked = rowOf(undo?.threadId);
+  if (undo && marked && (marked.needsReply || marked.messages.at(-1)?.id !== undo.messageId))
+    setUndo(undefined);
+  // Only a row that waits again takes the focus, and only now, never later while someone types.
+  if (restored && !rowOf(restored)?.needsReply) setRestored(undefined);
+  const markNoReply = (id: string, noReplyTo: string | null, onSuccess: () => void) =>
+    noReply.mutate(
+      { threadId: id, noReplyTo },
+      {
+        onSuccess,
+        onError: () => toast.add({ title: t("messages.notUpdated"), type: "error" }),
+      },
+    );
   const canWrite = (recipients.data?.length ?? 0) > 0;
   // Principal and Office may open others' threads with a reason; the server checks it again.
   const canOversee = holds(me.person, "overseeMessages");
@@ -110,11 +152,34 @@ export function InboxPage({
           )
         }
       />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_3fr] lg:items-start">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-6",
+          detailOpen && "lg:grid-cols-[2fr_3fr] lg:items-start",
+        )}
+      >
         <section
           aria-label={t("messages.list")}
           className={cn("flex min-w-0 flex-col gap-3", detailOpen && "max-lg:hidden")}
         >
+          {children.length > 0 && (
+            <ToggleGroup
+              aria-label={t("messages.child")}
+              value={[studentId ?? "all"]}
+              onValueChange={([id]) => id && setChild(children.find((c) => c.id === id)?.id)}
+              variant="outline"
+              className="flex-wrap"
+            >
+              {[
+                { id: "all", name: t("messages.allChildren") },
+                ...children.map((c) => ({ id: c.id, name: firstName(c) })),
+              ].map(({ id, name }) => (
+                <ToggleGroupItem key={id} value={id} className="h-auto min-h-11 px-3 sm:min-h-8">
+                  <bdi>{name}</bdi>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
           <div className={cn("grid gap-3", showClassFilter && "grid-cols-2")}>
             {showClassFilter && (
               <LabeledSelect
@@ -139,6 +204,7 @@ export function InboxPage({
               <SearchIcon aria-hidden="true" />
             </InputGroupAddon>
             <InputGroupInput
+              ref={searchBox}
               type="search"
               maxLength={200}
               aria-label={t("messages.search")}
@@ -148,6 +214,31 @@ export function InboxPage({
             />
           </InputGroup>
 
+          <output className="flex flex-wrap items-center gap-x-2 px-1 text-sm empty:hidden">
+            {undo && (
+              <>
+                {t("messages.noReplyDone", { name: undo.name })}
+                <Button
+                  key={undo.messageId}
+                  ref={focusIfLost}
+                  variant="link"
+                  className="min-h-11 px-1 sm:min-h-8"
+                  onClick={() => {
+                    // A search or a filter may leave the row out: then the focus goes to the search.
+                    const listed = !!rowOf(undo.threadId);
+                    if (!listed) searchBox.current?.focus();
+                    markNoReply(undo.threadId, null, () => {
+                      if (listed) setRestored(undo.threadId);
+                      setUndo(undefined);
+                    });
+                  }}
+                >
+                  {t("messages.undo")}
+                </Button>
+              </>
+            )}
+          </output>
+
           {threads.isPending ? (
             <div
               aria-busy="true"
@@ -155,7 +246,7 @@ export function InboxPage({
               className="flex flex-col gap-2"
             >
               {[1, 2, 3, 4].map((n) => (
-                <Skeleton key={n} className="h-20 rounded-xl" />
+                <Skeleton key={n} className="h-17 rounded-xl" />
               ))}
             </div>
           ) : threads.isError ? (
@@ -174,29 +265,56 @@ export function InboxPage({
             </Empty>
           ) : (
             <div className="flex flex-col gap-4">
+              {staff && !filtered && waiting === 0 && (
+                <p className="px-1 text-sm text-muted-foreground">{t("messages.nobodyWaiting")}</p>
+              )}
               {[
-                { key: "starred", items: shown.filter((th) => th.starred) },
-                { key: "rest", items: shown.filter((th) => !th.starred) },
+                { key: "needsReply", items: shown.filter((th) => th.needsReply) },
+                { key: "starred", items: shown.filter((th) => !th.needsReply && th.starred) },
+                { key: "rest", items: shown.filter((th) => !th.needsReply && !th.starred) },
               ]
                 .filter((g) => g.items.length > 0)
                 .map((g, _, groups) => (
                   <div key={g.key} className="flex flex-col gap-2">
-                    {/* Headings only when there are two groups to tell apart. */}
-                    {groups.length > 1 && (
-                      <h3 className="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
+                    {/* Headings only when there are groups to tell apart, and always for who is waiting. */}
+                    {(groups.length > 1 || g.key === "needsReply") && (
+                      <h3
+                        id={`threads-${g.key}`}
+                        className="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground"
+                      >
                         {g.key === "starred" && (
                           <StarIcon aria-hidden="true" className="size-3.5 fill-current" />
                         )}
-                        {g.key === "starred" ? t("messages.starred") : t("messages.everythingElse")}
+                        {g.key === "needsReply"
+                          ? t("messages.needsReply")
+                          : g.key === "starred"
+                            ? t("messages.starred")
+                            : t("messages.everythingElse")}
+                        {g.key === "needsReply" && (
+                          <Badge variant="secondary" className="tabular-nums">
+                            {waiting}
+                          </Badge>
+                        )}
                       </h3>
                     )}
-                    <ul className="@container flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+                    <ul
+                      aria-labelledby={
+                        groups.length > 1 || g.key === "needsReply" ? `threads-${g.key}` : undefined
+                      }
+                      className="@container flex flex-col divide-y overflow-hidden rounded-xl border bg-card"
+                    >
                       {g.items.map((th) => (
                         <ThreadRow
                           key={th.id}
                           thread={th}
-                          meId={meId}
                           selected={th.id === threadId}
+                          focused={th.id === restored}
+                          onFocused={() => setRestored(undefined)}
+                          onNoReply={(messageId, name) =>
+                            markNoReply(th.id, messageId, () =>
+                              setUndo({ threadId: th.id, messageId, name }),
+                            )
+                          }
                         />
                       ))}
                     </ul>
@@ -222,7 +340,7 @@ export function InboxPage({
           </Link>
         </section>
 
-        <div className={cn("min-w-0 lg:sticky lg:top-20", !detailOpen && "max-lg:hidden")}>
+        <div className="min-w-0 empty:hidden lg:sticky lg:top-20">
           {compose && groupId ? (
             <GroupCompose groupId={groupId} />
           ) : compose ? (
@@ -252,19 +370,7 @@ export function InboxPage({
               <BackLink />
               <p role="alert">{t("messages.notFound")}</p>
             </div>
-          ) : (
-            <Empty className="hidden rounded-xl border border-dashed lg:flex">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <messageIcon.message aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle>{t("messages.pick")}</EmptyTitle>
-                <EmptyDescription>
-                  {canWrite ? t("messages.pickOrWrite") : t("messages.pickHint")}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
+          ) : null}
         </div>
       </div>
     </Page>
@@ -273,89 +379,144 @@ export function InboxPage({
 
 function ThreadRow({
   thread: th,
-  meId,
   selected,
+  focused,
+  onFocused,
+  onNoReply,
 }: {
-  thread: InboxThread;
-  meId: string;
+  thread: ThreadWithPeople;
   selected: boolean;
+  /** Takes the focus once, then says so. */
+  focused: boolean;
+  onFocused: () => void;
+  onNoReply: (messageId: string, name: string) => void;
 }) {
   const { t } = useTranslation();
-  const name = usePersonName();
+  const me = useMe();
   const dates = useDates();
-  const writerWords = useWriterWords();
-  // Who a reply reaches now, not everyone who ever wrote here (issue 972).
-  const others = th.participants.filter((p) => p.id !== meId && th.participantIds.includes(p.id));
+  const { lead, role, who, writer } = useThreadNames()(th);
   const last = th.messages.at(-1);
-  const who = writerWords(
-    th,
-    others.map((p) => p.id),
-  );
+  // On hover and focus, and always where nothing hovers. Its label is also laid out, unseen, at the end of
+  // the second line, so the message is cut short beside the button and never runs under it.
+  const label = "ps-1.5 text-[0.8rem] font-medium whitespace-nowrap";
+  // Each text is cut short at its own end: in one line an English subject on an Arabic page would lose
+  // its beginning. What follows a name or a subject takes only the room that is left.
+  const line =
+    "flex min-w-0 flex-1 items-baseline gap-1 truncate large-text:@max-[12em]:inline large-text:@max-[12em]:whitespace-normal";
+  const clip = "min-w-0 overflow-hidden text-ellipsis";
+  const rest =
+    "flex min-w-0 flex-1 basis-0 items-baseline gap-1 overflow-hidden text-muted-foreground large-text:@max-[12em]:inline";
   return (
-    <li>
+    <li className="group/row relative">
       <Link
+        ref={
+          focused
+            ? (link: HTMLAnchorElement | null) => {
+                if (!link) return;
+                focusIfLost(link);
+                onFocused();
+              }
+            : undefined
+        }
         to="/inbox"
         search={{ c: th.id }}
         aria-current={selected ? "true" : undefined}
-        className="flex gap-3 p-3 outline-none large-text:@max-[12em]:flex-wrap hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-accent"
+        className="flex items-center gap-3 p-3 outline-none large-text:@max-[12em]:flex-wrap hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-accent"
       >
-        <PersonAvatar person={others[0]} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 large-text:break-words large-text:@max-[12em]:basis-full">
+        <PersonAvatar
+          person={th.about?.children[0] ?? th.participants.find((p) => p.id !== me.person.id)}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm large-text:break-words large-text:@max-[12em]:basis-full">
           <div className="flex items-baseline gap-2 large-text:@max-[12em]:flex-wrap">
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate large-text:@max-[12em]:basis-full large-text:@max-[12em]:whitespace-normal",
-                th.unread && "font-semibold",
+            <span className={cn(line, "large-text:@max-[12em]:basis-full")}>
+              <span dir="auto" className={cn(clip, "text-base", th.unread && "font-semibold")}>
+                {lead}
+              </span>
+              {[role, who].map(
+                (text, n) =>
+                  text && (
+                    <span key={n} className={cn(rest, n === 0 && "shrink-0 flex-none")}>
+                      {" "}
+                      <span className="shrink-0">·</span>{" "}
+                      <span dir="auto" className={clip}>
+                        {text}
+                      </span>
+                    </span>
+                  ),
               )}
-            >
-              {others.length ? others.map(name).join(", ") : t("messages.onlyYou")}
             </span>
+            {th.starred && (
+              <StarIcon
+                aria-label={t("messages.starred")}
+                className="size-3.5 shrink-0 self-center fill-current text-muted-foreground"
+              />
+            )}
             {last && (
               <time dateTime={last.sentAt} className="shrink-0 text-xs text-muted-foreground">
                 {dates.short(last.sentAt)}
               </time>
             )}
           </div>
-          {who && (
-            <span className="truncate text-xs text-muted-foreground large-text:@max-[12em]:whitespace-normal">
-              {who}
+          <div className="flex items-baseline">
+            <span className={cn(line, "text-muted-foreground")}>
+              {th.sectionName && (
+                <>
+                  <span dir="auto" className={cn(clip, "max-w-1/2 shrink-0")}>
+                    {th.sectionName}
+                  </span>{" "}
+                  <span>·</span>{" "}
+                </>
+              )}
+              {th.unread && <span className="sr-only">{t("messages.unread")}: </span>}
+              <span
+                dir="auto"
+                className={cn(clip, "text-foreground", th.unread && "font-semibold")}
+              >
+                {th.subject}
+              </span>
+              {last && (
+                <span className={rest}>
+                  {" "}
+                  <span className="shrink-0">·</span>{" "}
+                  {(last.authorId === me.person.id || writer) && (
+                    <span className="shrink-0">
+                      {writer ? <bdi>{writer}:</bdi> : t("messages.youPrefix")}{" "}
+                    </span>
+                  )}
+                  <span dir="auto" className={clip}>
+                    {last.body}
+                  </span>
+                </span>
+              )}
             </span>
-          )}
-          <span
-            dir="auto"
-            className={cn(
-              "truncate text-sm large-text:@max-[12em]:whitespace-normal",
-              th.unread ? "font-semibold" : "font-medium",
+            {th.needsReply && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  label,
+                  "invisible hidden shrink-0 group-focus-within/row:inline group-hover/row:inline large-text:hidden! [@media(hover:none)]:inline",
+                )}
+              >
+                {t("messages.noReplyNeeded")}
+              </span>
             )}
-          >
-            {th.unread && <span className="sr-only">{t("messages.unread")}: </span>}
-            {th.subject}
-          </span>
-          {last && (
-            <span className="truncate text-sm text-muted-foreground">
-              {last.authorId === meId && `${t("messages.youPrefix")} `}
-              <bdi dir="auto">{last.body}</bdi>
-            </span>
-          )}
-          {(th.sectionName || th.starred || th.messageCount > 1) && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              {th.sectionName && <span className="font-medium">{th.sectionName}</span>}
-              {th.starred && (
-                <StarIcon aria-label={t("messages.starred")} className="size-3.5 fill-current" />
-              )}
-              {th.messageCount > 1 && (
-                <span>{t("messages.count", { count: th.messageCount })}</span>
-              )}
-            </div>
-          )}
+          </div>
         </div>
-        {th.unread && (
-          <span
-            aria-hidden="true"
-            className="mt-1.5 size-2.5 shrink-0 rounded-full bg-muted-foreground"
-          />
-        )}
       </Link>
+      {th.needsReply && last && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(
+            label,
+            "absolute end-1 bottom-2 pe-2 large-text:static large-text:ms-auto large-text:flex [@media(hover:hover)]:not-group-focus-within/row:not-group-hover/row:opacity-0 [@media(hover:none)]:bottom-0 [@media(hover:none)]:h-11",
+          )}
+          aria-label={t("messages.noReplyTo", { name: lead })}
+          onClick={() => onNoReply(last.id, lead)}
+        >
+          {t("messages.noReplyNeeded")}
+        </Button>
+      )}
     </li>
   );
 }

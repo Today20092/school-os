@@ -1524,6 +1524,78 @@ describePostgres("communication on PostgreSQL", () => {
       setNow(FAKE_SCHOOL_NOW);
     }
   });
+  it("shows only the staff member which family waits for a reply, until they answer or mark it (issue 760)", async () => {
+    const teacher = as(DEMO.teacher).messaging;
+    const parent = as(DEMO.parent).messaging;
+    const section = data.sections.find((s) => s.courseName === "Math 7")!;
+    const phrase = "Forgotten lunch box";
+    const [started] = await teacher.start({
+      sectionId: section.id,
+      studentIds: [DEMO.student612],
+      subject: phrase,
+      body: "It is in room 12.",
+    });
+    const { id } = started!;
+    const inbox = (who: typeof teacher) => who.inbox({});
+    const row = async (who: typeof teacher) => (await inbox(who)).items.find((th) => th.id === id)!;
+    const before = (await inbox(teacher)).needsReply;
+    const waits = async () => {
+      const { needsReply, items } = await inbox(teacher);
+      return [needsReply - before, items.find((th) => th.id === id)!.needsReply];
+    };
+    expect(await waits()).toEqual([0, false]);
+
+    // The family writes: it waits, on top of the starred ones, and reading it changes nothing.
+    const lastOf = (th: { messages: { id: string }[] }) => th.messages.at(-1)!.id;
+    const asked = lastOf(await parent.send({ threadId: id, body: "Who can bring it?" }));
+    await teacher.update({ threadId: id, unread: false });
+    expect(await waits()).toEqual([1, true]);
+    expect((await teacher.history({ threadId: id })).needsReply).toBe(true);
+    await teacher.update({ threadId: "thread-geometry", starred: true });
+    const order = (await inbox(teacher)).items.map((th) => [th.needsReply, th.starred]);
+    expect(order).toEqual(
+      order.toSorted((a, b) => Number(b[0]) - Number(a[0]) || Number(b[1]) - Number(a[1])),
+    );
+    expect(order.some(([needs, starred]) => !needs && starred)).toBe(true);
+    await teacher.update({ threadId: "thread-geometry", starred: false });
+    // The count goes with what was asked for, not with the whole inbox.
+    expect((await teacher.inbox({ phrase })).needsReply).toBe(1);
+    expect((await teacher.inbox({ phrase, folder: "archived" })).needsReply).toBe(0);
+
+    // The family sees nothing of it, and can't mark it: not the words, nor when staff read it.
+    const familySees = async () => [await parent.history({ threadId: id }), await row(parent)];
+    const seen = await familySees();
+    for (const th of seen) expect(th).toMatchObject({ needsReply: false });
+    expect(JSON.stringify(seen)).not.toMatch(/readAt|noReply/i);
+    expect((await inbox(parent)).needsReply).toBe(0);
+    expect(await code(parent.update({ threadId: id, noReplyTo: asked }))).toBe("FORBIDDEN");
+    expect(await waits()).toEqual([1, true]);
+
+    // Marked, taken back, and marked again: the family's view stays the same to the letter.
+    await teacher.update({ threadId: id, noReplyTo: asked });
+    expect(await waits()).toEqual([0, false]);
+    expect(await familySees()).toEqual(seen);
+    await teacher.update({ threadId: id, noReplyTo: null });
+    expect(await waits()).toEqual([1, true]);
+    await teacher.update({ threadId: id, noReplyTo: asked });
+    // A new message brings it back, also when the teacher marks the one before it a moment later.
+    await parent.send({ threadId: id, body: "Never mind, I will come." });
+    expect(await waits()).toEqual([1, true]);
+    await teacher.update({ threadId: id, noReplyTo: asked });
+    expect(await waits()).toEqual([1, true]);
+    await teacher.send({ threadId: id, body: "Thank you." });
+    expect(await waits()).toEqual([0, false]);
+
+    // Staff who are the parent in a conversation are the family there, though the teacher wrote last.
+    const father = as(DEMO.teacherParent).messaging;
+    const own = (await father.threads()).find((th) =>
+      th.about?.guardianIds.includes(DEMO.teacherParent),
+    )!;
+    expect(own.messages.at(-1)!.authorId).not.toBe(DEMO.teacherParent);
+    expect(own.needsReply).toBe(false);
+    expect(await code(father.update({ threadId: own.id, noReplyTo: null }))).toBe("FORBIDDEN");
+  });
+
   it("pages beyond 100 household threads and 200 simultaneous replies, rejecting outsider cursors", async () => {
     const t = index.schoolSchema;
     const db = index.schoolDb(dbUrl("school"));
@@ -1574,7 +1646,6 @@ describePostgres("communication on PostgreSQL", () => {
     expect(found.slice(0, 3)).toEqual(["page-001", target, "page-112"]);
     const match = await parent.inbox({ phrase: "الحساب المفقود" });
     expect(match.items.map((thread) => thread.id)).toEqual([target]);
-    expect(match.items[0]).toMatchObject({ messageCount: 225 });
     expect(match.items[0]?.messages).toHaveLength(1);
     // Class choices do not disappear as search and folders narrow the visible rows.
     expect(match.classes).toEqual(

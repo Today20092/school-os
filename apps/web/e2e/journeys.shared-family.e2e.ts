@@ -126,4 +126,23 @@ test("a teacher's message about a child reaches only that child's parents @staff
     await open(parent, "/inbox");
     await expect(parent.getByRole("link", { name: all })).toHaveCount(count);
   }
+  // One row names both sisters: first names for their mother, full names for the teacher (issue 760).
+  const lead = /^(Lina and Noor|Noor and Lina) · /;
+  const both = new RegExp(`(Lina ${f.name} and Noor|Noor ${f.name} and Lina) ${f.name}`);
+  await expect(
+    mother.getByRole("link", { name: all }).filter({ hasText: "Noor" }),
+  ).toHaveAccessibleName(lead);
+  const children = mother.getByRole("group", { name: "Child" });
+  for (const [child, count] of [
+    ["Noor", 1],
+    ["Sami", 1],
+    ["All", 2],
+  ] as const) {
+    await children.getByRole("button", { name: child, exact: true }).click();
+    await expect(mother.getByRole("link", { name: all })).toHaveCount(count);
+  }
+  await open(teacher, "/inbox");
+  await expect(teacher.getByRole("link", { name: all }).filter({ hasText: "Noor" })).toContainText(
+    both,
+  );
 });

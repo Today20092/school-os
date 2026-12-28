@@ -30,17 +30,39 @@ export type Thread = z.infer<typeof Thread>;
 
 const MessageBody = z.string().trim().min(1).max(5000);
 
-/** A thread as the signed-in person sees it: everyone in it, and their own read, star and archive. */
-export const ThreadWithPeople = Thread.omit({ starredBy: true, archivedBy: true }).extend({
+/**
+ * A thread as the signed-in person sees it: everyone in it, and their own read, star and archive.
+ * Never when someone else read it: there are no read receipts between families and staff (issue 760).
+ */
+export const ThreadWithPeople = Thread.omit({
+  readAt: true,
+  starredBy: true,
+  archivedBy: true,
+}).extend({
   /** Everyone ever in it, so earlier messages keep their writer; `participantIds` is who gets it now. */
   participants: z.array(Person),
-  /** The student the thread is about, and which participants are their guardians. */
-  about: Person.pick({ givenName: true, familyName: true, arabicName: true })
-    .extend({ guardianIds: z.array(PersonId) })
+  /** The students the thread is about, and which participants are their guardians. */
+  about: z
+    .object({
+      children: z.array(
+        Person.pick({
+          givenName: true,
+          familyName: true,
+          arabicName: true,
+          arabicGivenName: true,
+        }),
+      ),
+      guardianIds: z.array(PersonId),
+    })
     .optional(),
   /** The class's name, when the thread is about one. */
   sectionName: z.string().optional(),
   unread: z.boolean(),
+  /**
+   * The family wrote last and the staff member hasn't answered or marked it "No reply needed". Always
+   * false for the family, so it can't tell them what staff marked.
+   */
+  needsReply: z.boolean(),
   starred: z.boolean(),
   archived: z.boolean(),
   hasOlder: z.boolean().optional(),
@@ -62,13 +84,13 @@ export const RecipientClass = z.object({
 });
 
 export type ThreadWithPeople = z.infer<typeof ThreadWithPeople>;
-/** The inbox gets the latest message and a count for the whole thread. */
-const InboxThread = ThreadWithPeople.extend({ messageCount: z.int().positive() });
-export type InboxThread = z.infer<typeof InboxThread>;
 export type RecipientClass = z.infer<typeof RecipientClass>;
 
 const cursor = z.object({ id, sentAt: IsoDateTime });
-const inboxCursor = cursor.extend({ starred: z.boolean().optional() });
+const inboxCursor = cursor.extend({
+  needsReply: z.boolean().optional(),
+  starred: z.boolean().optional(),
+});
 export type MessageCursor = z.infer<typeof inboxCursor>;
 export const messageFolders = ["inbox", "unread", "starred", "sent", "archived"] as const;
 const inboxFilter = z.object({
@@ -76,6 +98,8 @@ const inboxFilter = z.object({
   phrase: z.string().trim().max(200).optional(),
   folder: z.enum(messageFolders).optional(),
   sectionId: SectionId.optional(),
+  /** Only conversations about this child. */
+  studentId: PersonId.optional(),
 });
 export type MessageFilter = z.infer<typeof inboxFilter>;
 
@@ -85,14 +109,16 @@ export const messagingProcedures = {
       method: "POST",
       path: "/me/threads/inbox",
       summary:
-        "One page of my household conversations. Search the full history, including older messages.",
+        "One page of my household conversations, each with its latest message: those that need my reply, then starred, then the rest. Search the full history, including older messages.",
     })
     .input(inboxFilter)
     .output(
       z.object({
-        items: z.array(InboxThread),
+        items: z.array(ThreadWithPeople),
         next: inboxCursor.nullable(),
         unread: z.int(),
+        /** How many of all the conversations asked for need my reply. */
+        needsReply: z.int(),
         classes: z.array(z.object({ id: SectionId, name: z.string() })),
       }),
     ),
@@ -158,15 +184,21 @@ export const messagingProcedures = {
     .route({
       method: "PATCH",
       path: "/threads/{threadId}",
-      summary: "Mark read or unread, star, or archive, for the signed-in person only",
+      summary:
+        "Mark read or unread, star, or archive, for the signed-in person only. The staff member in it can also mark that no reply is needed.",
     })
-    .errors({ NOT_FOUND: {} })
+    .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
     .input(
       z.object({
         threadId: id,
         unread: z.boolean().optional(),
         starred: z.boolean().optional(),
         archived: z.boolean().optional(),
+        /**
+         * The newest message the staff member saw when they marked "No reply needed", so one that came
+         * meanwhile still needs a reply. Null takes the mark back.
+         */
+        noReplyTo: id.nullable().optional(),
       }),
     )
     .output(ThreadWithPeople),

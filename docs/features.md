@@ -278,6 +278,7 @@ Modules are listed in the order the [roadmap](roadmap.md) proposes to build them
 |---|---|---|---|---|---|
 | Parent and teacher conversations | Staff start a conversation with one household. Guardians can reply. Parent initiation is planned. | P, T | Canvas | pilot | Working |
 | Office and family conversations | The office writes to a family, one family per conversation. | A, P | School Pro | pilot | Working |
+| Who needs a reply | Staff see on top which conversations the family wrote last in, until they reply or choose "No reply needed". Families never see it. | T, A | new | pilot | Working |
 | Office can see | Authorised staff can review teacher and guardian conversations with a recorded reason and audit entry. | A | new | pilot | Working |
 | Quiet hours | Defer routine alerts under school and personal schedules. | T, P | new | beta | Planned |
 | Student and teacher messages | Schools choose eligible students and teachers, starting with grades 6–12. | 612, T | Canvas | beta | Planned |

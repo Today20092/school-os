@@ -22,13 +22,17 @@ export function useThreads({
   folder = "inbox",
   phrase = "",
   sectionId,
+  studentId,
 }: Omit<MessageFilter, "before"> = {}) {
   const api = useApi().messaging.inbox;
   return useInfiniteQuery({
-    queryKey: [...api.key(), { folder, phrase, sectionId }],
+    queryKey: [...api.key(), { folder, phrase, sectionId, studentId }],
     initialPageParam: null as MessageCursor | null,
     queryFn: ({ pageParam, signal }) =>
-      api.call({ folder, phrase, sectionId, before: pageParam ?? undefined }, { signal }),
+      api.call(
+        { folder, phrase, sectionId, studentId, before: pageParam ?? undefined },
+        { signal },
+      ),
     getNextPageParam: (page) => page.next,
     gcTime: 0,
   });

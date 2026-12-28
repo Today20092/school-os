@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "kind": "improved",
+  "en": {
+    "title": "See which families need a reply",
+    "detail": "Messages leads with the child's name. Staff see the conversations that need a reply on top, until they answer or choose No reply needed. Parents with several children can show the messages about one child."
+  },
+  "ar": {
+    "title": "اعرف العائلات التي تنتظر ردًا",
+    "detail": "تبدأ كل محادثة في الرسائل باسم الطفل. ويرى الموظفون في الأعلى المحادثات التي تنتظر ردهم، إلى أن يردوا أو يختاروا «لا حاجة إلى رد». ويمكن لمن له أكثر من طفل أن يعرض الرسائل التي تخص طفلًا واحدًا."
+  }
+}

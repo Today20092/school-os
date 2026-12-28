@@ -24,6 +24,18 @@ Parents see under the box when teachers and the office usually reply.
 - To keep a conversation easy to find, tap the star.
 - To move a conversation out of your inbox, tap **Archive**. To bring it back, tap **Move to inbox**.
 
+- If you have more than one child in the school, tap a child's name to see only the messages about them.
+
+## Teachers and office: who needs a reply
+
+**Needs a reply** is at the top of your list. It holds the conversations where the family wrote last, and shows how many there are. Reading a message does not take it away.
+
+- When you reply, the conversation moves out.
+- If it needs no answer, choose **No reply needed**. On a computer, point at the conversation to see it. To take it back, choose **Undo**.
+- If the family writes again, the conversation comes back.
+
+Families never see this list, what you marked, or when you read a message.
+
 ## Teachers: start a message
 
 1. Tap **New message**.
