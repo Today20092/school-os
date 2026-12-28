@@ -9,6 +9,8 @@ Your home page shows what needs you today. Start at the top.
 3. Use the menu to go to other pages. On a phone, the menu is at the bottom of the screen, and **More** holds the pages that do not fit. To change the colour theme or sign out, tap the account button at the top.
 4. To change the language, tap the language button at the top. Choose English or العربية. Your choice stays on all your devices.
 
+If you have more than one child at the school, your home page shows all of them together. Each row says which child it is about. To see one child alone, tap their name at the top. Tap **All my children** to go back.
+
 You see only what your role needs. A parent sees their own children. A teacher sees their own classes.
 
 ## If a student leaves the school

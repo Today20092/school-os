@@ -2,7 +2,7 @@
 // touches the mark or whether it is excused: attendance.ts owns those. It goes into no notice, search,
 // log or webhook, only to the guardian's own home and to staff who keep the register.
 import { ORPCError } from "@orpc/server";
-import type { ErrorData, GivenReason, PersonId } from "@school-os/contract";
+import type { ErrorData, GivenReason, MyAbsence, PersonId } from "@school-os/contract";
 import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { authed, can, knowsAbsenceReason, viewingNow, type SignedIn } from "./access.ts";
 import * as audit from "./audit.ts";
@@ -67,34 +67,37 @@ const toGiven = (
   at,
 });
 
+/** Today's absence as this guardian sees it (attendance.myAbsence, home.parent). */
+export async function absenceOf(context: SignedIn, studentId: PersonId): Promise<MyAbsence> {
+  const { db, viewer, today } = context;
+  await can.giveAbsenceReason(context, studentId);
+  const mark = await awayToday(db, studentId, today);
+  const rows = await db
+    .select({ row: r, by: t.person })
+    .from(r)
+    .innerJoin(t.person, eq(t.person.id, r.guardianId))
+    .where(and(eq(r.studentId, studentId), eq(r.date, today)))
+    .orderBy(desc(r.at), r.guardianId);
+  // The homes a conversation about the child has, so parents who live apart stay apart here too.
+  const home = rows.some(({ row }) => row.guardianId !== viewer.id)
+    ? (await familiesToWrite(db, [studentId])).homes
+        .filter((h) => h.guardianIds.includes(viewer.id))
+        .flatMap((h) => h.guardianIds)
+    : [];
+  return {
+    date: today,
+    status: mark?.status === "absent" || mark?.status === "tardy" ? mark.status : null,
+    choices: (await school(db)).absenceReasons,
+    mine: rows.find(({ row }) => row.guardianId === viewer.id)?.row.reason ?? null,
+    household: rows
+      .filter(({ row }) => row.guardianId !== viewer.id && home.includes(row.guardianId))
+      .map(({ row, by }) => toGiven(row, by)),
+    officeKnows: Boolean(mark?.reason),
+  };
+}
+
 export const absenceReasons = {
-  myAbsence: os.myAbsence.handler(async ({ context, input: { studentId } }) => {
-    const { db, viewer, today } = context;
-    await can.giveAbsenceReason(context, studentId);
-    const mark = await awayToday(db, studentId, today);
-    const rows = await db
-      .select({ row: r, by: t.person })
-      .from(r)
-      .innerJoin(t.person, eq(t.person.id, r.guardianId))
-      .where(and(eq(r.studentId, studentId), eq(r.date, today)))
-      .orderBy(desc(r.at), r.guardianId);
-    // The homes a conversation about the child has, so parents who live apart stay apart here too.
-    const home = rows.some(({ row }) => row.guardianId !== viewer.id)
-      ? (await familiesToWrite(db, [studentId])).homes
-          .filter((h) => h.guardianIds.includes(viewer.id))
-          .flatMap((h) => h.guardianIds)
-      : [];
-    return {
-      date: today,
-      status: mark?.status === "absent" || mark?.status === "tardy" ? mark.status : null,
-      choices: (await school(db)).absenceReasons,
-      mine: rows.find(({ row }) => row.guardianId === viewer.id)?.row.reason ?? null,
-      household: rows
-        .filter(({ row }) => row.guardianId !== viewer.id && home.includes(row.guardianId))
-        .map(({ row, by }) => toGiven(row, by)),
-      officeKnows: Boolean(mark?.reason),
-    };
-  }),
+  myAbsence: os.myAbsence.handler(({ context, input }) => absenceOf(context, input.studentId)),
 
   giveReason: os.giveReason.handler(({ context, input: { studentId, date, reason } }) =>
     audit.change(context.db, async (tx) => {

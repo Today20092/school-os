@@ -16,6 +16,7 @@ export function useAbsenceItem() {
     child: Person,
     away: MyAbsence | undefined,
     message?: ReactNode,
+    ready?: boolean,
   ): AttentionItem | undefined => {
     // Nobody is asked for a reason the office has already written down.
     if (!away?.status || (away.officeKnows && !toldOffice(away))) return undefined;
@@ -32,6 +33,7 @@ export function useAbsenceItem() {
           name={name}
           absence={away}
           message={message}
+          ready={ready}
         />
       ),
     };

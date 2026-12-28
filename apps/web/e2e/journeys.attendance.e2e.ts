@@ -251,6 +251,7 @@ test("a fresh school shows today's absence to the office and the parent, with re
   const alert = main.getByText(/was marked absent today$/);
   await expect(alert).toBeVisible();
   const name = (await alert.textContent())?.replace(" was marked absent today", "") ?? "";
+  await open(parent, "/grades?student=student-demo-k5");
   await expect(main.locator("dl > div").filter({ hasText: "Present" })).toHaveText(
     /^Present[1-9]\d*$/,
   );

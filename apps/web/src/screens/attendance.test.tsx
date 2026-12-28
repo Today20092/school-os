@@ -789,7 +789,7 @@ describeServer("absences the office and parents see", () => {
     school.viewAs(guardians[0]!.id);
     await renderApp(`/?student=${student.id}`, school);
     const alert = await findText(`${student.givenName} was marked absent today`);
-    expect(alert.closest("section")?.textContent).toContain("Needs your attention");
+    expect(alert.closest("section")?.textContent).toContain("Needs you");
     expect(alert.closest("li")?.textContent).toContain("Tell the office why");
   });
 
@@ -797,8 +797,8 @@ describeServer("absences the office and parents see", () => {
     const { school, student, guardians } = await unexplainedAbsence();
     const parent = guardians[0]!;
     school.viewAs(parent.id);
-    await renderApp(`/?student=${student.id}`, school);
-    await click(await findButton(`Give a reason: ${student.givenName}`));
+    // The reasons are there at once: nothing to open first (issue 768).
+    await renderApp("/", school);
     const box = await findField("Or write another reason");
     const form = box.closest("form")!;
     expect(form.textContent).toContain("This goes to the school office");
@@ -840,18 +840,16 @@ describeServer("absences the office and parents see", () => {
     });
   }
 
-  it("starts a new day closed and empty, whether yesterday's reason was only typed or sent", async () => {
+  it("starts a new day empty, whether yesterday's reason was only typed or sent", async () => {
     const { setNow } = await import("../../../server/src/clock.ts");
     onTestFinished(() => setNow("2026-12-09T15:00:00Z"));
     const { school, student, guardians } = await unexplainedAbsence();
     school.viewAs(guardians[0]!.id);
     await renderApp(`/?student=${student.id}`, school);
-    const opener = new RegExp(`^(Give a reason|Change): ${student.givenName}$`);
     for (const [day, words, send] of [
       ["2026-12-10", "Typed and left", false],
       ["2026-12-11", "Sent the day before", true],
     ] as const) {
-      await click(await findButton(opener));
       const box = await findField("Or write another reason");
       await type(box, words);
       if (send) {
@@ -863,11 +861,8 @@ describeServer("absences the office and parents see", () => {
       await act(async () => {
         await school.sent.refresh();
       });
-      const give = await findButton(`Give a reason: ${student.givenName}`);
-      await waitFor(() => give.getAttribute("aria-expanded") === "false", "the form to be closed");
-      await click(give);
+      await waitFor(() => !queryText("Sent to the office:"), "the new day");
       expect((await findField("Or write another reason")).value).toBe("");
-      await click(await findButton(`Close: ${student.givenName}`));
     }
   });
 

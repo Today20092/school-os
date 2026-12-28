@@ -13,8 +13,8 @@ import { firstName, longDate, percent, shortDate } from "@school-os/ui/lib/forma
 import { statusIcon } from "@school-os/ui/lib/icons";
 
 import { GradeTrendChart } from "../charts.tsx";
-import { ChildSwitcher, TodoList } from "@school-os/module-home";
-import { useGradeTrend, useMe, useStudentGrades, useTodo } from "../hooks.ts";
+import { AttendanceSummary, ChildSwitcher, TodoList } from "@school-os/module-home";
+import { useGradeTrend, useMe, useStudentAttendance, useStudentGrades, useTodo } from "../hooks.ts";
 
 /**
  * "How am I doing": for each class, the grade, which way it is moving, and the
@@ -75,6 +75,7 @@ function ClassDetails({
   const grades = useStudentGrades(studentId);
   const trend = useGradeTrend(studentId);
   const todo = useTodo(studentId);
+  const attendance = useStudentAttendance(studentId);
   // Missing work stays on a left child's record, but nothing asks for it (issue 925).
   const student = me.students.find((s) => s.id === studentId);
   const left = student?.left;
@@ -106,40 +107,51 @@ function ClassDetails({
           </AlertDescription>
         </Alert>
       )}
-      <PageSection title={t("classes.grades.classes")}>
-        <ul className="flex flex-col gap-2">
-          {grades.data.map((g) => {
-            const delta = trend.data?.find((x) => x.sectionId === g.section.id)?.change ?? null;
-            const active = g.section.id === current?.section.id;
-            return (
-              <li key={g.section.id}>
-                <Link
-                  to="/grades"
-                  search={{ student: studentId, class: g.section.id }}
-                  aria-current={active ? "true" : undefined}
-                  className="flex items-center gap-3 large-text:flex-wrap rounded-xl border bg-card p-3 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring aria-[current]:border-primary aria-[current]:ring-1 aria-[current]:ring-primary"
-                >
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary font-semibold text-secondary-foreground">
-                    {g.letter ?? "–"}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col large-text:min-w-auto large-text:max-w-full">
-                    <span className="truncate font-medium">{g.section.courseName}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {g.percent === null ? t("classes.grades.noneYet") : percent(g.percent)}
+      <div className="flex min-w-0 flex-col gap-8">
+        <PageSection title={t("classes.grades.classes")}>
+          <ul className="flex flex-col gap-2">
+            {grades.data.map((g) => {
+              const delta = trend.data?.find((x) => x.sectionId === g.section.id)?.change ?? null;
+              const active = g.section.id === current?.section.id;
+              return (
+                <li key={g.section.id}>
+                  <Link
+                    to="/grades"
+                    search={{ student: studentId, class: g.section.id }}
+                    aria-current={active ? "true" : undefined}
+                    className="flex items-center gap-3 large-text:flex-wrap rounded-xl border bg-card p-3 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring aria-[current]:border-primary aria-[current]:ring-1 aria-[current]:ring-primary"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary font-semibold text-secondary-foreground">
+                      {g.letter ?? "–"}
                     </span>
-                  </span>
-                  {delta !== null && delta !== 0 && <Change delta={delta} />}
-                  {g.missingCount > 0 && (
-                    <Badge variant="destructive">
-                      {t("classes.grades.missing", { count: g.missingCount })}
-                    </Badge>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </PageSection>
+                    <span className="flex min-w-0 flex-1 flex-col large-text:min-w-auto large-text:max-w-full">
+                      <span className="truncate font-medium">{g.section.courseName}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {g.percent === null ? t("classes.grades.noneYet") : percent(g.percent)}
+                      </span>
+                    </span>
+                    {delta !== null && delta !== 0 && <Change delta={delta} />}
+                    {g.missingCount > 0 && (
+                      <Badge variant="destructive">
+                        {t("classes.grades.missing", { count: g.missingCount })}
+                      </Badge>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </PageSection>
+        <PageSection title={t("home.attendance")} description={t("home.thisQuarter")}>
+          {attendance.data ? (
+            <AttendanceSummary summary={attendance.data.summary} />
+          ) : attendance.isError ? (
+            <QueryError kind={errorKind(attendance.error)} onRetry={attendance.refetch} />
+          ) : (
+            <ListSkeleton rows={1} />
+          )}
+        </PageSection>
+      </div>
 
       {current && (
         <div className="flex flex-col gap-8">

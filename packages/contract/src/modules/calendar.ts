@@ -25,7 +25,8 @@ export const CalendarEvent = SchoolScoped.extend({
   ownerId: PersonId.optional(),
   /**
    * Work on some of a parent's children's own due date: only these children (issue 309). Empty: the
-   * class's date a teacher-parent keeps, for none of their children. Absent: for everyone it reaches.
+   * class's date a teacher-parent keeps, for none of their children. A conference or a group meeting
+   * names its own. Absent: for everyone it reaches.
    */
   studentIds: z.array(PersonId).optional(),
   /** A group meeting that is called off (issue 964): the group's name, and why if they said. */

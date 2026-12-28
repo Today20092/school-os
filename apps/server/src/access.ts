@@ -1204,6 +1204,8 @@ export const can = {
   /** Staff order their own lunch, parents their children's, when the school lets them (issue 487). */
   orderLunchForSelf: (person: PersonRow) => isStaff(person),
   orderLunchForChildren: (person: PersonRow) => hasRole(person, "parent"),
+  /** A parent's Home (issue 768): what each child's part holds is checked again, child by child. */
+  openParentHome: (viewing: PersonRow) => allow(hasRole(viewing, "parent")),
   /** Conferences (issue 205): teachers offer times and parents book them. */
   useConferences: (person: Viewer) => hasRole(person, "teacher") || hasRole(person, "parent"),
   /**

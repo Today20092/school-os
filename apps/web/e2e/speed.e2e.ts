@@ -101,8 +101,9 @@ flow("parent-week", "guardian-demo-1", async (page, act) => {
       .getByRole("group", { name: "Choose a child" })
       .getByRole("button", { name: /Abdur-Rahman/ }),
   );
-  const week = page.getByRole("region", { name: "Abdur-Rahman's work due soon" });
-  await expect(week.getByRole("link").first()).toBeVisible();
+  const week = page.getByRole("region", { name: "Coming up" });
+  await expect(week.getByRole("link", { name: /^Abdur-Rahman · / }).first()).toBeVisible();
+  await expect(week.getByRole("link", { name: /^Layla · / })).toHaveCount(0);
 });
 
 flow("student-todo", "student-demo-7", async (page, act) => {

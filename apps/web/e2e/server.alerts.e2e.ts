@@ -50,7 +50,7 @@ test("the principal tests, sends and closes an emergency alert; families and sta
   const parent = await as("guardian-demo-1"); // Nadia, a parent of three
   const teacher = await as("staff-math"); // Sara, no child at the school
   const office = await as("staff-office");
-  const attention = parent.getByRole("region", { name: "Needs your attention" });
+  const attention = parent.getByRole("region", { name: "Needs you" });
 
   // Principal: from Home, writes the alert and first sends a test, which only the sender gets.
   await open(principal, "/");
@@ -170,7 +170,7 @@ test("with the school setting off, families get the alert and a teacher sees not
   await expect(principal.getByRole("heading", { name: "Alert sent" })).toBeVisible();
   await expect(principal.getByText(/^Staff don't see it in the app/)).toBeVisible();
 
-  const attention = parent.getByRole("region", { name: "Needs your attention" });
+  const attention = parent.getByRole("region", { name: "Needs you" });
   await open(parent, "/");
   await expect(attention.getByRole("listitem").first()).toContainText(title);
   await open(teacher, "/");
@@ -263,7 +263,7 @@ test("on an Arabic phone the principal sends the closure alert; a parent and a t
   const principal = await as("staff-principal", { phone: true, language: "ar" });
   const parent = await as("guardian-demo-1", { phone: true, language: "ar" });
   const teacher = await as("staff-math", { phone: true, language: "ar" });
-  const attention = parent.getByRole("region", { name: "يحتاج إلى انتباهك" });
+  const attention = parent.getByRole("region", { name: "بانتظارك" });
   await open(parent, "/");
   await expect(attention).toBeVisible();
   await expect(parent.getByText(title)).toHaveCount(0);

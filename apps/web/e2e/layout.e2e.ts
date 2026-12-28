@@ -17,10 +17,9 @@ async function open(page: Page, viewer: string, path: string, language: Language
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
 }
 
-/** On a parent's Home, opens the form that asks why their child is away (issue 769). */
-async function openReason(page: Page, viewer: string, path: string) {
+/** A parent's Home is checked with the form that asks why their child is away (issue 769). */
+async function reasonForm(page: Page, viewer: string, path: string) {
   if (viewer !== parent || path !== "/") return;
-  await page.getByRole("button", { name: /^(Give a reason|اذكر السبب): / }).click();
   await expect(page.locator("main form")).toBeVisible();
 }
 
@@ -310,7 +309,7 @@ for (const [label, screen] of Object.entries(screens)) {
       for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });
         await open(page, screen.viewer, path, language);
-        await openReason(page, screen.viewer, path);
+        await reasonForm(page, screen.viewer, path);
         problems.push(
           ...(await page.evaluate(layoutProblems)).map((p) => `${width}px ${path}: ${p}`),
         );
@@ -370,7 +369,7 @@ for (const [viewer, paths] of Object.entries(largeText)) {
       for (const next of paths) {
         path = next === "conversation" ? await firstHref(page, viewer, "/inbox", "?c=") : next;
         await open(page, viewer, path, language);
-        await openReason(page, viewer, path);
+        await reasonForm(page, viewer, path);
         await page.addStyleTag({ content: "html { font-size: 200% }" });
         await expect(page.locator("html")).toHaveCSS("font-size", "32px");
         await expect(page.locator("html")).toHaveAttribute("data-large-text", "");

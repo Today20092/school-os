@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { open, test, toast } from "./people.ts";
 
-// Teacher Home (issue 766). The server's clock starts at 10:00 on Wednesday, December 9, when Sara's
+// Home for teachers (issue 766) and for parents (issue 768, at the end). The server's clock starts at 10:00 on Wednesday, December 9, when Sara's
 // Math 8 is on. No other journey takes Math 8's register or opens what this one opens.
 test.describe.configure({ timeout: 120_000 });
 
@@ -94,4 +94,147 @@ test("on a phone the main button stays at the bottom of the screen", async ({ as
   const gap = (bar?.y ?? 0) - ((box?.y ?? 0) + (box?.height ?? 0));
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(24);
+});
+
+// Nadia has Maryam (grade 2), Abdur-Rahman (grade 7) and Layla (grade 10).
+test("a parent sees all their children at once, and each row opens what it is about", async ({
+  as,
+}) => {
+  const page = await as("guardian-demo-1");
+  await open(page, "/");
+  const main = page.getByRole("main");
+  const comingUp = main.getByRole("region", { name: "Coming up" });
+  const doing = main.getByRole("region", { name: "How they are doing" });
+  const children = main.getByRole("group", { name: "Choose a child" });
+  await expect(children.getByRole("button", { name: "All my children" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The parent has no filled button to press: nothing here is more urgent than reading.
+  await expect(needs(page).getByRole("listitem").first()).toContainText("Maryam");
+
+  // Missing work opens that child's grades, with the attendance beside them.
+  const missing = needs(page).getByRole("link", { name: /^Abdur-Rahman · \d+ missing/ });
+  await showAll(page, missing);
+  await missing.click();
+  await expect(page).toHaveURL(/\/grades\?student=student-demo-7/);
+  const attendance = main.getByRole("region", { name: "Attendance" });
+  await expect(attendance.locator("dl > div").filter({ hasText: "Present" })).toHaveText(
+    /^Present[1-9]\d*$/,
+  );
+  await page.goBack();
+
+  // A conversation opens as itself.
+  const message = needs(page)
+    .getByRole("link", { name: /^Abdur-Rahman · Message from / })
+    .first();
+  await showAll(page, message);
+  await message.click();
+  await expect(page).toHaveURL(/\/inbox\?c=/);
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await page.goBack();
+
+  const conference = needs(page).getByRole("link", { name: /Pick a conference time/ });
+  await showAll(page, conference);
+  await conference.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Conferences" })).toBeVisible();
+  await page.goBack();
+
+  // The week, for all of them: a piece of work, an event, then the calendar.
+  await comingUp.getByRole("button", { name: /^Show all \d+$/ }).click();
+  for (const name of ["Maryam", "Abdur-Rahman", "Layla"])
+    await expect(
+      comingUp.getByRole("link", { name: new RegExp(`^${name} · `) }).first(),
+    ).toBeVisible();
+  const work = comingUp.locator('a[href^="/work/"]').filter({ hasText: "Layla" }).first();
+  const title = (await work.locator("bdi").nth(1).textContent()) ?? "";
+  await work.click();
+  await expect(page).toHaveURL(/student=student-demo-10/);
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await page.goBack();
+  await comingUp.getByRole("button", { name: /^Show all \d+$/ }).click();
+  await comingUp
+    .getByRole("link", { name: /^Whole family · Parent–teacher conferences/ })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog", { name: /Parent–teacher conferences/ })).toBeVisible();
+  await open(page, "/");
+  await comingUp.getByRole("link", { name: "See the whole calendar" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Calendar" })).toBeVisible();
+  await page.goBack();
+
+  // One child: every section is theirs, the address says so, and Back shows them all again.
+  await children.getByRole("button", { name: /Layla/ }).click();
+  await expect(page).toHaveURL(/\?student=student-demo-10$/);
+  await expect(doing.getByRole("listitem")).toHaveCount(1);
+  await expect(main).not.toContainText(/Maryam ·|Abdur-Rahman ·|Maryam was marked/);
+  await page.reload();
+  await expect(doing.getByRole("listitem")).toHaveCount(1);
+  await page.goBack();
+  await expect(doing.getByRole("listitem")).toHaveCount(3);
+  await expect(page).toHaveURL(/\/$/);
+
+  // Each child's line leads to how they are doing.
+  await doing.getByRole("link", { name: /^Layla/ }).click();
+  await expect(page).toHaveURL(/\/grades\?student=student-demo-10/);
+  await expect(attendance).toBeVisible();
+});
+
+test("a parent's Home fits a phone in Arabic, and shows a guardian only what they may see", async ({
+  as,
+}) => {
+  const phone = await as("guardian-demo-1", { phone: true, language: "ar" });
+  await phone.setViewportSize({ width: 360, height: 740 });
+  await open(phone, "/");
+  const main = phone.getByRole("main");
+  await expect(main.getByRole("button", { name: "كل أطفالي" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await main
+    .getByRole("region", { name: "كيف حالهم" })
+    .getByRole("listitem")
+    .nth(1)
+    .getByRole("link")
+    .scrollIntoViewIfNeeded();
+  expect(
+    await phone.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+  const small = await main
+    .getByRole("link")
+    .evaluateAll((links) =>
+      links.flatMap((a) => (a.getBoundingClientRect().height < 44 ? [a.textContent] : [])),
+    );
+  expect(small).toEqual([]);
+
+  // Abdur-Rahman's grades, best first, read from right to left.
+  const line = main.getByRole("region", { name: "كيف حالهم" }).getByRole("listitem").nth(1);
+  const places = await line
+    .locator("bdi")
+    .filter({ hasText: "A" })
+    .first()
+    .evaluate((bdi) => {
+      const text = bdi.firstChild;
+      return Array.from((text?.textContent ?? "").matchAll(/[A-F]/g), ({ index }) => {
+        const range = document.createRange();
+        if (text) {
+          range.setStart(text, index);
+          range.setEnd(text, index + 1);
+        }
+        return range.getBoundingClientRect().left;
+      });
+    });
+  expect(places.length).toBeGreaterThan(2);
+  expect(places).toEqual(places.toSorted((a, b) => b - a));
+
+  // Safiya's second home: a court order keeps her grades and work from Waleed.
+  const waleed = await as("guardian-62");
+  await open(waleed, "/");
+  const his = waleed.getByRole("main");
+  await expect(his.getByRole("group", { name: "Choose a child" })).toHaveCount(0);
+  await expect(his.getByRole("region", { name: "How they are doing" })).toContainText("Safiya");
+  await expect(his.locator('a[href^="/work/"], a[href^="/grades"]')).toHaveCount(0);
+  await expect(his).not.toContainText(/missing|grade/i);
 });

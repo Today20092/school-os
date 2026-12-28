@@ -6,6 +6,7 @@ import {
   type AnnouncementCard,
   type PersonId,
   type SectionId,
+  audienceIncludes,
   canAnnounce,
   canChangeAnnouncement,
   canMarkUrgent,
@@ -359,6 +360,27 @@ const reachedRows = (db: SchoolDb, f: Awaited<ReturnType<typeof reachArgs>>, als
 const newest = shared((db: SchoolDb, f: Awaited<ReturnType<typeof reachArgs>>) =>
   reachedRows(db, f),
 );
+
+/** Which of these children of the viewer an announcement or event reaches, as asking about one would. */
+export async function reachedChildren(context: SignedIn, children: PersonId[]) {
+  const each = await Promise.all(
+    children.map(async (id) => ({
+      id,
+      reach: await reachOf(context, id),
+      groups: (await groupAudiencesOf(context, id)).families,
+    })),
+  );
+  return (a: AnnouncementAudience) =>
+    each.flatMap(({ id, reach, groups }) =>
+      (
+        a.scope === "group"
+          ? a.to === "families" && groups.includes(a.groupId)
+          : a.scope !== "staff" && a.scope !== "staffGroup" && audienceIncludes(a, reach)
+      )
+        ? [id]
+        : [],
+    );
+}
 
 /** Announcements the viewer, or one of their students, receives, newest first. */
 export async function announcementsFor(

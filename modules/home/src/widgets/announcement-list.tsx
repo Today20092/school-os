@@ -49,6 +49,7 @@ export function AnnouncementList({
   showAudience = true,
   quiet = false,
   none,
+  about,
 }: {
   items: AnnouncementCard[];
   today: string;
@@ -60,6 +61,8 @@ export function AnnouncementList({
   quiet?: boolean;
   /** What to say when there are none, if not the usual words. */
   none?: string;
+  /** Names whom one is about, before who sent it: a parent's children. */
+  about?: (a: AnnouncementCard) => string;
 }) {
   const { t } = useTranslation();
   const me = useMe();
@@ -109,6 +112,7 @@ export function AnnouncementList({
                     )
                 : a.courseName;
     return [
+      about?.(a),
       from,
       showAudience && to,
       relativeDay(a.publishedAt, today),

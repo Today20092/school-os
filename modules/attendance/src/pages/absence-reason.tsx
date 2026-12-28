@@ -28,12 +28,15 @@ export function AbsenceReason({
   name,
   absence,
   message,
+  ready = false,
 }: {
   studentId: string;
   name: string;
   absence: MyAbsence;
   /** A way to the office's own message about today, when there is one. */
   message?: ReactNode;
+  /** Shows the reasons at once, until the office is told. */
+  ready?: boolean | undefined;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -57,6 +60,7 @@ export function AbsenceReason({
       },
     );
   };
+  const asking = ready && !toldOffice(absence);
   const failed = give.isError && errorKind(give.error);
   const unsure = failed === "network" || failed === "server" || failed === "unknown";
   const label = open
@@ -83,24 +87,27 @@ export function AbsenceReason({
         ))}
         {!toldOffice(absence) && <span>{t("home.parent.tellOffice")}</span>}
       </output>
-      <Button
-        ref={opener}
-        variant={toldOffice(absence) || open ? "outline" : "default"}
-        className="min-h-11 self-start"
-        aria-label={`${label}: ${name}`}
-        aria-expanded={open}
-        aria-controls={`${id}-form`}
-        onClick={() => {
-          // Opens on what they said, to correct it; closing and opening again keeps what was typed.
-          if (!open && !text && mine !== null) setText(words.shown(mine));
-          setOpen(!open);
-        }}
-      >
-        {label}
-      </Button>
-      {open && (
+      {!asking && (
+        <Button
+          ref={opener}
+          variant={toldOffice(absence) || open ? "outline" : "default"}
+          className="min-h-11 self-start"
+          aria-label={`${label}: ${name}`}
+          aria-expanded={open}
+          aria-controls={`${id}-form`}
+          onClick={() => {
+            // Opens on what they said, to correct it; closing and opening again keeps what was typed.
+            if (!open && !text && mine !== null) setText(words.shown(mine));
+            setOpen(!open);
+          }}
+        >
+          {label}
+        </Button>
+      )}
+      {(open || asking) && (
         <form
-          ref={reveal}
+          // Not when the page opens with it.
+          ref={open ? reveal : undefined}
           id={`${id}-form`}
           aria-label={t("attendance.give.form", { name })}
           className="flex scroll-mt-20 scroll-mb-4 flex-col gap-3"
@@ -147,7 +154,12 @@ export function AbsenceReason({
                 autoComplete="off"
                 required
               />
-              <Button type="submit" className="min-h-11" aria-disabled={give.isPending}>
+              <Button
+                type="submit"
+                variant={ready ? "outline" : "default"}
+                className="min-h-11"
+                aria-disabled={give.isPending}
+              >
                 {t(give.isPending ? "attendance.give.sending" : "attendance.give.send")}
               </Button>
             </div>

@@ -12,6 +12,7 @@ import {
   holds,
   SectionId,
   type AttendanceRecord,
+  type MyAbsence,
   type Person,
   type PersonId,
 } from "@school-os/contract";
@@ -251,16 +252,7 @@ export function useSaveReason(options: {
   );
 }
 
-/** Is this child of mine absent or late today, and what has my home said about it (issue 769)? */
-export function useMyAbsence(studentId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    ...api.attendance.myAbsence.queryOptions({ input: { studentId } }),
-    enabled,
-  });
-}
-
-/** The same for each of these children, in their order: a member of staff's own. */
+/** Each of these children's absence today, in their order: a member of staff's own. */
 export function useMyAbsences(studentIds: string[]) {
   const api = useApi();
   return useQueries({
@@ -279,11 +271,23 @@ export function useGiveReason() {
       // The form says so itself; the general toast would cover its Send button on a phone.
       meta: { reportsItself: true },
       onSuccess: (_, { studentId, date, reason }) => {
+        const told = (now: MyAbsence | undefined) =>
+          now?.date === date ? { ...now, mine: reason } : now;
+        queryClient.setQueryData(api.attendance.myAbsence.queryKey({ input: { studentId } }), told);
         queryClient.setQueryData(
-          api.attendance.myAbsence.queryKey({ input: { studentId } }),
-          (now) => (now?.date === date ? { ...now, mine: reason } : now),
+          api.home.parent.queryKey(),
+          (home) =>
+            home && {
+              ...home,
+              children: home.children.map((c) =>
+                c.studentId === studentId ? { ...c, absence: told(c.absence) } : c,
+              ),
+            },
         );
-        return queryClient.invalidateQueries({ queryKey: api.attendance.key() });
+        return Promise.all([
+          queryClient.invalidateQueries({ queryKey: api.attendance.key() }),
+          queryClient.invalidateQueries({ queryKey: api.home.key() }),
+        ]);
       },
     }),
   );

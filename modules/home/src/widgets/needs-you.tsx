@@ -8,16 +8,26 @@ import { IconTile } from "@school-os/ui/components/icon-tile";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { PageSection } from "@school-os/ui/components/page";
 
+import { Attention, type AttentionItem } from "./attention.tsx";
+
 /** Rows shown before "Show all", so the rest of Home stays near the top. */
 const SHOWN = 5;
 
 export type NeedRow = {
   id: string;
   /** Stable, so a person can turn a kind of row off (issue 438). */
-  kind: "attendance" | "family" | "staffHub" | "grading" | "memo";
+  kind:
+    | "attendance"
+    | "family"
+    | "staffHub"
+    | "grading"
+    | "memo"
+    | "calledOff"
+    | "missing"
+    | "conference";
   icon: LucideIcon;
   /** Only for a status, such as a register not taken. */
-  tone?: "warning" | undefined;
+  tone?: "warning" | "destructive" | undefined;
   title: ReactNode;
   detail: ReactNode;
   /** The exact thing the row is about. */
@@ -26,25 +36,37 @@ export type NeedRow = {
 
 /**
  * The one list of what waits on this person, for every Home. It says nothing waits only when it was
- * given rows and no error: without rows it shows `error`, or a skeleton.
+ * given rows and no error: without rows it shows `error`, or a skeleton. `first` comes above the rows:
+ * what can't wait, or is done right there.
  */
-export function NeedsYou({ rows, error }: { rows: NeedRow[] | undefined; error: ReactNode }) {
+export function NeedsYou({
+  rows,
+  error,
+  first = [],
+}: {
+  rows: NeedRow[] | undefined;
+  error: ReactNode;
+  first?: AttentionItem[];
+}) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
+  const waiting = (rows?.length ?? 0) + first.filter((i) => i.tone !== "done").length;
   return (
     <PageSection
       title={
         <span className="flex items-center gap-2">
           {t("home.needs.title")}
-          {!!rows?.length && <Badge variant="secondary">{rows.length}</Badge>}
+          {waiting > 0 && <Badge variant="secondary">{waiting}</Badge>}
         </span>
       }
     >
       {error}
+      {first.length > 0 && <Attention items={first} />}
       {!rows ? (
         !error && <ListSkeleton rows={3} />
       ) : rows.length === 0 ? (
-        !error && <p className="text-sm text-muted-foreground">{t("home.needs.none")}</p>
+        !error &&
+        waiting === 0 && <p className="text-sm text-muted-foreground">{t("home.needs.none")}</p>
       ) : (
         <div className="flex flex-col items-start gap-2">
           <ul className="@container flex w-full flex-col divide-y overflow-hidden rounded-xl border bg-card">

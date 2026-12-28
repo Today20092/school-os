@@ -14,6 +14,10 @@ import { open, test, toast } from "./people.ts";
 // A parent says why a child is away today (issue 769), with a class and a family of the test's own.
 test.describe.configure({ timeout: 240_000 });
 
+const bottomOf = async (shown: Locator) => {
+  const box = await shown.boundingBox();
+  return box ? box.y + box.height : Infinity;
+};
 const wider = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -81,7 +85,6 @@ test("each parent says why, the teacher corrects the mark, and the office sees e
   const asma = await as(idOf("Asma"), { phone: true, refused: 500 });
   await asma.setViewportSize({ width: 360, height: 740 });
   await open(asma, HOME);
-  await absence(asma).getByRole("button", { name: "Give a reason: Sami" }).tap();
   const form = asma.getByRole("form", { name: "Why Sami is away" });
   await expect(form.getByText(/^This goes to the school office/)).toBeVisible();
   await expect(form.getByText(/without medical details/)).toBeVisible();
@@ -129,12 +132,11 @@ test("each parent says why, the teacher corrects the mark, and the office sees e
   const his = karim
     .getByRole("main")
     .getByRole("listitem")
-    .filter({ has: karim.getByRole("button", { name: /^اذكر السبب/ }) });
+    .filter({ has: karim.getByRole("form") });
   await expect(his).toBeVisible();
   await expect(karim.getByRole("main")).not.toContainText(
     /Asma|James|Back after lunch|Appointment/,
   );
-  await his.getByRole("button", { name: /^اذكر السبب/ }).tap();
   await karim.getByRole("button", { name: "سفر عائلي" }).tap();
   await expect(karim.getByRole("status").filter({ hasText: "أُرسل إلى المكتب" })).toContainText(
     "سفر عائلي",
@@ -182,6 +184,80 @@ test("each parent says why, the teacher corrects the mark, and the office sees e
   await expect(karim.getByRole("main")).not.toContainText("confirmed");
 });
 
+// Issue 768: a parent's Home is about all their children, and what can't wait comes first.
+test("two children away on one day each get their own reason, above everything else @staffing", async ({
+  as,
+}) => {
+  const f = family();
+  const office = await as("staff-office");
+  const art = await importClassWithTeacher(office, await as("staff-principal"));
+  const child = (n: number, name: string) =>
+    `${f.id(n)},${name},${f.name},5,Asma,${f.name},${f.email("asma")},`;
+  await open(office, "/import");
+  await importAll(
+    office,
+    "Students and families",
+    csv(STUDENTS, child(1, "Huda"), child(2, "Omar"), child(3, "Sami")),
+    3,
+  );
+  await importAll(
+    office,
+    "Class lists",
+    csv(CLASS_LIST, ...[1, 2, 3].map((n) => `${art.fileId},${f.id(n)}`)),
+  );
+  const teacher = await as(art.teacherId);
+  const classes: { students: { guardians: { id: string }[] }[] }[] = await (
+    await teacher.request.get("/api/me/recipients")
+  ).json();
+  const asma = await as(classes[0]?.students[0]?.guardians[0]?.id ?? "no Asma", { phone: true });
+  await asma.setViewportSize({ width: 360, height: 740 });
+  const home = asma.getByRole("main");
+  const needs = home.getByRole("region", { name: "Needs you" });
+
+  await open(asma, "/");
+  await expect(needs).toContainText("Nothing is waiting for you.");
+  await expect(home.getByRole("form")).toHaveCount(0);
+
+  await open(teacher, `/classes/${art.sectionId}/attendance`);
+  for (const name of [/^Huda /, /^Omar /])
+    await teacher.getByRole("group", { name }).getByRole("button", { name: "Absent" }).click();
+  await teacher.getByRole("button", { name: "Save: 2 not present" }).click();
+  await expect(toast(teacher, "Attendance saved")).toBeVisible();
+
+  await open(asma, "/");
+  const row = (name: string) =>
+    needs.getByRole("listitem").filter({ hasText: `${name} was marked absent today` });
+  await expect(needs.getByRole("listitem").first()).toContainText("was marked absent today");
+  await expect(needs.getByRole("form")).toHaveCount(2);
+  await expect(home).not.toContainText("Sami was marked");
+  // One press tells the office about Huda. Omar is still asked for, where he was, and comes first
+  // the next time she looks.
+  await row("Huda").getByRole("button", { name: "Sick", exact: true }).tap();
+  await expect(row("Huda").getByRole("status")).toContainText("Sent to the office: Sick");
+  await expect(row("Huda").getByRole("button", { name: "Change: Huda" })).toBeFocused();
+  await expect(row("Huda").getByRole("form")).toHaveCount(0);
+  await expect(needs.getByRole("listitem").first()).toContainText("Huda");
+  await open(asma, "/");
+  await expect(needs.getByRole("listitem").first()).toContainText("Omar");
+  await row("Omar").getByRole("button", { name: "Family travel" }).tap();
+  await expect(row("Omar").getByRole("status")).toContainText("Sent to the office: Family travel");
+  // A wrong press is corrected the same way.
+  await row("Huda").getByRole("button", { name: "Change: Huda" }).tap();
+  await row("Huda").getByRole("button", { name: "Appointment", exact: true }).tap();
+  await expect(row("Huda").getByRole("status")).toContainText("Sent to the office: Appointment");
+  expect(await wider(asma)).toBe(0);
+
+  await open(office, "/");
+  const absences = office.getByRole("region", { name: "Today's absences" });
+  for (const [name, reason] of [
+    ["Huda", /From Asma .+: Appointment/],
+    ["Omar", /From Asma .+: Family travel/],
+  ] as const)
+    await expect(
+      absences.getByRole("listitem").filter({ hasText: `${name} ${f.name}` }),
+    ).toContainText(reason);
+});
+
 test("the principal changes the ready-made reasons, and long ones fit a phone in Arabic", async ({
   as,
 }) => {
@@ -203,35 +279,21 @@ test("the principal changes the ready-made reasons, and long ones fit a phone in
   await nadia.setViewportSize({ width: 360, height: 740 });
   await open(nadia, "/?student=student-demo-k5");
   const main = nadia.getByRole("main");
-  await main.getByRole("button", { name: /^اذكر السبب/ }).tap();
   const choice = main.getByRole("button", { name: long });
   await expect(choice).toBeVisible();
   const size = await choice.boundingBox();
   expect(size?.height).toBeGreaterThanOrEqual(44);
   expect(await wider(nadia)).toBe(0);
 
-  // In English the form opens below the screen's edge, so it scrolls up by itself: who reads it, and
-  // the first choice, end above the bottom menu.
+  // In English, a send that fails says so above the bottom menu, or she would think the office has it.
   const english = await as("guardian-demo-1", { phone: true, refused: 500 });
   await english.setViewportSize({ width: 360, height: 740 });
   await open(english, "/?student=student-demo-k5");
-  const opener = english.getByRole("button", { name: "Give a reason: Maryam" });
-  await opener.tap();
-  const first = english.getByRole("button", { name: "Sick", exact: true });
-  const bottom = async (shown: Locator) => {
-    const box = await shown.boundingBox();
-    return box ? box.y + box.height : Infinity;
-  };
   const menu = await english.locator("[data-phone-bar]").boundingBox();
-  await expect.poll(() => bottom(first)).toBeLessThanOrEqual(menu?.y ?? 0);
-  await expect(english.getByText(/^This goes to the school office/)).toBeInViewport({ ratio: 1 });
-  await expect(opener.or(english.getByRole("button", { name: "Close: Maryam" }))).toBeFocused();
-
-  // A send that fails says so above the menu too, or she would think the office has it.
   await english.route("**/rpc/attendance/giveReason", (route) => route.fulfill({ status: 500 }));
-  await first.tap();
+  await english.getByRole("button", { name: "Sick", exact: true }).tap();
   const error = english.getByText(/^We couldn't confirm that the office has it/);
-  await expect.poll(() => bottom(error)).toBeLessThanOrEqual(menu?.y ?? 0);
+  await expect.poll(() => bottomOf(error)).toBeLessThanOrEqual(menu?.y ?? 0);
 
   await reasons.fill("Sick\nAppointment\nFamily travel");
   await save.click();
@@ -264,6 +326,13 @@ test("a teacher whose own child is absent gives the reason from their Home @staf
     .filter({ hasText: "Layla was marked absent today" });
   await expect(layla).toBeVisible();
   await layla.getByRole("button", { name: "Give a reason: Layla" }).tap();
+  // The form scrolls up by itself: who reads it, and the first choice, end above the bottom menu.
+  const menu = await daniel.locator("[data-phone-bar]").boundingBox();
+  await expect
+    .poll(() => bottomOf(layla.getByRole("button", { name: "Sick", exact: true })))
+    .toBeLessThanOrEqual(menu?.y ?? 0);
+  await expect(layla.getByText(/^This goes to the school office/)).toBeInViewport({ ratio: 1 });
+  await expect(layla.getByRole("button", { name: "Close: Layla" })).toBeFocused();
   await layla.getByRole("button", { name: "Family travel" }).tap();
   await expect(layla.getByRole("status")).toContainText("Sent to the office: Family travel");
 

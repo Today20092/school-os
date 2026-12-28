@@ -29,11 +29,6 @@ export function useSections(studentId?: string) {
   return useQuery(api.core.sections.queryOptions({ input: { studentId } }));
 }
 
-export function useStudentGrades(studentId: string) {
-  const api = useApi();
-  return useQuery(api.gradebook.studentGrades.queryOptions({ input: { studentId } }));
-}
-
 export function useTodo(studentId: string) {
   const api = useApi();
   return useQuery(api.assignments.todo.queryOptions({ input: { studentId } }));
@@ -45,15 +40,16 @@ export function useStudentHome() {
   return useQuery(api.home.student.queryOptions());
 }
 
+/** Everything the parent home shows, for every child, in one request. */
+export function useParentHome() {
+  const api = useApi();
+  return useQuery(api.home.parent.queryOptions());
+}
+
 /** Everything the teacher home shows, in one request. */
 export function useTeacherHome() {
   const api = useApi();
   return useQuery(api.home.teacher.queryOptions());
-}
-
-export function useStudentAttendance(studentId: string) {
-  const api = useApi();
-  return useQuery(api.attendance.forStudent.queryOptions({ input: { studentId } }));
 }
 
 export function useAbsencesToday() {
@@ -66,11 +62,6 @@ const subscribeOnline = (onChange: () => void) => onlineManager.subscribe(onChan
 /** Whether calls reach the server now, or wait for the connection. */
 export const useOnline = () =>
   useSyncExternalStore(subscribeOnline, () => onlineManager.isOnline());
-
-export function useThreads() {
-  const api = useApi();
-  return useQuery(api.messaging.threads.queryOptions());
-}
 
 /** The last real emergency alert. Only the principal may read it. */
 export function useLatestAlert(enabled: boolean) {

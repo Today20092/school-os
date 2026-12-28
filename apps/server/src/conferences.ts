@@ -22,7 +22,7 @@ import {
   type Viewing,
 } from "./access.ts";
 import { addDays, school, schoolNow } from "./clock.ts";
-import { peopleById } from "./core.ts";
+import { peopleById, periodStart } from "./core.ts";
 import { shared } from "./db/share.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import { familiesToWrite, holdContact, startThreads } from "./messaging.ts";
@@ -80,6 +80,8 @@ export async function conferenceMeetings(
             allDay: false,
             audience: { scope: "school" as const },
             kind: "meeting" as const,
+            // For a parent, the child it is about, as a group's meeting says (issue 768).
+            ...(kids.includes(r.studentId) && { studentIds: [r.studentId] }),
           },
         ]
       : [],
@@ -99,7 +101,7 @@ const lock = (tx: Pick<SchoolDb, "execute">, key: string) =>
  * teacher, and as a parent the open slots of the teachers of the classes their children are in
  * today, plus their own children's bookings, never another family's.
  */
-async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlot[]> {
+export async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlot[]> {
   const { db, viewer: me, today } = v;
   const children = await childrenOf(db, me.id);
   const kids = children.map((k) => k.id);
@@ -182,6 +184,31 @@ async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlo
       },
     ];
   });
+}
+
+/**
+ * The first time still open for each of the viewer's children who has had no conference and booked
+ * none this grading period (issue 768), from the `slots` the viewer sees.
+ */
+export async function conferencesToBook(
+  { db, viewer: me, today }: SignedIn,
+  slots: ConferenceSlot[],
+) {
+  const kids = (await childrenOf(db, me.id)).map((k) => k.id);
+  const now = await schoolNow(db);
+  const open = slots.filter((x) => !x.booking && x.startsAt > now);
+  if (open.length === 0) return new Map<PersonId, string>();
+  const booked = await db
+    .selectDistinct({ id: s.studentId })
+    .from(s)
+    .where(and(inArray(s.studentId, kids), gte(s.startsAt, await periodStart(db, today))));
+  const done = new Set(booked.map((b) => b.id));
+  return new Map(
+    kids.flatMap((k) => {
+      const first = !done.has(k) && open.find((x) => x.studentIds.includes(k));
+      return first ? [[k, first.startsAt] as const] : [];
+    }),
+  );
 }
 
 export const conferences = {

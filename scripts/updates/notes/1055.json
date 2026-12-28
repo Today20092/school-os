@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-27",
+  "kind": "new",
+  "en": {
+    "title": "All your children on one Home",
+    "detail": "A parent's Home now shows all their children together: what needs you first, then the coming week and how each child is doing. Every row names the child, and you can still pick one. If a child is marked absent, the reasons are ready to press at the top."
+  },
+  "ar": {
+    "title": "كل أطفالك في صفحة رئيسية واحدة",
+    "detail": "تعرض الصفحة الرئيسية لولي الأمر الآن كل أطفاله معًا: ما ينتظرك أولًا، ثم الأسبوع القادم وحال كل طفل. يذكر كل سطر اسم الطفل، ويمكنك اختيار طفل واحد. وإذا سُجّل طفل غائبًا، تجد الأسباب جاهزة للضغط في الأعلى."
+  }
+}

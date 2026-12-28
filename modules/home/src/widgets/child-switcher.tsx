@@ -10,10 +10,13 @@ export function ChildSwitcher({
   students,
   value,
   onChange,
+  all,
 }: {
   students: (Person & { left?: true | undefined })[];
   value?: string | undefined;
   onChange: (id: string) => void;
+  /** Also offers every child at once, with this label; its value is "all". */
+  all?: string | undefined;
 }) {
   const { t } = useTranslation();
   if (students.length < 2) return null;
@@ -25,6 +28,11 @@ export function ChildSwitcher({
       variant="outline"
       className="flex-wrap"
     >
+      {all && (
+        <ToggleGroupItem value="all" className="h-auto min-h-10 px-3 py-1.5 font-medium">
+          {all}
+        </ToggleGroupItem>
+      )}
       {students.map((s) => (
         <ToggleGroupItem key={s.id} value={s.id} className="h-auto gap-2 py-1.5 ps-1.5 pe-3">
           <Avatar className="size-7">

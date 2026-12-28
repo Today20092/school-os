@@ -34,7 +34,10 @@ test("@staffing a family whose only child left reads their records, with no more
   const stays = await as("guardian-demo-1");
   const news = (page: Page, title: string) => page.getByRole("button", { name: new RegExp(title) });
   const note = family.getByRole("note").filter({ hasText: "has left the school" });
-  const dueSoon = family.getByRole("heading", { name: /due soon/i });
+  const work = family
+    .getByRole("region", { name: "Coming up" })
+    .locator('a[href^="/work/"]')
+    .first();
 
   try {
     host(leaver, "set-leaving-date", "--on", "2026-12-09");
@@ -44,7 +47,7 @@ test("@staffing a family whose only child left reads their records, with no more
     await expect(news(stays, gone)).toBeVisible();
     await open(family, "/");
     await expect(note).toBeVisible();
-    await expect(dueSoon).toHaveCount(0);
+    await expect(work).toHaveCount(0);
     await expect(news(family, gone)).toHaveCount(0);
     // Units are closed, so the page says why and leads to the grades that are still there.
     await open(family, "/units");
@@ -57,7 +60,7 @@ test("@staffing a family whose only child left reads their records, with no more
   await post(principal, back);
   await open(family, "/");
   await expect(news(family, back)).toBeVisible();
-  await expect(dueSoon).toBeVisible();
+  await expect(work).toBeVisible();
   await expect(note).toHaveCount(0);
 });
 

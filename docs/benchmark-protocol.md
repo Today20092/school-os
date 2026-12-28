@@ -23,7 +23,7 @@ Use the [speed test](../apps/web/e2e/speed.e2e.ts) as the script. Start signed i
 | Generated account | Start on Home | Stop when |
 | --- | --- | --- |
 | Teacher `staff-math` | Take attendance, mark the first eligible student absent and save | “Attendance saved” appears |
-| Parent `guardian-demo-1` | Choose the grade 7 child | The first link under work due soon appears |
+| Parent `guardian-demo-1` | Choose the grade 7 child | The first link under “Coming up” appears |
 | Student `student-demo-7` | Open the first item in To do | The matching title appears on the work page |
 
 Record the screen and time navigation to the first usable task control, each tap to visible feedback, and the whole task through the stop condition. Keep reading time separate from waiting for a response. Record transferred bytes and peak browser memory with the tool and metric named. Mark unavailable readings as missing. Check attendance again after reload. Record errors, timeouts and lost or duplicate saves, including failed trials.

@@ -104,7 +104,7 @@ The core is what every school gets and no school turns off. Every module depends
 | People records | One record for each student, parent and staff member. | A | School Pro, Canvas | pilot | Planned |
 | Family links | Links each student to one or more parents or guardians. | P, A | School Pro, Canvas | pilot | Working |
 | Sibling switcher | A parent with several children switches between them in one tap. | P | new | pilot | Working |
-| Home screen per role | Each person opens to what needs their attention now. For a parent, that is messages, attendance and grades, per child. | all | new | pilot | Working |
+| Home screen per role | Each person opens to what needs their attention now. For a parent, that is absences to explain, messages, missing work and the coming week, for all their children together or for one. | all | new | pilot | Working |
 | Built-in roles | Parent, student, teacher, admin and host roles, each with sensible permissions. | A, H | School Pro, Canvas | pilot | Working |
 | Principal permission | Everything an admin can do, including making staff accounts. Closing them is on the admin command line for now. | A | School Pro, Canvas | pilot | Working |
 | Office permission | Enrolment, family records, attendance corrections and announcements. | A | School Pro | pilot | Working |

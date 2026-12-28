@@ -309,7 +309,7 @@ test("attendance loop: teacher marks absent, office gives the reason, the parent
   // Parent: the register has its reason, so nothing is asked of them any more.
   await viewAs(page, parent);
   await go(page, "/?student=student-demo-7");
-  await expect(page.getByRole("region", { name: "Abdur-Rahman's work due soon" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "How they are doing" })).toBeVisible();
   await expect(absentNotice).toHaveCount(0);
 });
 
@@ -4463,14 +4463,20 @@ test.describe("role isolation", () => {
     await expect(page.getByRole("region", { name: "To do" })).toHaveCount(0);
   });
 
-  for (const [language, group, dueSoon, anyDueSoon] of [
-    ["en", "Choose a child", (name: string) => `${name}'s work due soon`, /'s work due soon$/],
-    ["ar", "اختر الطفل", (name: string) => `واجبات ${name} القادمة`, /^واجبات .+ القادمة$/],
+  for (const [language, group, everyone, doing] of [
+    ["en", "Choose a child", "All my children", "How they are doing"],
+    ["ar", "اختر الطفل", "كل أطفالي", "كيف حالهم"],
   ] as const) {
     test(`a parent switches between children (${language})`, async ({ page }) => {
       await start(page, "guardian-demo-1", language);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       const switcher = page.getByRole("group", { name: group });
+      const lines = page.getByRole("region", { name: doing }).getByRole("listitem");
+      await expect(switcher.getByRole("button", { name: everyone })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(lines).toHaveCount(3);
       for (const [id, names] of [
         ["student-demo-7", /Abdur-Rahman|عبد الرحمن/],
         ["student-demo-10", /Layla|ليلى/],
@@ -4481,9 +4487,9 @@ test.describe("role isolation", () => {
         await expect(child).toHaveAttribute("aria-pressed", "true");
         await expect(page).toHaveURL(new RegExp(`[?&]student=${id}`));
         const shown = (await child.textContent())?.match(names)?.[0] ?? "";
-        await expect(page.getByRole("region", { name: dueSoon(shown) })).toBeVisible();
-        // Only the picked child's work is on the page.
-        await expect(page.getByRole("region", { name: anyDueSoon })).toHaveCount(1);
+        // Only the picked child is on the page.
+        await expect(lines).toHaveCount(1);
+        await expect(lines).toContainText(shown);
       }
     });
   }

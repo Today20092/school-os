@@ -1001,7 +1001,7 @@ test("the coach calls off today's meeting, its family and student see that, and 
   await open(parent, "/");
   const news = parent.getByRole("listitem").filter({ hasText: `${group} is off today` });
   await expect(news).toContainText(reason);
-  await news.getByRole("link", { name: "Open group" }).tap();
+  await news.getByRole("link").tap();
   await expect(offList(parent)).toContainText("Not meeting today");
   await expect(parent.getByRole("button", { name: /Call off|on after all/ })).toHaveCount(0);
   await open(parent, "/calendar?date=2026-12-09");
@@ -1028,7 +1028,7 @@ test("the coach calls off today's meeting, its family and student see that, and 
   await expect(principal.getByText(/^It is on after all\. Those who were told/)).toBeVisible();
   await expect(offList(principal)).toHaveCount(0);
   await open(parent, "/");
-  await expect(parent.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
+  await expect(parent.getByRole("region", { name: "Needs you" })).toBeVisible();
   await expect(parent.getByText(`${group} is off today`)).toHaveCount(0);
 
   await deleteGroup(principal, group);

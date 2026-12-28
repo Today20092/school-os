@@ -4,17 +4,30 @@ import {
   HOME_LIMITS,
   scoreAsCounted,
   usesStaffHub,
+  type HomeChild,
   type HomeMeeting,
   type HomeMessage,
+  type ParentHomeData,
+  type PersonId,
 } from "@school-os/contract";
 import { hubPlain } from "@school-os/contract/staff-text";
 import { inArray } from "drizzle-orm";
-import { authed, isStaff, schoolWide, type SignedIn } from "./access.ts";
-import { announcementsFor } from "./announcements.ts";
+import {
+  authed,
+  can,
+  factsOf,
+  isStaff,
+  isStaffAdmin,
+  schoolWide,
+  type SignedIn,
+} from "./access.ts";
+import { absenceOf } from "./absence-reasons.ts";
+import { announcementsFor, reachedChildren } from "./announcements.ts";
 import { todoFor, toGradeFor } from "./assignments.ts";
 import { eventsFor } from "./calendar.ts";
-import { registersOf } from "./attendance.ts";
+import { attendanceOf, registersOf } from "./attendance.ts";
 import { addDays, wallTimeIn } from "./clock.ts";
+import { conferencesToBook, visibleSlots } from "./conferences.ts";
 import { peopleById, sectionsFor } from "./core.ts";
 import { schoolSchema as t } from "./db/index.ts";
 import { studentGradesFor } from "./gradebook.ts";
@@ -50,6 +63,51 @@ export const home = {
       recentGrades,
       announcements: announcements.slice(0, HOME_LIMITS.announcements),
       events: events.slice(0, HOME_LIMITS.events),
+    };
+  }),
+
+  parent: os.home.parent.handler(async ({ context }): Promise<ParentHomeData> => {
+    const { today, viewer } = context;
+    can.openParentHome(viewer);
+    const nextWeek = addDays(today, 7);
+    const links = (await factsOf(context)).children;
+    const ids = links.map((c) => c.studentId);
+    const [children, reached, events, announcements, slots, threads] = await Promise.all([
+      Promise.all(links.map((c) => childOnHome(context, c, nextWeek))),
+      reachedChildren(context, ids),
+      eventsFor(context, today, nextWeek),
+      announcementsFor(context, {}),
+      visibleSlots(context),
+      threadsOf(context),
+    ]);
+    const toBook = await conferencesToBook(context, slots);
+    const news = announcements.map((announcement) => ({
+      announcement,
+      studentIds: reached(announcement.audience),
+    }));
+    // The newest few of the whole family's and of each child's, so picking a child leaves none out.
+    const newest = new Set(
+      [undefined, ...ids].flatMap((id) =>
+        news.filter((n) => !id || n.studentIds.includes(id)).slice(0, HOME_LIMITS.announcements),
+      ),
+    );
+    return {
+      children: children.map((c) => {
+        const conferencesFrom = toBook.get(c.studentId);
+        return conferencesFrom ? { ...c, conferencesFrom } : c;
+      }),
+      messages: await messagesAbout(context, threads, ids),
+      // Schoolwork is in each child's own list, on their own due date.
+      events: events
+        .filter((e) => !e.workKind)
+        .map((event) => ({
+          event,
+          studentIds: event.studentIds ?? (event.ownerId ? [] : reached(event.audience)),
+        })),
+      news: news.filter(
+        (n) =>
+          newest.has(n) || (n.announcement.urgent && n.announcement.publishedAt.startsWith(today)),
+      ),
     };
   }),
 
@@ -121,16 +179,98 @@ const nameOf = (p: { givenName: string; familyName: string }) => ({
   familyName: p.familyName,
 });
 
-/** Unread conversations the viewer takes part in, each with who last wrote and about which child. */
-async function familyMessages(
-  { db, viewer }: SignedIn,
-  threads: Awaited<ReturnType<typeof threadsOf>>,
-): Promise<HomeMessage[]> {
-  const unread = threads.flatMap((th) => {
+/** One child on a parent's Home. What this guardian may not see is left out, not refused. */
+async function childOnHome(
+  context: SignedIn,
+  { studentId, seesGrades, left }: { studentId: PersonId; seesGrades: boolean; left?: true },
+  dueBy: string,
+): Promise<HomeChild> {
+  const [{ summary }, absence, grades, todo] = await Promise.all([
+    attendanceOf(context, studentId),
+    left ? undefined : absenceOf(context, studentId),
+    seesGrades ? studentGradesFor(context, { studentId }) : undefined,
+    // Nothing is asked about a child who left (issue 925).
+    seesGrades && !left ? todoFor(context, { studentId }) : [],
+  ]);
+  return {
+    studentId,
+    attendance: summary,
+    ...(absence && { absence }),
+    ...(grades && {
+      work: {
+        letters: [
+          ...new Set(
+            grades
+              .toSorted((a, b) => (b.percent ?? 0) - (a.percent ?? 0))
+              .flatMap((g) => g.letter ?? []),
+          ),
+        ],
+        missing: left
+          ? []
+          : grades
+              .filter((g) => g.missingCount > 0)
+              .map(({ section, missingCount }) => ({
+                sectionId: section.id,
+                courseName: section.courseName,
+                count: missingCount,
+              })),
+        due: todo
+          .filter(
+            (x) =>
+              (x.state === "dueToday" || x.state === "upcoming") &&
+              x.lineItem.dueAt.slice(0, 10) <= dueBy,
+          )
+          .map(({ lineItem, section, state }) => ({ lineItem, section, state })),
+      },
+    }),
+  };
+}
+
+type Threads = Awaited<ReturnType<typeof threadsOf>>;
+
+/** The conversations the viewer hasn't read, each with who last wrote. */
+const unreadOf = ({ viewer }: SignedIn, threads: Threads) =>
+  threads.flatMap((th) => {
     const last = th.messages.findLast((m) => m.authorId !== viewer.id);
     const from = th.participants.find((p) => p.id === last?.authorId);
     return th.unread && !th.archived && last && from ? [{ th, last, from }] : [];
   });
+
+/** A parent's unread conversations, each with every child of theirs it is about. */
+async function messagesAbout(
+  context: SignedIn,
+  threads: Threads,
+  children: PersonId[],
+): Promise<ParentHomeData["messages"]> {
+  const unread = unreadOf(context, threads);
+  const th = t.messageThread;
+  const others = unread.length
+    ? await context.db
+        .select({ id: th.id, studentIds: th.otherStudentIds })
+        .from(th)
+        .where(
+          inArray(
+            th.id,
+            unread.map((u) => u.th.id),
+          ),
+        )
+    : [];
+  return unread.map(({ th: { id, studentId }, last, from }) => {
+    const about = [studentId, ...(others.find((o) => o.id === id)?.studentIds ?? [])];
+    return {
+      threadId: id,
+      from: nameOf(from),
+      excerpt: excerpt(last.body),
+      studentIds: children.filter((c) => about.includes(c)),
+      officeToday: isStaffAdmin(from) && last.sentAt.startsWith(context.today),
+    };
+  });
+}
+
+/** Unread conversations the viewer takes part in, each with who last wrote and about which child. */
+async function familyMessages(context: SignedIn, threads: Threads): Promise<HomeMessage[]> {
+  const { db } = context;
+  const unread = unreadOf(context, threads);
   const studentIds = unread.flatMap((u) => u.th.studentId ?? []);
   const students = await peopleById(db, studentIds);
   return unread.map(({ th, last, from }) => {

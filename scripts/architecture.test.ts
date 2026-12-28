@@ -441,7 +441,6 @@ const EMPTY_FALLBACK_ALLOWED: Record<string, number> = {
   "modules/gradebook/src/pages/grades.tsx": 1,
   "modules/home/src/pages/k5-home.tsx": 1,
   "modules/home/src/pages/office-home.tsx": 1,
-  "modules/home/src/pages/parent-home.tsx": 2,
   "modules/projects/src/pages/projects.tsx": 3,
   "modules/quizzes/src/pages/accommodations.tsx": 1,
   "modules/quizzes/src/pages/marking.tsx": 2,

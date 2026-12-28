@@ -4,29 +4,26 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { buttonVariants } from "@school-os/ui/components/button";
 import { IconTile } from "@school-os/ui/components/icon-tile";
-import { messageIcon, statusIcon } from "@school-os/ui/lib/icons";
+import { statusIcon } from "@school-os/ui/lib/icons";
 
 export type AttentionItem = {
   id: string;
-  tone: "urgent" | "warning" | "info" | "done";
-  title: string;
+  tone: "urgent" | "warning" | "done";
+  title: ReactNode;
   detail?: string | undefined;
   action?: { label: string; link: LinkProps };
   /** What can be done right in the row, below its text. */
   body?: ReactNode;
 };
 
-// Info items are unread messages, so they take the message shape.
 const icons: Record<AttentionItem["tone"], LucideIcon> = {
   urgent: statusIcon.destructive,
   warning: statusIcon.warning,
-  info: messageIcon.message,
   done: statusIcon.done,
 };
 const tileTone = {
   urgent: "destructive",
   warning: "warning",
-  info: "quiet",
   done: "quiet",
 } as const;
 

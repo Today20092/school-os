@@ -1,12 +1,12 @@
-// Teacher Home in one call (issue 766): what "Needs you" and the countdown are given.
-import type { PersonId } from "@school-os/contract";
+// Teacher Home (issue 766) and a parent's (issue 768), each in one call.
+import { CONFERENCE_EVENT, PersonId, type ParentHomeData } from "@school-os/contract";
 import { DEMO } from "@school-os/fake-data";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describePostgres } from "./testing.ts";
 import { FAKE_SCHOOL_NOW, serverAs, suiteDatabases } from "./test-databases.ts";
 
-describePostgres("teacher Home", () => {
+describePostgres("Home in one call", () => {
   const dbs = suiteDatabases("home");
   let app: typeof import("./app.ts").app;
   let index: typeof import("./db/index.ts");
@@ -135,5 +135,156 @@ describePostgres("teacher Home", () => {
     const classes = meetings.flatMap((m) => (m.kind === "class" ? [m.section] : []));
     expect(classes.length).toBeGreaterThan(0);
     expect(classes.every((s) => s.teacherIds.includes(DEMO.teacher))).toBe(true);
+  });
+
+  const MARYAM = DEMO.studentK5;
+  const RAHMAN = DEMO.student612;
+  const parentHome = () => as(DEMO.parent).home.parent();
+  const childIn = (home: ParentHomeData, id: string) => {
+    const child = home.children.find((c) => c.studentId === id);
+    if (!child) throw new Error(`Expected ${id} on this parent's Home`);
+    return child;
+  };
+
+  it("gives a parent every child, as the screens it links to show them", async () => {
+    const parent = as(DEMO.parent);
+    const home = await parent.home.parent();
+    const { students, today } = await parent.core.me();
+    expect(home.children.map((c) => c.studentId).toSorted()).toEqual(
+      students.map((s) => s.id).toSorted(),
+    );
+    for (const { id: studentId } of students) {
+      const child = childIn(home, studentId);
+      const [todo, grades, attendance] = await Promise.all([
+        parent.assignments.todo({ studentId }),
+        parent.gradebook.studentGrades({ studentId }),
+        parent.attendance.forStudent({ studentId }),
+      ]);
+      expect(child.attendance).toEqual(attendance.summary);
+      expect(child.work?.missing.map((m) => [m.sectionId, m.count])).toEqual(
+        grades.filter((g) => g.missingCount > 0).map((g) => [g.section.id, g.missingCount]),
+      );
+      const due = child.work?.due.map((d) => d.lineItem) ?? [];
+      expect(due.length).toBeGreaterThan(0);
+      for (const item of due) {
+        expect(todo.map((x) => x.lineItem.id)).toContain(item.id);
+        expect(item.dueAt >= today && item.dueAt.slice(0, 10) <= "2026-12-16").toBe(true);
+      }
+      expect([...new Set(grades.flatMap((g) => g.letter ?? []))].toSorted()).toEqual(
+        child.work?.letters.toSorted(),
+      );
+    }
+    expect(childIn(home, MARYAM).absence?.status).toBe("absent");
+    expect(childIn(home, RAHMAN).absence?.status ?? null).toBeNull();
+    // Theirs alone, and the school's for all three.
+    const event = (title: string) => home.events.find((e) => e.event.title.startsWith(title));
+    expect(event("Reading intervention")?.studentIds).toEqual([MARYAM]);
+    expect(event("Soccer team")?.studentIds).toEqual([RAHMAN]);
+    expect(event("Parent–teacher conferences")?.studentIds).toHaveLength(3);
+    expect(home.events.some((e) => e.event.workKind)).toBe(false);
+  });
+
+  it("names every child of theirs that an unread message is about, and knows the office's", async () => {
+    const { messages } = await parentHome();
+    expect(messages.find((m) => m.threadId === "thread-office-absence")).toMatchObject({
+      studentIds: [MARYAM],
+      officeToday: true,
+    });
+    expect(messages.find((m) => m.threadId === "thread-missing-work")).toMatchObject({
+      studentIds: [RAHMAN],
+      officeToday: false,
+    });
+    const { messageThread: th } = index.schoolSchema;
+    const db = index.schoolDb(dbs.url("school"));
+    const shared = async (otherStudentIds: PersonId[]) => {
+      await db.update(th).set({ otherStudentIds }).where(eq(th.id, "thread-missing-work"));
+      return (await parentHome()).messages.find((m) => m.threadId === "thread-missing-work");
+    };
+    expect((await shared([MARYAM]))?.studentIds.toSorted()).toEqual([MARYAM, RAHMAN].toSorted());
+    await shared([]);
+  });
+
+  it("asks for a conference until that child has one", async () => {
+    const parent = as(DEMO.parent);
+    const waiting = async () =>
+      (await parentHome()).children.filter((c) => c.conferencesFrom).map((c) => c.studentId);
+    expect(await waiting()).toEqual([RAHMAN, DEMO.studentHigh]);
+    const slot = (await parent.conferences.list()).find((s) => !s.booking)!;
+    await parent.conferences.book({ slotId: slot.id, studentId: RAHMAN });
+    const home = await parentHome();
+    expect(childIn(home, RAHMAN)).not.toHaveProperty("conferencesFrom");
+    expect(childIn(home, DEMO.studentHigh).conferencesFrom).toBeDefined();
+    // The booked time is about the child it is for.
+    expect(home.events.find((e) => e.event.id === `${CONFERENCE_EVENT}${slot.id}`)).toMatchObject({
+      studentIds: [RAHMAN],
+    });
+    await parent.conferences.cancel({ slotId: slot.id });
+    expect(await waiting()).toEqual([RAHMAN, DEMO.studentHigh]);
+    // A child who has changed class keeps a booking with a teacher who no longer teaches them.
+    const { conferenceSlot } = index.schoolSchema;
+    await index
+      .schoolDb(dbs.url("school"))
+      .insert(conferenceSlot)
+      .values({
+        id: "conference-old-teacher",
+        schoolId: slot.schoolId,
+        teacherId: PersonId.parse("staff-homeroom-3"),
+        studentId: DEMO.studentHigh,
+        startsAt: "2026-12-10T13:00:00",
+        endsAt: "2026-12-10T13:15:00",
+      });
+    expect((await parent.conferences.list()).some((s) => s.id === "conference-old-teacher")).toBe(
+      false,
+    );
+    expect(
+      (await parentHome()).events.find((e) => e.event.id.endsWith("conference-old-teacher")),
+    ).toMatchObject({ studentIds: [DEMO.studentHigh] });
+    await index
+      .schoolDb(dbs.url("school"))
+      .delete(conferenceSlot)
+      .where(eq(conferenceSlot.id, "conference-old-teacher"));
+    // Once it was held, the days of conferences still to come ask for no second one.
+    await index.schoolDb(dbs.url("school")).insert(conferenceSlot).values({
+      id: "conference-held",
+      schoolId: slot.schoolId,
+      teacherId: slot.teacherId,
+      studentId: RAHMAN,
+      startsAt: "2026-12-08T13:00:00",
+      endsAt: "2026-12-08T13:15:00",
+    });
+    expect(await waiting()).toEqual([DEMO.studentHigh]);
+  });
+
+  it("leaves a child's work and grades out for a guardian who may not see them", async () => {
+    const { guardianship: g } = index.schoolSchema;
+    const db = index.schoolDb(dbs.url("school"));
+    const about = and(eq(g.guardianId, DEMO.parent), eq(g.studentId, RAHMAN));
+    await db.update(g).set({ seesGrades: false }).where(about);
+    const home = await parentHome();
+    await db.update(g).set({ seesGrades: true }).where(about);
+    expect(childIn(home, RAHMAN)).not.toHaveProperty("work");
+    expect(childIn(home, RAHMAN).attendance).toBeDefined();
+    expect(childIn(home, MARYAM).work).toBeDefined();
+    const sections = await as(DEMO.principal).core.sections({ studentId: RAHMAN });
+    const his = new Set<string>(sections.map((s) => s.id));
+    expect(home.children.some((c) => c.work?.due.some((d) => his.has(d.section.id)))).toBe(false);
+  });
+
+  it("asks nothing about a child who has left", async () => {
+    const { person } = index.schoolSchema;
+    const db = index.schoolDb(dbs.url("school"));
+    const leftOn = (on: string | null) =>
+      db.update(person).set({ leftOn: on }).where(eq(person.id, MARYAM));
+    await leftOn("2026-12-01");
+    const child = childIn(await parentHome(), MARYAM);
+    await leftOn(null);
+    expect(child).not.toHaveProperty("absence");
+    expect(child).not.toHaveProperty("conferencesFrom");
+    expect(child.work).toMatchObject({ missing: [], due: [] });
+  });
+
+  it("is for parents only", async () => {
+    await expect(as(DEMO.studentHigh).home.parent()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(as(DEMO.office).home.parent()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

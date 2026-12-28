@@ -1,4 +1,5 @@
 import { UtensilsIcon } from "lucide-react";
+import { lazy } from "react";
 import { type ModuleManifest } from "@school-os/contract";
 
 export const manifest = {
@@ -14,6 +15,19 @@ export const manifest = {
       hintKey: "navHint.lunch",
       icon: UtensilsIcon,
       helpSlug: "order-lunch",
+    },
+  ],
+  widgets: [
+    {
+      id: "cafeteria.lunch",
+      titleKey: "nav.lunch",
+      roles: ["parent"],
+      homes: ["parent"],
+      width: "narrow",
+      defaultOrder: 50,
+      // One a parent can add.
+      defaultShown: false,
+      component: lazy(() => import("./widgets/lunch.tsx")),
     },
   ],
   commands: [],

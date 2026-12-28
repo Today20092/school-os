@@ -39,7 +39,7 @@ const GivenReason = z.object({
 export type GivenReason = z.infer<typeof GivenReason>;
 
 /** What a guardian sees about their child's absence today. */
-const MyAbsence = z.object({
+export const MyAbsence = z.object({
   date: IsoDate,
   /** Null when there is nothing to explain: here, excused, or not marked. */
   status: AttendanceStatus.extract(["absent", "tardy"]).nullable(),

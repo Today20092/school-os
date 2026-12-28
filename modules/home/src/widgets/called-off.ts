@@ -1,4 +1,4 @@
-import { groupOfEvent, type CalendarEvent, type PersonId } from "@school-os/contract";
+import { groupOfEvent, type CalendarEvent } from "@school-os/contract";
 
 import type { AttentionItem } from "./attention.tsx";
 
@@ -10,8 +10,6 @@ export const calledOffToday = (
   words: {
     title: (group: string) => string;
     open: string;
-    /** Names a parent's children the meeting is for; nothing for anyone else. */
-    who?: ((studentIds: PersonId[]) => string) | undefined;
   },
 ): AttentionItem[] =>
   events.flatMap((e) =>
@@ -21,9 +19,7 @@ export const calledOffToday = (
             id: e.id,
             tone: "warning" as const,
             title: words.title(e.calledOff.group),
-            detail: [words.who?.(e.studentIds ?? []), e.calledOff.reason]
-              .filter(Boolean)
-              .join(" · "),
+            detail: e.calledOff.reason,
             action: {
               label: words.open,
               link: { to: "/groups/$groupId", params: { groupId: groupOfEvent(e.id) ?? "" } },

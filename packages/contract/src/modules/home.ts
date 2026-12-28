@@ -1,8 +1,9 @@
 import * as z from "zod";
 import { api } from "../procedure.ts";
-import { Section, SectionId } from "../schemas.ts";
+import { PersonId, Section, SectionId } from "../schemas.ts";
 import { AnnouncementCard } from "./announcements.ts";
 import { TodoItem } from "./assignments.ts";
+import { AttendanceStatus, MyAbsence } from "./attendance.ts";
 import { CalendarEvent } from "./calendar.ts";
 import { LineItem, Result, ScoreAsCounted } from "./gradebook.ts";
 
@@ -85,6 +86,53 @@ export const TeacherHomeData = z.object({
 });
 export type TeacherHomeData = z.infer<typeof TeacherHomeData>;
 
+/** Something on a parent's Home, with the children it is about: none when it is the parent's own. */
+const ForChildren = z.object({ studentIds: z.array(PersonId) });
+
+/** One child's part of a parent's Home: only what this guardian may see about that child. */
+const HomeChild = z.object({
+  studentId: PersonId,
+  /** Today's absence or lateness; left out for a child who left the school. */
+  absence: MyAbsence.optional(),
+  /** Days in this grading period, by status. */
+  attendance: z.record(AttendanceStatus, z.number().int()),
+  /** Left out when this guardian doesn't see the child's grades and work. */
+  work: z
+    .object({
+      /** Each letter grade the child has now, once, the best first. */
+      letters: z.array(z.string()),
+      /** Classes with missing work; none for a child who left. */
+      missing: z.array(
+        z.object({ sectionId: SectionId, courseName: z.string(), count: z.number().int() }),
+      ),
+      /** Work due in the next week and not turned in; none for a child who left. */
+      due: z.array(TodoItem.omit({ result: true })),
+    })
+    .optional(),
+  /** The first conference time open to this child, while no conference is booked for them. */
+  conferencesFrom: z.string().optional(),
+});
+export type HomeChild = z.infer<typeof HomeChild>;
+
+export const ParentHomeData = z.object({
+  children: z.array(HomeChild),
+  /** Unread conversations, the latest first. */
+  messages: z.array(
+    ForChildren.extend({
+      threadId: z.string(),
+      from: PersonName,
+      excerpt: z.string(),
+      /** The office wrote it today, so it may be about today's absence. */
+      officeToday: z.boolean(),
+    }),
+  ),
+  /** The next week, without schoolwork: that is in each child's `work`. */
+  events: z.array(ForChildren.extend({ event: CalendarEvent })),
+  /** Today's urgent notices and the newest others: enough for the whole family or any one child. */
+  news: z.array(ForChildren.extend({ announcement: AnnouncementCard })),
+});
+export type ParentHomeData = z.infer<typeof ParentHomeData>;
+
 export const homeProcedures = {
   student: api
     .route({
@@ -94,6 +142,14 @@ export const homeProcedures = {
     })
     .errors({ FORBIDDEN: {} })
     .output(StudentHomeData),
+  parent: api
+    .route({
+      method: "GET",
+      path: "/me/home/parent",
+      summary: "What the signed-in parent's home screen shows, for all their children at once",
+    })
+    .errors({ FORBIDDEN: {} })
+    .output(ParentHomeData),
   teacher: api
     .route({
       method: "GET",

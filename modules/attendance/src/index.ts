@@ -1,5 +1,5 @@
 export { manifest } from "./manifest.ts";
-export { preloadAttendance, useMyAbsence, useMyAbsences, useReasonWords } from "./hooks.ts";
+export { preloadAttendance, useMyAbsences, useReasonWords } from "./hooks.ts";
 export { MarksLeft } from "./pages/marks-left.tsx";
 export { AttendancePage } from "./pages/attendance.tsx";
 export { CorrectReason, ExportRegister, ReasonForm } from "./pages/office.tsx";

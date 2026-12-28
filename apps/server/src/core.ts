@@ -9,6 +9,7 @@ import {
 } from "@school-os/contract";
 import {
   limitsCustody,
+  periodOn,
   Person,
   planTeacherRole,
   type School,
@@ -44,6 +45,7 @@ import { batched, both, byId, shared } from "./db/share.ts";
 import * as audit from "./audit.ts";
 import { runsAnyGroup } from "./groups.ts";
 import { STAFF_ROLE, staffRoles, versionOfGroup } from "./staff-roles.ts";
+import { addDays } from "./clock.ts";
 import { config } from "./config.ts";
 import { inbox, savePushSubscription } from "./notifications.ts";
 
@@ -103,6 +105,12 @@ const readSections = shared(
 export async function classesFor(v: Viewing, sections: Section[], studentId?: PersonId) {
   const f = await factsOf(v);
   return sections.map((s) => ({ ...s, studentIds: can.classList(f, s, studentId) }));
+}
+
+/** When the grading period of this day began: a year earlier when it is in none. */
+export async function periodStart(db: SchoolDb, today: string) {
+  const periods = await db.select().from(t.gradingPeriod).orderBy(asc(t.gradingPeriod.startsOn));
+  return periodOn(periods, today)?.startsOn ?? addDays(today, -365);
 }
 
 /** The school with its grading periods, as the contract's School. */

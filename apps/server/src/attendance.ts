@@ -9,7 +9,6 @@ import { ORPCError } from "@orpc/server";
 import {
   holds,
   meetsOn,
-  periodOn,
   runsGroup,
   StudentGroup,
   TAKE_WINDOW_DAYS,
@@ -36,7 +35,7 @@ import {
 import { absenceReasons, awayMark, reasonsBetween } from "./absence-reasons.ts";
 import * as audit from "./audit.ts";
 import { addDays, noSchoolDays, school } from "./clock.ts";
-import { toPerson } from "./core.ts";
+import { periodStart, toPerson } from "./core.ts";
 import { excluded, schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import { callOffs, daysOff, leftToOffice, settingsOf, toGroup } from "./groups.ts";
 import { noticeText } from "./notice-text.ts";
@@ -344,36 +343,39 @@ const isExplained = (a: { record: AttendanceRecord; given: unknown[] }) =>
 /** The longest register export, so one request can't read every year at once. */
 const REGISTER_MAX_DAYS = 366;
 
+/** A student's daily marks in this grading period (attendance.forStudent, home.parent). */
+export async function attendanceOf(context: SignedIn, studentId: PersonId) {
+  const { db, today } = context;
+  await can.seeStudent(context, studentId);
+  // This grading period only, as the contract says.
+  const from = await periodStart(db, today);
+  const rows = await db
+    .select()
+    .from(m)
+    .where(and(eq(m.studentId, studentId), daily(), gte(m.date, from)))
+    .orderBy(asc(m.date));
+  // The office's note can repeat what one parent said, so a parent who lives apart never gets it
+  // here (issue 769); nor do the student and teachers, who don't keep the register.
+  const readsReasons =
+    holds(context.viewer, "keepRegister") && !(await isOwnChild(context, studentId));
+  const records = rows
+    .map((row) => toRecord(readsReasons ? row : { ...row, reason: null }))
+    .reverse();
+  const summary: Record<AttendanceStatus, number> = {
+    present: 0,
+    absent: 0,
+    tardy: 0,
+    excused: 0,
+  };
+  for (const r of records) summary[r.status]++;
+  return { records, summary };
+}
+
 export const attendance = {
   ...absenceReasons,
-  forStudent: os.attendance.forStudent.handler(async ({ context, input }) => {
-    const { db } = context;
-    await can.seeStudent(context, input.studentId);
-    const today = context.today;
-    const periods = await db.select().from(t.gradingPeriod).orderBy(asc(t.gradingPeriod.startsOn));
-    // This grading period only, as the contract says; the last year when today is in none.
-    const from = periodOn(periods, today)?.startsOn ?? addDays(today, -365);
-    const rows = await db
-      .select()
-      .from(m)
-      .where(and(eq(m.studentId, input.studentId), daily(), gte(m.date, from)))
-      .orderBy(asc(m.date));
-    // The office's note can repeat what one parent said, so a parent who lives apart never gets it
-    // here (issue 769); nor do the student and teachers, who don't keep the register.
-    const readsReasons =
-      holds(context.viewer, "keepRegister") && !(await isOwnChild(context, input.studentId));
-    const records = rows
-      .map((row) => toRecord(readsReasons ? row : { ...row, reason: null }))
-      .reverse();
-    const summary: Record<AttendanceStatus, number> = {
-      present: 0,
-      absent: 0,
-      tardy: 0,
-      excused: 0,
-    };
-    for (const r of records) summary[r.status]++;
-    return { records, summary };
-  }),
+  forStudent: os.attendance.forStudent.handler(({ context, input }) =>
+    attendanceOf(context, input.studentId),
+  ),
 
   sectionToday: os.attendance.sectionToday.handler(async ({ context, input }) => {
     const { db } = context;

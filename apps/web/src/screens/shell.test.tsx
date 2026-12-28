@@ -20,19 +20,20 @@ describeServer("the sibling switcher", () => {
     const school = fakeSchool(DEMO.parent);
     const { students } = await school.client.core.me({});
     expect(students.length).toBeGreaterThan(1);
-    const [first, second] = students.map(firstName);
+    const second = firstName(students[1]!);
     const { router } = await renderApp("/", school);
 
     const switcher = await findGroup("Choose a child");
-    await findText(`${first}'s work due soon`);
+    const everyone = await findButton("All my children", switcher);
+    expect(everyone.getAttribute("aria-pressed")).toBe("true");
     const childButton = (name: string) => findButton(new RegExp(name), switcher);
-    const secondButton = await childButton(second!);
+    const secondButton = await childButton(second);
     expect(secondButton.getAttribute("aria-pressed")).toBe("false");
 
     await click(secondButton);
-    await findText(`${second}'s work due soon`);
+    await waitFor(() => everyone.getAttribute("aria-pressed") === "false", "one child");
     expect(router.state.location.search).toEqual({ student: students[1]!.id });
-    expect((await childButton(second!)).getAttribute("aria-pressed")).toBe("true");
+    expect((await childButton(second)).getAttribute("aria-pressed")).toBe("true");
     // A name can be in either script, so each sets its own direction.
     for (const s of students)
       expect((await findText(firstName(s), switcher)).getAttribute("dir")).toBe("auto");
