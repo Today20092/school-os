@@ -39,6 +39,8 @@ it("knows every POST that changes something", () => {
       "projects.create",
       "projects.move",
       "projects.comment",
+      "projects.addStep",
+      "projects.undoStep",
       "groups.save",
       "groups.restore",
       "groups.changeStudents",

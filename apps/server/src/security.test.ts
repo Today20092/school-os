@@ -483,6 +483,13 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "projects.update": (c) => c.projects.update({ id: "project-library-move", title: "x" }),
     "projects.move": (c) => c.projects.move({ id: "project-library-move", stage: "done" }),
     "projects.comment": (c) => c.projects.comment({ id: "project-library-move", body: "x" }),
+    "projects.addStep": (c) => c.projects.addStep({ id: "project-library-move", title: "x" }),
+    "projects.changeStep": (c) =>
+      c.projects.changeStep({ id: "project-library-move", stepId: "step-x", done: true }),
+    "projects.deleteStep": (c) =>
+      c.projects.deleteStep({ id: "project-library-move", stepId: "step-x" }),
+    "projects.undoStep": (c) => c.projects.undoStep({ id: "project-library-move", undoId: "x" }),
+    "projects.needs": (c) => c.projects.needs(),
     "groups.list": (c) => c.groups.list(),
     "groups.get": (c) => c.groups.get({ id: "group-reading" }),
     "groups.save": (c) =>
@@ -2401,6 +2408,25 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       staff,
       (c) => c.projects.comment({ id: "project-science-fair", body: "x" }),
     ],
+    // Steps: whoever is on the project, and the Principal (issue 842). It is finished by the move above,
+    // so whoever may change it is told to open it again first.
+    "projects.addStep": [
+      { ...nobody, teacher: "yes" },
+      (c) => c.projects.addStep({ id: "project-science-fair", title: "x" }),
+    ],
+    "projects.changeStep": [
+      { ...nobody, teacher: "yes" },
+      (c) => c.projects.changeStep({ id: "project-science-fair", stepId: "step-x", title: "x" }),
+    ],
+    "projects.deleteStep": [
+      { ...nobody, teacher: "yes" },
+      (c) => c.projects.deleteStep({ id: "project-science-fair", stepId: "step-x" }),
+    ],
+    "projects.undoStep": [
+      { ...nobody, teacher: "yes" },
+      (c) => c.projects.undoStep({ id: "project-science-fair", undoId: "x" }),
+    ],
+    "projects.needs": [staff, (c) => c.projects.needs()],
     // Groups that aren't classes: whoever holds manageGroups, by default only the Principal (issue 483).
     "groups.list": [everyone],
     // The private reading group: the parent's child is in it (and gets no families to message); the
@@ -3014,6 +3040,11 @@ describePostgres("forbidden calls on PostgreSQL", () => {
     "projects.update": "project.visibility", // Only a change to who can see it.
     "projects.move": "project.moved", // Only a change of stage; a reorder within one isn't logged.
     "projects.comment": "not-logged",
+    "projects.addStep": "project.step",
+    "projects.changeStep": "project.step",
+    "projects.deleteStep": "project.step",
+    "projects.undoStep": "project.step",
+    "projects.needs": "read",
     "groups.list": "read",
     "groups.get": "read",
     "groups.save": "group.saved",
@@ -4011,13 +4042,43 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       },
       "projects.move": {
         actor: DEMO.principal,
-        call: (c) => c.projects.move({ id: "project-science-fair", stage: "doing", nextStep: "x" }),
+        call: (c) =>
+          c.projects.move({ id: "project-science-fair", stage: "doing", firstStep: "x" }),
         subject: "project-science-fair",
       },
       "projects.update": {
         actor: DEMO.principal,
         call: (c) => c.projects.update({ id: "project-science-fair", visibility: "people" }),
         subject: "project-science-fair",
+      },
+      "projects.addStep": {
+        actor: DEMO.principal,
+        call: (c) => c.projects.addStep({ id: "project-math-night", title: "x" }),
+        subject: "project-math-night",
+      },
+      "projects.changeStep": {
+        actor: DEMO.principal,
+        call: (c) =>
+          c.projects.changeStep({
+            id: "project-math-night",
+            stepId: "step-math-games",
+            done: true,
+          }),
+        subject: "project-math-night",
+      },
+      "projects.deleteStep": {
+        actor: DEMO.principal,
+        call: (c) => c.projects.deleteStep({ id: "project-math-night", stepId: "step-math-games" }),
+        subject: "project-math-night",
+      },
+      "projects.undoStep": {
+        actor: DEMO.principal,
+        call: async (c) => {
+          const id = "project-accreditation";
+          const { undoId } = await c.projects.addStep({ id, title: "x" });
+          return c.projects.undoStep({ id, undoId: undoId ?? "" });
+        },
+        subject: "project-accreditation",
       },
       "projects.delete": {
         actor: DEMO.principal,

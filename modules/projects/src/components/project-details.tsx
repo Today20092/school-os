@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { saveWithDraft, useDraft, useDraftReceipt } from "@school-os/ui/lib/drafts";
 import { useTranslation } from "react-i18next";
-import type { AuditEntry, Person, Project } from "@school-os/contract";
+import type { AuditEntry, Person, PersonId, Project } from "@school-os/contract";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { Button } from "@school-os/ui/components/button";
-import { Field, FieldLabel } from "@school-os/ui/components/field";
+import { Field, FieldDescription, FieldLabel } from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
 import { DialogDescription, DialogHeader, DialogTitle } from "@school-os/ui/components/dialog";
 import { Textarea } from "@school-os/ui/components/textarea";
@@ -13,21 +13,33 @@ import { useCommentProject, useDeleteProject, useMoveProject } from "../hooks.ts
 import { nameOf, shortDate } from "../labels.ts";
 import { ChangeLog } from "./change-log.tsx";
 import { LabelChips } from "./labels.tsx";
+import { NEXT_UP, ProjectSteps } from "./project-steps.tsx";
 
-/** A project's details, comments and history, the question a pending move asks, and delete. */
+/** A project's steps, details, comments and history, the question a pending move asks, and delete. */
 export function Details({
   project: p,
   staff,
+  left,
   log,
+  meId,
+  today,
+  editable,
   deletable,
   asking,
+  onAsk,
   onClose,
 }: {
   project: Project;
   staff: Person[];
+  /** Those of `staff` who left the school. */
+  left: readonly string[] | undefined;
   log: AuditEntry[];
+  meId: PersonId;
+  today: string;
+  editable: boolean;
   deletable: boolean;
   asking?: PendingMove | undefined;
+  onAsk: (move: PendingMove | undefined) => void;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -39,6 +51,10 @@ export function Details({
   const draftKey = `project-note:${p.id}`;
   const [note, setNote] = useDraft(draftKey);
   useDraftReceipt(draftKey, () => setNote(""));
+  // "Waiting for someone?" is further down, so the question it opens takes the keyboard.
+  useEffect(() => {
+    if (asking?.stay) document.getElementById("move-detail")?.focus();
+  }, [asking?.stay]);
   const name = (id: string) => nameOf(staff, id, i18n.language);
 
   return (
@@ -61,15 +77,26 @@ export function Details({
                   id: p.id,
                   stage: asking.stage,
                   ...(asking.position !== undefined && { position: asking.position }),
-                  ...(asking.stage === "waiting" ? { waitingOn: detail } : { nextStep: detail }),
+                  ...(asking.stage === "waiting" ? { waitingOn: detail } : { firstStep: detail }),
                 },
-                { onSuccess: onClose },
+                {
+                  onSuccess: () => {
+                    if (!asking.stay) {
+                      onClose();
+                      return;
+                    }
+                    onAsk(undefined);
+                    setDetail("");
+                    // The question is gone, so the keyboard goes to what the project shows next.
+                    document.getElementById(NEXT_UP)?.focus();
+                  },
+                },
               );
             }}
           >
             <Field>
               <FieldLabel htmlFor="move-detail">
-                {asking.stage === "waiting" ? t("projects.askWaiting") : t("projects.askNext")}
+                {asking.stage === "waiting" ? t("projects.askWaiting") : t("projects.askFirst")}
               </FieldLabel>
               <Input
                 id="move-detail"
@@ -78,29 +105,42 @@ export function Details({
                 value={detail}
                 onChange={(e) => setDetail(e.target.value)}
               />
+              {asking.stage === "waiting" && (
+                <FieldDescription>{t("projects.askWaitingHelp")}</FieldDescription>
+              )}
             </Field>
             {move.isError && <ErrorText>{t("projects.notSaved")}</ErrorText>}
-            <Button type="submit" disabled={move.isPending}>
-              {t("projects.moveButton", { stage: t(`projects.stage.${asking.stage}`) })}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" className="max-sm:min-h-11" disabled={move.isPending}>
+                {asking.stay
+                  ? t("projects.save")
+                  : t("projects.moveButton", { stage: t(`projects.stage.${asking.stage}`) })}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="max-sm:min-h-11"
+                onClick={() => (asking.stay ? onAsk(undefined) : onClose())}
+              >
+                {t("projects.cancel")}
+              </Button>
+            </div>
           </form>
         )}
         <p className="text-muted-foreground">{t(`projects.visibility.${p.visibility}See`)}</p>
         <LabelChips labels={p.labels} />
         {p.description && <p dir="auto">{p.description}</p>}
+        <ProjectSteps
+          project={p}
+          staff={staff}
+          left={left}
+          meId={meId}
+          today={today}
+          editable={editable}
+          asking={!!asking}
+          onWait={() => onAsk({ stage: "waiting", stay: true })}
+        />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-          {p.stage === "doing" && p.nextStep && (
-            <>
-              <dt className="text-muted-foreground">{t("projects.nextStep")}</dt>
-              <dd dir="auto">{p.nextStep}</dd>
-            </>
-          )}
-          {p.stage === "waiting" && p.waitingOn && (
-            <>
-              <dt className="text-muted-foreground">{t("projects.waitingOnLabel")}</dt>
-              <dd dir="auto">{p.waitingOn}</dd>
-            </>
-          )}
           {p.helperIds.length > 0 && (
             <>
               <dt className="text-muted-foreground">{t("projects.helpers")}</dt>

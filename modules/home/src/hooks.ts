@@ -351,6 +351,12 @@ export function useMemoNeeds() {
   return useQuery(api.memo.needs.queryOptions());
 }
 
+/** The signed-in person's project steps that are late or due by tomorrow (issue 842). */
+export function useStepNeeds() {
+  const api = useApi();
+  return useQuery(api.projects.needs.queryOptions());
+}
+
 export function usePublishMemo() {
   const api = useApi();
   return useMutation(api.memo.publish.mutationOptions({ onSuccess: useRefreshMemo() }));

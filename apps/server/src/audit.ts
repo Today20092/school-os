@@ -66,7 +66,12 @@ export async function read(
   return newest(db, scope === "all" ? undefined : viewer.id, actions, viewer);
 }
 
-const PROJECT_ACTIONS = ["project.moved", "project.visibility", "project.deleted"] as const;
+const PROJECT_ACTIONS = [
+  "project.moved",
+  "project.step",
+  "project.visibility",
+  "project.deleted",
+] as const;
 
 /**
  * SQL: is this entry about a project the person may know of (issue 843)? The project as it stands now

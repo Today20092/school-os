@@ -27,6 +27,7 @@ import {
   withAccess,
 } from "./access.ts";
 import * as audit from "./audit.ts";
+import { freeStepsOfFormerStaff } from "./project-steps.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import { contentsVersion, refuseStaleList } from "./versions.ts";
 
@@ -135,7 +136,10 @@ function changeAccess<T>(context: SignedIn, write: Parameters<typeof audit.chang
   return audit.change(context.db, async (tx) => {
     await lockClosedAccessToChange(tx);
     const result = await write(tx);
-    if (result.audit) await context.schoolWideChanged?.(tx);
+    if (result.audit) {
+      await context.schoolWideChanged?.(tx);
+      await freeStepsOfFormerStaff(context, tx);
+    }
     return result;
   });
 }

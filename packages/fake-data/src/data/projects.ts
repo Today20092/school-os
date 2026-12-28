@@ -1,5 +1,5 @@
 // Generated people only. Never load real student, parent or staff data (AGENTS.md).
-import { type Project, PersonId } from "@school-os/contract";
+import { type Project, type ProjectStep, PersonId } from "@school-os/contract";
 import { SCHOOL_ID, TODAY, DEMO, addDays } from "./base.ts";
 
 /** Staff projects in every stage; the accreditation one has gone stale. Staff work only (#31). */
@@ -18,6 +18,7 @@ export function projects(): Project[] {
     stage,
     ownerId,
     helperIds: [],
+    steps: [],
     links: [],
     comments: [],
     changedAt: `${addDays(TODAY, -changedDaysAgo)}T09:00:00`,
@@ -26,9 +27,22 @@ export function projects(): Project[] {
     position: 0,
     ...extra,
   });
+  /** In `days` from today, by this person. */
+  const step = (id: string, title: string, personId?: PersonId, days?: number): ProjectStep => ({
+    id: `step-${id}`,
+    title,
+    ...(personId && { personId }),
+    ...(days !== undefined && { dueOn: addDays(TODAY, days) }),
+    done: false,
+  });
   const list = [
     p("project-winter-concert", "Winter concert", "doing", DEMO.principal, 2, {
-      nextStep: "Confirm the hall booking",
+      steps: [
+        { ...step("concert-date", "Choose the date", DEMO.principal, -6), done: true },
+        step("concert-hall", "Confirm the hall booking", DEMO.principal, 1),
+        step("concert-programs", "Print the programs", DEMO.office, 5),
+        step("concert-chairs", "Ask the masjid for 30 chairs"),
+      ],
       helperIds: [DEMO.homeroomTeacher, DEMO.office],
       dueOn: addDays(TODAY, 9),
       description: "Grades K–5 sing; families invited.",
@@ -51,7 +65,10 @@ export function projects(): Project[] {
       labels: ["event"],
     }),
     p("project-accreditation", "Accreditation self-study", "doing", DEMO.principal, 20, {
-      nextStep: "Draft the curriculum section",
+      steps: [
+        step("study-curriculum", "Draft the curriculum section", DEMO.principal, 12),
+        step("study-math", "Write the math section", DEMO.teacher, 13),
+      ],
       helperIds: [DEMO.teacher],
       dueOn: addDays(TODAY, 60),
       labels: ["admin"],
@@ -61,7 +78,7 @@ export function projects(): Project[] {
       labels: ["fundraising"],
     }),
     p("project-open-house-flyers", "Print open house flyers", "doing", DEMO.office, 1, {
-      nextStep: "Send the file to the printer",
+      steps: [step("flyers-printer", "Send the file to the printer", DEMO.office, -2)],
       helperIds: [DEMO.teacher],
       dueOn: addDays(TODAY, -2),
       labels: ["event", "urgent"],
@@ -78,7 +95,11 @@ export function projects(): Project[] {
       labels: ["facilities"],
     }),
     p("project-math-night", "Family math night", "doing", DEMO.teacher, 3, {
-      nextStep: "Pick three games for each grade band",
+      steps: [
+        step("math-games", "Pick three games for each grade band", DEMO.teacher, 8),
+        step("math-room", "Reserve the cafeteria", DEMO.office, 9),
+      ],
+      helperIds: [DEMO.office],
       dueOn: addDays(TODAY, 14),
     }),
   ];

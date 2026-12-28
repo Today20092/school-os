@@ -14,7 +14,7 @@ const SHOWN = 5;
 export type NeedRow = {
   id: string;
   /** Stable, so a person can turn a kind of row off (issue 438). */
-  kind: "attendance" | "family" | "staffHub" | "grading" | "memo";
+  kind: "attendance" | "family" | "staffHub" | "grading" | "memo" | "step";
   icon: LucideIcon;
   /** Only for a status, such as a register not taken. */
   tone?: "warning" | undefined;

@@ -9,6 +9,7 @@ import { record } from "../audit.ts";
 import { schoolSchema, type SchoolDb } from "../db/index.ts";
 import { changeLeaving } from "../leaving.ts";
 import { storeNotices } from "../notifications.ts";
+import { freeSteps } from "../project-steps.ts";
 import { AdminError, connect, HOST, logHostAccess } from "./context.ts";
 
 /**
@@ -151,7 +152,8 @@ export async function setLeavingDate(opts: {
 
 /**
  * Locks out a person who left the school, or lets them back in. Their records stay; a disabled
- * person can't sign in, and their sessions and calendar feed links end now (privacy.md).
+ * person can't sign in, their sessions and calendar feed links end now (privacy.md), and nobody has
+ * their project steps any more.
  */
 export async function setPersonDisabled(opts: {
   school: string;
@@ -190,6 +192,8 @@ export async function setPersonDisabled(opts: {
       await tx
         .delete(schoolSchema.calendarFeed)
         .where(eq(schoolSchema.calendarFeed.personId, personId));
+      const notices = await freeSteps(tx, HOST);
+      if (notices.length) await storeNotices({ schoolId, db: tx }, notices);
     }
     const command = opts.disabled ? "disable-person" : "enable-person";
     await logHostAccess(tx, schoolId, `${command}: ${opts.reason}`);

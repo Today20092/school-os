@@ -517,7 +517,8 @@ A board for staff work, such as events, trips, accreditation and fundraising.
 
 | Feature | What it does | Roles | Found in | Stage | Status |
 |---|---|---|---|---|---|
-| Project board | Each project has a stage (Idea, Doing, Waiting on someone, Done), a next step, an owner and a due date. | T, A | new | beta or later | Working |
+| Project board | Each project has a stage (Not started, Going on, Waiting, Finished), steps, an owner and a due date. | T, A | new | beta or later | Working |
+| Project steps | Each step says what to do, who does it and by which day. People on the project add, change, reorder, tick and delete steps, and can undo each. The first step not ticked is the next step. Someone given a step gets a notice, and a step that is late or due by tomorrow shows in "Needs you" on their Home, unless the project is waiting for someone ([#842](https://github.com/Today20092/school-os/issues/842)). | T, A | new | beta or later | Working |
 | Who can see a project | All staff, or only the people on it: its owner and helpers. The principal can open every project. | T, A | new | beta or later | Working |
 | Due dates on the calendar | A project's due date shows on the school calendar. | T, A | new | beta or later | Working |
 | Stale flag | A project with no change for 14 days is flagged. | T, A | new | beta or later | Working |

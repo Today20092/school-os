@@ -5,7 +5,7 @@ import { QueryError } from "@school-os/ui/components/query-error";
 import { longDate } from "@school-os/ui/lib/format";
 
 import { useMemoNeeds } from "../hooks.ts";
-import { NeedsYou, type NeedRow } from "./needs-you.tsx";
+import type { NeedRow } from "./needs-you.tsx";
 
 /** The memo's rows for "Needs you": parts to check, and your own that were sent back (issue 857). */
 export function useMemoNeedRows() {
@@ -40,10 +40,4 @@ export function useMemoNeedRows() {
       link: { to: "/memo", search: { week: checkWeekOf } },
     });
   return { rows, isPending: false, error };
-}
-
-/** For a Home with no other list: shown only when something in the memo waits. */
-export function MemoNeeds() {
-  const { rows, error } = useMemoNeedRows();
-  return (rows.length > 0 || error) && <NeedsYou rows={rows} error={error} />;
 }

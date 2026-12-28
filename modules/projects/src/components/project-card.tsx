@@ -1,7 +1,13 @@
 import { EllipsisIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { isStale, type Person, type Project, type ProjectStage } from "@school-os/contract";
+import {
+  isStale,
+  nextStepOf,
+  type Person,
+  type Project,
+  type ProjectStage,
+} from "@school-os/contract";
 import { Avatar, AvatarFallback } from "@school-os/ui/components/avatar";
 import { Badge } from "@school-os/ui/components/badge";
 import { buttonVariants } from "@school-os/ui/components/button";
@@ -23,6 +29,8 @@ import { LabelChips } from "./labels.tsx";
 export type CardProps = {
   project: Project;
   owner?: Person | undefined;
+  /** Who does the next step, if someone does. */
+  doer?: Person | undefined;
   today: string;
   editable: boolean;
   showStage?: boolean;
@@ -36,6 +44,7 @@ export type CardProps = {
 export function ProjectCard({
   project: p,
   owner,
+  doer,
   today,
   editable,
   showStage,
@@ -47,6 +56,7 @@ export function ProjectCard({
   const move = useMoveProject();
   const moveTo = (to: ProjectStage) =>
     needsDetail(p, to) ? onAsk(to) : move.mutate({ id: p.id, stage: to });
+  const next = nextStepOf(p);
   const overdue = p.stage !== "done" && !!p.dueOn && p.dueOn < today;
 
   return (
@@ -93,11 +103,22 @@ export function ProjectCard({
           <bdi>{p.waitingOn}</bdi>
         </p>
       ) : (
-        p.stage === "doing" &&
-        p.nextStep && (
+        p.stage === "doing" && (
           <p className="text-sm wrap-break-word">
-            {t("projects.next", { step: "" })}
-            <bdi>{p.nextStep}</bdi>
+            {next ? (
+              <>
+                {t("projects.next", { step: "" })}
+                <bdi>{next.title}</bdi>
+                {doer && (
+                  <>
+                    {" · "}
+                    <bdi>{personName(doer, i18n.language)}</bdi>
+                  </>
+                )}
+              </>
+            ) : (
+              t(p.steps.length ? "projects.steps.allDone" : "projects.steps.none")
+            )}
           </p>
         )
       )}

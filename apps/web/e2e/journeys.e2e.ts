@@ -4391,13 +4391,13 @@ test("projects: a teacher adds one, comments and moves it; the principal sees th
   await start(page, "staff-math");
   await go(page, "/projects");
 
-  // Teacher: adds a project with no next step, so it starts as an idea, and comments on it.
+  // Teacher: adds a project with no first step, so it isn't started, and comments on it.
   await page.getByRole("button", { name: "New project" }).click();
   const form = page.getByRole("dialog", { name: "New project" });
   await form.getByLabel("Title").fill(title);
   await form.getByRole("button", { name: "Add project" }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText(/^Idea · Owner: /)).toBeVisible();
+  await expect(sheet.getByText(/^Not started · Owner: /)).toBeVisible();
   await sheet.getByRole("textbox", { name: "Add a comment" }).fill(note);
   await sheet.getByRole("button", { name: "Post comment" }).click();
   await expect(sheet.getByText(note)).toBeVisible();
@@ -4405,12 +4405,12 @@ test("projects: a teacher adds one, comments and moves it; the principal sees th
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
 
-  // Teacher: moves it to Doing from the card's menu, which asks for the next step.
+  // Teacher: moves it to Going on from the card's menu, which asks for the first step.
   await page.getByRole("group", { name: "View" }).getByText("List", { exact: true }).click();
   await page.getByRole("button", { name: `Move ${title} to another stage` }).click();
-  await page.getByRole("menuitem", { name: "Doing" }).click();
-  await page.getByLabel("What's the next step?").fill("Book the hall");
-  await page.getByRole("button", { name: "Move to Doing" }).click();
+  await page.getByRole("menuitem", { name: "Going on" }).click();
+  await page.getByLabel("What is the first step?").fill("Book the hall");
+  await page.getByRole("button", { name: "Move to Going on" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The card itself, not the line about it under Recent changes.
   const card = page
@@ -4425,7 +4425,7 @@ test("projects: a teacher adds one, comments and moves it; the principal sees th
   await expect(
     page
       .getByRole("region", { name: "Recent changes" })
-      .getByText(new RegExp(`moved ${title} from Idea to Doing`)),
+      .getByText(new RegExp(`moved ${title} from Not started to Going on`)),
   ).toBeVisible();
 
   // Parent: projects are for staff only.

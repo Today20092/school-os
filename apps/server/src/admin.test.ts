@@ -385,6 +385,56 @@ describePostgres("admin command line on PostgreSQL", { timeout: 60_000 }, () => 
     await now.delete(people).where(sql`${people.id} in (${child}, ${guardian})`);
   });
 
+  it("restores project steps, and an older backup's next step line as the first step (issue 842)", async () => {
+    const { db } = await admin.connect(b);
+    const { project } = index.schoolSchema;
+    const steps = [
+      { id: "step-1", title: "Call the hall", personId: PersonId.parse(`${b}-p1`), done: true },
+      { id: "step-2", title: "Print the flyers", dueOn: "2026-12-11", done: false },
+    ];
+    await db.insert(project).values(
+      ["fair", "trip"].map((id, position) => ({
+        id,
+        schoolId: b,
+        title: id,
+        stage: "doing" as const,
+        ownerId: PersonId.parse(`${b}-p1`),
+        helperIds: [],
+        steps,
+        links: [],
+        comments: [],
+        changedAt: "2026-12-09T08:00:00",
+        labels: [],
+        position,
+      })),
+    );
+    const stored = async () =>
+      (await (await admin.connect(b)).db.select().from(project).orderBy(project.position)).map(
+        (row) => row.steps,
+      );
+    const file = (await admin.backup({ school: b, dir: join(dir, "steps") })).schools[0]!.file;
+    await db.delete(project);
+    await admin.restore({ file, yes: true });
+    expect(await stored()).toEqual([steps, steps]);
+
+    const content = z
+      .looseObject({ tables: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))) })
+      .parse(JSON.parse(await readFile(file, "utf8")));
+    for (const row of content.tables["project"]!) {
+      delete row["steps"];
+      delete row["step_undo"];
+      row["next_step"] = row["id"] === "fair" ? "Book the hall" : null;
+    }
+    const older = join(dir, "steps", "older.json");
+    await writeFile(older, seal(content));
+    await admin.restore({ file: older, yes: true });
+    expect(await stored()).toEqual([
+      [{ id: expect.any(String), title: "Book the hall", done: false }],
+      [],
+    ]);
+    await (await admin.connect(b)).db.delete(project);
+  });
+
   it("restores what a sent memo part's readers were told, so nobody is told twice", async () => {
     const conn = await admin.connect(b);
     const { memoItem } = index.schoolSchema;

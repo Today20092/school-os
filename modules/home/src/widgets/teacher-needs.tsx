@@ -8,13 +8,15 @@ import { useSchoolClock } from "@school-os/ui/lib/school-clock";
 import { useMe, useTeacherHome } from "../hooks.ts";
 import { useMemoNeedRows } from "./memo-needs.tsx";
 import { NeedsYou, type NeedRow } from "./needs-you.tsx";
+import { useStepNeedRows } from "./step-needs.tsx";
 
-/** A teacher's "Needs you": registers, then families, Staff Hub and grading. */
+/** A teacher's "Needs you": registers, the memo and project steps, then families, Staff Hub and grading. */
 export default function TeacherNeeds() {
   const home = useTeacherHome();
   const memo = useMemoNeedRows();
-  if (home.data && !memo.isPending)
-    return <TeacherRows data={home.data} readAt={home.dataUpdatedAt} memo={memo} />;
+  const steps = useStepNeedRows();
+  if (home.data && !memo.isPending && !steps.isPending)
+    return <TeacherRows data={home.data} readAt={home.dataUpdatedAt} memo={memo} steps={steps} />;
   return (
     <NeedsYou
       rows={undefined}
@@ -27,10 +29,12 @@ function TeacherRows({
   data,
   readAt,
   memo,
+  steps,
 }: {
   data: TeacherHomeData;
   readAt: number;
   memo: ReturnType<typeof useMemoNeedRows>;
+  steps: ReturnType<typeof useStepNeedRows>;
 }) {
   const { t } = useTranslation();
   const me = useMe();
@@ -114,6 +118,18 @@ function TeacherRows({
       },
     });
 
-  // After the registers, which can only be taken today, so the few shown rows include the memo.
-  return <NeedsYou rows={rows.toSpliced(missing.length, 0, ...memo.rows)} error={memo.error} />;
+  // After the registers, which can only be taken today, so the few shown rows include these.
+  return (
+    <NeedsYou
+      rows={rows.toSpliced(missing.length, 0, ...memo.rows, ...steps.rows)}
+      error={
+        (memo.error || steps.error) && (
+          <>
+            {memo.error}
+            {steps.error}
+          </>
+        )
+      }
+    />
+  );
 }

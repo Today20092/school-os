@@ -6,10 +6,30 @@ Only school staff see projects.
 
 1. Open **Projects** in the menu.
 2. Tap **New project**. Give it a title, for example "Science fair".
-3. If you know the next step, write it in **Next step**. The project then starts in **Doing**. If not, it starts as an **Idea**.
+3. If you know the first step, write it in **What is the first step?** The project is then **Going on**. If not, it is **Not started**.
 4. When the stage changes, open **Move to…** on the project and choose the new stage.
 
-The stages are **Idea**, **Doing**, **Waiting on someone** and **Done**. When you move a project to **Doing**, school-os asks for the next step. When you move it to **Waiting on someone**, it asks who you are waiting on.
+The stages are **Not started**, **Going on**, **Waiting** and **Finished**.
+
+## Plan the steps
+
+Open the project to see its steps. The first step that isn't ticked is the next step.
+
+1. Under **Add a step**, write what has to happen.
+2. Choose who does it, and by which day. Both can wait.
+3. Tap **Add step**.
+
+When you give a step to someone else, they get a notice and join the project. A step that is late or due by tomorrow shows in **Needs you** on their Home.
+
+Tick a step when it is done. To change, move or delete one, open the **…** menu beside it. You can **Undo** each change until someone makes another one.
+
+When every step is ticked, school-os asks **Is it finished?** Tap **Finish project** to close it.
+
+Only the people on a project and the principal can change its steps.
+
+## When you wait for someone
+
+Tap **Waiting for someone?** and write who or what you wait for. The steps stop asking people. When you have the answer, open the project and tap **They answered**.
 
 ## Other things you can do
 

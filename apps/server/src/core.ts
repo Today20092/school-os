@@ -43,6 +43,7 @@ import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
 import { batched, both, byId, shared } from "./db/share.ts";
 import * as audit from "./audit.ts";
 import { runsAnyGroup } from "./groups.ts";
+import { freeStepsOfFormerStaff } from "./project-steps.ts";
 import { STAFF_ROLE, staffRoles, versionOfGroup } from "./staff-roles.ts";
 import { config } from "./config.ts";
 import { inbox, savePushSubscription } from "./notifications.ts";
@@ -506,8 +507,10 @@ export const core = {
         .where(eq(t.person.id, person.id))
         .returning();
       // A removed teacher's feed links stop working, and don't come back with the role (issue 284).
-      if (!input.teacher)
+      if (!input.teacher) {
         await tx.delete(t.calendarFeed).where(eq(t.calendarFeed.personId, person.id));
+        await freeStepsOfFormerStaff(context, tx);
+      }
       return {
         result: mustExist(updated),
         audit: {

@@ -1,4 +1,4 @@
-import { errorKind, hasRole, holds, type Project } from "@school-os/contract";
+import { errorKind, hasRole, holds, nextStepOf, type Project } from "@school-os/contract";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +16,7 @@ import { useMe, useProjects } from "../hooks.ts";
 import { ProjectSheet } from "./project-sheet.tsx";
 
 /**
- * Staff projects (#31): what stage each is in, who owns it, the next step and who it waits on.
+ * Staff projects (#31): what stage each is in, who owns it, its steps and who it waits on.
  * A board (a column per stage, cards dragged by handle or keyboard) or a list sorted by due date;
  * the list is the default on a phone. Every card also has a "…" menu to move it.
  */
@@ -63,6 +63,7 @@ export function ProjectsPage({ initialProject }: { initialProject?: string | und
     <ProjectCard
       project={p}
       owner={staff.find((s) => s.id === p.ownerId)}
+      doer={staff.find((s) => s.id === nextStepOf(p)?.personId)}
       today={today}
       editable={canEdit(p)}
       onOpen={() => show(p.id)}
@@ -155,10 +156,14 @@ export function ProjectsPage({ initialProject }: { initialProject?: string | und
       <ProjectSheet
         project={open}
         staff={staff}
+        left={data.data?.left}
+        meId={person.id}
+        today={today}
         log={data.data?.log.filter((e) => e.subjectId === open?.id) ?? []}
         editable={open ? canEdit(open) : false}
         deletable={!!open && (open.ownerId === person.id || holds(person, "manageProjects"))}
         pending={pending}
+        onAsk={setPending}
         onClose={() => show(undefined)}
       />
       <NewProjectSheet

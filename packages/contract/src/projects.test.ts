@@ -14,6 +14,7 @@ const project = (over: Partial<Project>): Project => ({
   stage: "doing",
   ownerId: me,
   helperIds: [],
+  steps: [],
   links: [],
   comments: [],
   changedAt: "2026-12-09T09:00:00",

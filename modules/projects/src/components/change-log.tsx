@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { AuditEntry, Person } from "@school-os/contract";
 import { nameOf } from "../labels.ts";
 
-/** Who moved or deleted which project, or changed who can see it, and when. */
+/** Who changed a step, moved or deleted which project, or changed who can see it, and when. */
 export function ChangeLog({ log, staff }: { log: AuditEntry[]; staff: Person[] }) {
   const { t, i18n } = useTranslation();
   const name = (id: string) => nameOf(staff, id, i18n.language);
@@ -25,7 +25,13 @@ export function ChangeLog({ log, staff }: { log: AuditEntry[]; staff: Person[] }
                       who: name(e.actorId),
                       title: e.title,
                     })
-                  : null}
+                  : e.action === "project.step"
+                    ? t(`projects.logStep.${e.change}`, {
+                        who: name(e.actorId),
+                        title: e.title,
+                        step: (e.after ?? e.before)?.title,
+                      })
+                    : null}
           </span>
           <span className="shrink-0 text-muted-foreground tabular-nums">
             {new Intl.DateTimeFormat(i18n.language, {

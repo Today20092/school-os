@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-27",
+  "kind": "new",
+  "en": {
+    "title": "Plan a project in steps",
+    "detail": "A project now has steps: what to do, who does it and by which day. Someone given a step gets a notice, and a step that is late or due by tomorrow shows in \"Needs you\" on their Home. Tick, change, move or delete a step, and undo it if you didn't mean to. Each project's next step line is now its first step."
+  },
+  "ar": {
+    "title": "خطّط المشروع على خطوات",
+    "detail": "أصبح لكل مشروع خطوات: ما المطلوب، ومن يقوم به، وما آخر يوم له. من تُسند إليه خطوة يصله إشعار، والخطوة المتأخرة أو التي موعدها حتى الغد تظهر في «بانتظارك» في صفحته الرئيسية. يمكنك إتمام الخطوة أو تغييرها أو نقلها أو حذفها، والتراجع عن ذلك. وأصبحت الخطوة التالية المكتوبة في كل مشروع خطوته الأولى."
+  }
+}

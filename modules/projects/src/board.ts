@@ -1,12 +1,17 @@
 import type { Project, ProjectStage } from "@school-os/contract";
 import { STAGES } from "./labels.ts";
 
-/** A move that needs a next step or who it waits on; from a drag it also carries the drop position. */
-export type PendingMove = { stage: ProjectStage; position?: number | undefined };
+/** A move that needs a first step or who it waits on; from a drag it also carries the drop position. */
+export type PendingMove = {
+  stage: ProjectStage;
+  position?: number | undefined;
+  /** Asked from inside the project, so it stays open afterwards. */
+  stay?: true;
+};
 
-/** A stage's moves that need nothing more happen at once; "doing" without a next step and "waiting" ask first. */
+/** Moves that need nothing more happen at once; starting a project without a step, and "waiting", ask first. */
 export const needsDetail = (p: Project, to: ProjectStage) =>
-  (to === "doing" && !p.nextStep) || to === "waiting";
+  (to === "doing" && p.stage === "idea" && p.steps.length === 0) || to === "waiting";
 
 /** The list view's order: open projects first, then by due date, undated last. */
 export const listOrder = (a: Project, b: Project) =>

@@ -28,6 +28,11 @@ export const THREAD_PATH = "/inbox?c=";
 /** The app page that opens one conversation. */
 export const threadPath = (threadId: string) => THREAD_PATH + encodeURIComponent(threadId);
 
+/** The start of `projectPath`, by which a notice about a project is known. */
+export const PROJECT_PATH = "/projects?open=";
+/** The app page that opens one project. */
+export const projectPath = (projectId: string) => PROJECT_PATH + encodeURIComponent(projectId);
+
 const clockTime = (minutes: number, locale: string) =>
   new Date(Date.UTC(2024, 0, 1, 0, minutes)).toLocaleTimeString(locale, {
     hour: "numeric",
@@ -180,6 +185,46 @@ export const noticeText = {
           : `أُلغي لقاؤك مع ${arFull(teacher)} ${ar}.`,
       },
     );
+  },
+
+  // Someone gave this person a step (issue 842). A project for only the people on it (`closed`) is named
+  // inside the app only.
+  stepGiven: (
+    by: Named,
+    step: { title: string; dueOn?: string | undefined },
+    project: string,
+    closed: boolean,
+  ) => {
+    const { dueOn } = step;
+    const day = (locale: string) => onDay(`${dueOn}T12:00:00`, locale);
+    const notice = both(
+      {
+        title: `${by.givenName} ${by.familyName} gave you a step`,
+        body: `${step.title}${dueOn ? `, by ${day("en-US")}` : ""}. Project: ${project}`,
+      },
+      {
+        title: `أسند إليك ${arFull(by)} خطوة`,
+        body: `${step.title}${dueOn ? `، قبل نهاية ${day("ar-u-nu-latn")}` : ""}. المشروع: ${project}`,
+      },
+    );
+    return closed ? discreet(notice) : notice;
+  },
+
+  // To whoever leads a project: people who had steps in it are no longer on the staff (issue 842).
+  stepsFreed: (gone: Named[], steps: string[], project: string, closed: boolean) => {
+    const list = (items: string[], locale: string) => new Intl.ListFormat(locale).format(items);
+    const names = gone.map((g) => `${g.givenName} ${g.familyName}`);
+    const notice = both(
+      {
+        title: `${project} has steps nobody does now`,
+        body: `No longer on the staff: ${list(names, "en-US")}. Choose who does: ${list(steps, "en-US")}.`,
+      },
+      {
+        title: `في ${project} خطوات بلا أحد الآن`,
+        body: `لم يعد من الموظفين: ${list(gone.map(arFull), "ar")}. اختر من يقوم بما يلي: ${list(steps, "ar")}.`,
+      },
+    );
+    return closed ? discreet(notice) : notice;
   },
 
   // Never the subject: it can quote private words onto a locked phone (issue 790).

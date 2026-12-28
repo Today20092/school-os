@@ -115,13 +115,16 @@ describePostgres("projects, alerts and webhooks on PostgreSQL", () => {
       id: made.id,
       stage: "doing",
       position: 0,
-      nextStep: "Ask families",
+      firstStep: "Ask families",
     });
-    expect([moved.stage, moved.position, moved.nextStep]).toEqual(["doing", 0, "Ask families"]);
+    expect([moved.stage, moved.position, moved.steps]).toMatchObject([
+      "doing",
+      0,
+      [{ title: "Ask families", personId: DEMO.teacher, done: false }],
+    ]);
     expect(tidy(await board())).toBe(true);
     const { log } = await teacher.projects.list();
-    expect(log[0]).toMatchObject({
-      action: "project.moved",
+    expect(log.find((e) => e.action === "project.moved")).toMatchObject({
       subjectId: made.id,
       from: "idea",
       to: "doing",
@@ -251,7 +254,7 @@ describePostgres("projects, alerts and webhooks on PostgreSQL", () => {
 
     // Places leave no gap where it is, and a card lands where the person who can't see it dropped it.
     for (const next of ["project-science-fair", "project-library-move"])
-      await principal.projects.move({ id: next, stage: "doing", nextStep: "Start" });
+      await principal.projects.move({ id: next, stage: "doing", firstStep: "Start" });
     const doing = async (who: ReturnType<typeof as>) =>
       (await who.projects.list()).projects.filter((p) => p.stage === "doing");
     const [first, second] = await doing(other);

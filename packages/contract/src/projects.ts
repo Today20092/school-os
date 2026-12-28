@@ -1,5 +1,6 @@
 import * as z from "zod";
-import type { PersonId, ProjectStage } from "./schemas.ts";
+import { IsoDate } from "./record.ts";
+import { PersonId, type ProjectStage } from "./schemas.ts";
 import type { Project } from "./modules/projects.ts";
 
 /**
@@ -8,6 +9,33 @@ import type { Project } from "./modules/projects.ts";
  */
 export const ProjectVisibility = z.enum(["staff", "people"]);
 export type ProjectVisibility = z.infer<typeof ProjectVisibility>;
+
+/** One step of a project (issue 842): what to do, who does it and by which day. */
+export const ProjectStep = z.object({
+  id: z.string(),
+  title: z.string(),
+  /** Left out when nobody does it yet. */
+  personId: PersonId.optional(),
+  dueOn: IsoDate.optional(),
+  done: z.boolean(),
+});
+export type ProjectStep = z.infer<typeof ProjectStep>;
+
+/** The next step: the first one not ticked. None when there are no steps, or all are done. */
+export const nextStepOf = (p: { steps: ProjectStep[] }) => p.steps.find((s) => !s.done);
+
+/** What a change did to a project's steps, for the audit log. */
+export const ProjectStepChange = z.enum([
+  "added",
+  "changed",
+  "moved",
+  "ticked",
+  "unticked",
+  "deleted",
+  "undone",
+  /** Its person left the staff, so nobody does it now. */
+  "freed",
+]);
 
 /** A project nobody has touched for this many days is stale (#31). */
 export const STALE_DAYS = 14;

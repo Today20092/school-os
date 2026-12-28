@@ -8,7 +8,7 @@ import { FeedSettings, SchoolEventKind } from "./modules/calendar.ts";
 import { SurveyRules } from "./modules/surveys.ts";
 import { ClosedGrades, GradingSettings, ResultStatus } from "./modules/gradebook.ts";
 import { GroupKind, StudentGroup } from "./modules/groups.ts";
-import { ProjectVisibility } from "./projects.ts";
+import { ProjectStep, ProjectStepChange, ProjectVisibility } from "./projects.ts";
 import { AdminPermission, Audience, PersonId, ProjectStage, Role, SectionId } from "./schemas.ts";
 
 // The core audit log (ADR 0007). It carries records several modules own, so it lives outside
@@ -98,6 +98,14 @@ export const AuditEntry = z.discriminatedUnion("action", [
     title: z.string(),
     from: ProjectVisibility,
     to: ProjectVisibility,
+  }),
+  /** A project's steps changed (issue 842); undoing the last change names no one step. */
+  AuditBase.extend({
+    action: z.literal("project.step"),
+    title: z.string(),
+    change: ProjectStepChange,
+    before: ProjectStep.nullable(),
+    after: ProjectStep.nullable(),
   }),
   AuditBase.extend({
     action: z.literal("project.deleted"),

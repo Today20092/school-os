@@ -21,11 +21,12 @@ import {
   person,
   guardianship,
   messageThread,
+  project,
   pushSubscription,
   school as schoolRow,
   threadParticipant,
 } from "./db/school-schema.ts";
-import { THREAD_PATH } from "./notice-text.ts";
+import { PROJECT_PATH, THREAD_PATH } from "./notice-text.ts";
 import { quietHoursOf, quietMinutes } from "./quiet-hours.ts";
 
 export type EmailSender = (mail: { to: string; subject: string; text: string }) => Promise<void>;
@@ -103,14 +104,20 @@ const pick = (n: NewNotice, language: Language | null | undefined) => {
 export const INBOX_LIMIT = 200;
 
 /**
- * SQL: a notice of a message stands only while its recipient may read the conversation (issue 972). Its
- * path names the conversation; IDs hold nothing that a path escapes.
+ * SQL: a notice of a message stands only while its recipient may read the conversation (issue 972), and
+ * one about a project until it is deleted, or they are off one for only the people on it (issue 842).
+ * Its path names the conversation or project; IDs hold nothing that a path escapes.
  */
 const stillStands = sql`(${notice.path} is null or not starts_with(${notice.path}, ${THREAD_PATH}) or exists (
   select 1 from ${threadParticipant}
   join ${messageThread} on ${messageThread.id} = ${threadParticipant.threadId}
   where ${threadParticipant.personId} = ${notice.recipientId}
     and ${messageThread.id} = substr(${notice.path}, ${THREAD_PATH.length + 1}::int) and ${inConversation}
+)) and (${notice.path} is null or not starts_with(${notice.path}, ${PROJECT_PATH}) or exists (
+  select 1 from ${project}
+  where ${project.id} = substr(${notice.path}, ${PROJECT_PATH.length + 1}::int)
+    and (${project.visibility} <> 'people' or ${project.ownerId} = ${notice.recipientId}
+      or ${project.helperIds} @> jsonb_build_array(${notice.recipientId}))
 ))`;
 
 /** A person's newest notices, newest first. Served as `core.inbox`. */
@@ -295,11 +302,11 @@ export function createNotifications(deps: {
         );
         return;
       }
-      // Nor once out of its conversation. Asked only for a notice about one: planning it is slow. Each
+      // Nor once out of its conversation or project. Asked only for a notice about one: planning it is slow. Each
       // channel asks again right before it sends (issue 789), since the one before it, or the sign-in
       // link, can take long enough for the conversation to close.
       const stands = async () =>
-        !n.path?.startsWith(THREAD_PATH) ||
+        ![THREAD_PATH, PROJECT_PATH].some((start) => n.path?.startsWith(start)) ||
         (
           await db
             .select({ id: notice.id })

@@ -66,6 +66,8 @@ export const home = {
     grading_few: "{{count}} أعمال للتصحيح",
     grading_many: "{{count}} عملًا للتصحيح",
     grading_other: "{{count}} عمل للتصحيح",
+    stepDue: "موعدها {{when}}",
+    stepLate: "كان موعدها {{when}}",
     oldest: "الأقدم: {{title}} · {{course}} · موعده {{when}}",
   },
   office: {

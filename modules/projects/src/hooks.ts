@@ -45,6 +45,30 @@ export function useCommentProject() {
   return useMutation(api.projects.comment.mutationOptions({ onSettled }));
 }
 
+export function useAddStep() {
+  const api = useApi();
+  const onSettled = useRefresh();
+  return useMutation(api.projects.addStep.mutationOptions({ onSettled }));
+}
+
+export function useChangeStep() {
+  const api = useApi();
+  const onSettled = useRefresh();
+  return useMutation(api.projects.changeStep.mutationOptions({ onSettled }));
+}
+
+export function useDeleteStep() {
+  const api = useApi();
+  const onSettled = useRefresh();
+  return useMutation(api.projects.deleteStep.mutationOptions({ onSettled }));
+}
+
+export function useUndoStep() {
+  const api = useApi();
+  const onSettled = useRefresh();
+  return useMutation(api.projects.undoStep.mutationOptions({ onSettled }));
+}
+
 /** Moves show at once; a refused move puts the project back. */
 export function useMoveProject() {
   const api = useApi();

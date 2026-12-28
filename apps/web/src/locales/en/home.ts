@@ -59,6 +59,8 @@ export const home = {
     role: { parent: "Parent", student: "Student", staff: "Staff" },
     grading_one: "{{count}} piece of work to grade",
     grading_other: "{{count}} pieces of work to grade",
+    stepDue: "due {{when}}",
+    stepLate: "was due {{when}}",
     oldest: "Oldest: {{title}} · {{course}} · due {{when}}",
   },
   office: {

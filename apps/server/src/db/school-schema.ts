@@ -55,6 +55,7 @@ import {
   type Project,
   type ProjectLabel,
   type ProjectStage,
+  type ProjectStep,
   type ProjectVisibility,
   DEFAULT_GROUP_KINDS,
   type GroupKind,
@@ -1220,7 +1221,16 @@ export const project = pgTable(
     description: text(),
     stage: text().$type<ProjectStage>().notNull(),
     waitingOn: text("waiting_on"),
-    nextStep: text("next_step"),
+    /** In order; a school has tens of projects with a few steps each, so they stay in the row. */
+    steps: jsonb().$type<ProjectStep[]>().notNull().default([]),
+    /** What Undo puts back: the steps and helpers before the last change, and the place it started from. */
+    stepUndo: jsonb("step_undo").$type<{
+      id: string;
+      steps: ProjectStep[];
+      helperIds: PersonId[];
+      /** Set when the change started the project: its place among those not started. */
+      startedFrom?: number;
+    }>(),
     ownerId: text("owner_id")
       .$type<PersonId>()
       .notNull()

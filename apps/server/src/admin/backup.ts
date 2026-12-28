@@ -488,6 +488,14 @@ export async function rebuild(
             where id = 'role-office' and name = 'Office' and 'managePeople' = any(abilities) and not 'setNoContact' = any(abilities)`,
       );
     }
+    // From before 0088: a project's next step line is its first step, as the migration makes it (issue 842).
+    const projects = backupFile.tables["project"] ?? [];
+    if (!opts.atBackupVersion && projects[0] && !("steps" in projects[0]))
+      await tx.execute(
+        sql`update project set steps = jsonb_build_array(jsonb_build_object('id', gen_random_uuid()::text, 'title', old.next_step, 'done', false))
+            from json_to_recordset(${JSON.stringify(projects)}::json) as old(id text, next_step text)
+            where project.id = old.id and trim(old.next_step) <> ''`,
+      );
     for (const k of keys)
       await tx.execute(
         sql`alter table ${quote(k.owner)} add constraint ${quote(k.name)} ${sql.raw(k.definition)}`,

@@ -11,6 +11,7 @@ const project = (id: string, stage: ProjectStage, position: number, over = {}) =
     stage,
     ownerId: "p-1",
     helperIds: [],
+    steps: [],
     links: [],
     comments: [],
     changedAt: "2026-12-01T09:00:00Z",
@@ -21,7 +22,8 @@ const project = (id: string, stage: ProjectStage, position: number, over = {}) =
 
 const a = project("a", "idea", 0);
 const b = project("b", "idea", 1);
-const c = project("c", "doing", 0, { nextStep: "Call" });
+const c = project("c", "doing", 0);
+const step = { id: "s-1", title: "Call", done: true };
 const all = [b, c, a];
 
 describe("project board", () => {
@@ -30,8 +32,9 @@ describe("project board", () => {
     expect(toLanes(all).waiting).toEqual([]);
   });
 
-  it("asks for detail before doing without a next step, and before waiting", () => {
+  it("asks for detail before starting without a step, and before waiting", () => {
     expect(needsDetail(a, "doing")).toBe(true);
+    expect(needsDetail({ ...a, steps: [step] }, "doing")).toBe(false);
     expect(needsDetail(c, "doing")).toBe(false);
     expect(needsDetail(c, "waiting")).toBe(true);
     expect(needsDetail(a, "done")).toBe(false);

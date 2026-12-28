@@ -40,7 +40,7 @@ import { NewAnnouncementButton } from "../widgets/announcement-form.tsx";
 import { UpcomingEvents } from "../widgets/upcoming-events.tsx";
 import { StaffAlerts } from "../widgets/staff-alerts.tsx";
 import { StaffLinks } from "../widgets/staff-links.tsx";
-import { MemoNeeds } from "../widgets/memo-needs.tsx";
+import { OfficeNeeds } from "../widgets/step-needs.tsx";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { QueryError } from "@school-os/ui/components/query-error";
 import {
@@ -106,7 +106,7 @@ export function OfficeHome() {
       <StaffAlerts except={open ? alertNoticeId(latest.id) : undefined} />
       <OwnChildAway />
       {billingOnly && <BillingNotice tool={me.school.billingTool} />}
-      <MemoNeeds />
+      <OfficeNeeds />
       {!keepsRegister && !inClasses ? (
         <SchoolNews className="lg:grid-cols-2" />
       ) : (
