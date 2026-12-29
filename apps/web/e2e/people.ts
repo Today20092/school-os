@@ -54,6 +54,19 @@ export async function open(page: Page, path: string) {
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
 }
 
+/** Presses "Post scores" on the grading page, and again in the question that says how many show. */
+export async function postScores(page: Page) {
+  await page.getByRole("button", { name: "Post scores" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Post scores" }).click();
+  await expect(page.getByText(/^Scores are posted\./)).toBeVisible();
+}
+
+/** Hides posted scores again. */
+export async function holdScores(page: Page) {
+  await page.getByRole("button", { name: "When I post them" }).click();
+  await expect(page.getByText(/^Scores are held\./)).toBeVisible();
+}
+
 /** A toast; the screen-reader announcer shows the same text, so this looks only in the toasts. */
 export const toast = (page: Page, text: string | RegExp) =>
   page.getByRole("region", { name: "Notifications" }).getByText(text);

@@ -169,7 +169,7 @@ test("handed-in work and a grade's comment leave no draft when the page is left 
   const students = teacher.getByRole("navigation", { name: "Students" }).getByRole("button");
   const his = students.filter({ hasText: "Abdur-Rahman" });
   const form = teacher.getByRole("form", { name: "Abdur-Rahman Haddad-Al-Rashidi" });
-  const comment = form.getByLabel("Comment for the student");
+  const comment = form.getByRole("textbox", { name: "Comment" });
   const saveNext = form.getByRole("button", { name: "Save and next" });
   await his.click();
   await form.getByLabel("Score").fill("8");
@@ -178,7 +178,11 @@ test("handed-in work and a grade's comment leave no draft when the page is left 
   try {
     await saveNext.click();
     expect(await grade.saved).toBe(200);
-    await students.filter({ hasNotText: "Abdur-Rahman" }).first().click();
+    await teacher
+      .getByRole("navigation", { name: "Nothing turned in" })
+      .getByRole("button")
+      .first()
+      .click();
     await expect(form).toHaveCount(0);
     expect(await drafts(teacher, `grade-comment:${work.id}`)).toEqual(["Clear work."]);
   } finally {

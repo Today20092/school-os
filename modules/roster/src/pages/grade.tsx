@@ -3,7 +3,11 @@ import {
   type QueueEntry,
   type SectionId,
   type SubmissionMode,
+  handsInOnline,
+  isDecided,
+  isTurnedIn,
   mayInClass,
+  periodClosed,
   workStatus,
 } from "@school-os/contract";
 import { Link } from "@tanstack/react-router";
@@ -23,7 +27,13 @@ import { Badge } from "@school-os/ui/components/badge";
 import { Button, buttonVariants } from "@school-os/ui/components/button";
 import { ClosedNote } from "@school-os/ui/components/closed-note";
 import { ErrorText } from "@school-os/ui/components/error-text";
-import { Field, FieldGroup, FieldLabel } from "@school-os/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@school-os/ui/components/field";
 import { Input } from "@school-os/ui/components/input";
 import { ListSkeleton } from "@school-os/ui/components/list-skeleton";
 import { QueryError } from "@school-os/ui/components/query-error";
@@ -37,7 +47,7 @@ import {
 import { Textarea } from "@school-os/ui/components/textarea";
 import { AttachmentList } from "@school-os/ui/components/work-attachments";
 import { saveWithDraft, useDraft } from "@school-os/ui/lib/drafts";
-import { personName, shortDate } from "@school-os/ui/lib/format";
+import { firstName, personName, shortDate } from "@school-os/ui/lib/format";
 import { useScreenCommand } from "@school-os/ui/lib/shortcuts";
 import { gradeCommands } from "../manifest.ts";
 import { cn } from "@school-os/ui/lib/utils";
@@ -54,20 +64,36 @@ import {
   useGrade,
   useGradingQueue,
   useSetDueDate,
-  useSetPosted,
 } from "../hooks.ts";
 import { AssignmentForm, type OpenedWork } from "./assignment-form.tsx";
 import { CopyAssignment } from "./copy-assignment.tsx";
+import { PostScores } from "./post-scores.tsx";
 
 const marks = ["late", "missing", "excused"] as const;
 const markOf = (status: unknown): (typeof marks)[number] | "auto" =>
   marks.find((m) => m === status) ?? "auto";
-const isGraded = (e: QueueEntry) =>
-  e.result?.status === "graded" || e.result?.status === "excused" || e.result?.score != null;
+/** Work handed in, or work that can't come in through the app, which the teacher has for everyone. */
+const isListed = (mode: SubmissionMode, { student, submission, result }: QueueEntry) =>
+  mode === "paper" ||
+  mode === "none" ||
+  (mode === "online" && !handsInOnline(student)) ||
+  submission !== null ||
+  // A quiz leaves no submission, and an excused or missing mark covers its status.
+  Boolean(result?.submittedAt) ||
+  (result !== null && isTurnedIn(result));
+
+/** What was typed and isn't saved yet. `failed` says why the last save of it didn't work. */
+type Typed = Partial<{
+  score: string;
+  mark: (typeof marks)[number] | "auto";
+  failed: "periodClosed" | "other";
+}>;
+/** The open student, and what was typed for students that a failed save took the teacher away from. */
+type Place = { id: string | undefined; round: number; typed: Partial<Record<string, Typed>> };
 
 /**
- * Grade one assignment for the whole class without leaving the screen: pick a student (or step
- * through with Next), read their work, enter a score, comment and status, and save to move on.
+ * Grade one assignment for the whole class without leaving the screen: it opens on the first work that
+ * waits for a score, and each save opens the next. Students who turned in nothing are named above.
  */
 export function GradePage({
   sectionId,
@@ -79,8 +105,12 @@ export function GradePage({
   const { t } = useTranslation();
   const queue = useGradingQueue(assignmentId);
   const list = useAssignments(sectionId);
-  const setPosted = useSetPosted();
-  const [index, setIndex] = useState(0);
+  const [place, setPlace] = useState<Place>({ id: undefined, round: 0, typed: {} });
+  // What each student's result was before a score or mark saved here. The queue still says that until an
+  // offline save is sent or its refresh works; once it says anything else, the queue is right.
+  const [savedOver, setSavedOver] = useState<Partial<Record<string, Pick<QueueEntry, "result">>>>(
+    {},
+  );
   // The work as it was when its form opened; each round starts the form again.
   const [editing, setEditing] = useState<{ work: OpenedWork; round: number } | null>(null);
   const [copying, setCopying] = useState(false);
@@ -101,16 +131,44 @@ export function GradePage({
   const grades = edits && (!closed || closed.mayChange);
 
   const entries = queue.data?.entries ?? [];
-  const move = (by: number) =>
-    setIndex((i) => Math.min(Math.max(i + by, 0), Math.max(entries.length - 1, 0)));
+  const mode = queue.data?.assignment.submission ?? "none";
+  const listed = entries.filter((e) => isListed(mode, e));
+  const others = entries.filter((e) => !isListed(mode, e));
+  const decided = (e: QueueEntry) =>
+    (e.result !== null && isDecided(e.result)) || savedOver[e.student.id]?.result === e.result;
+  // Nobody waits for a student who left.
+  const waits = (e: QueueEntry) => !e.left && !decided(e);
+  const waiting = listed.filter(waits);
+  const first = (waiting[0] ?? listed[0])?.student.id;
+  const current = entries.find((e) => e.student.id === place.id);
+  // Kept once chosen, so a refresh never swaps the student under the teacher.
+  if (!current && first !== undefined) setPlace({ ...place, id: first });
+  // The arrows stay among those who turned something in, or among those who didn't.
+  const steps = current && others.includes(current) ? others : listed;
+  const at = current ? steps.indexOf(current) : -1;
+  const open = (id: string) =>
+    setPlace((p) => ({
+      id,
+      round: p.round,
+      typed: p.id === undefined ? p.typed : { ...p.typed, [p.id]: undefined },
+    }));
+  const move = (by: number) => {
+    const to = steps[at + by];
+    if (to) open(to.student.id);
+  };
+  const openNextWaiting = (after: string) => {
+    const i = listed.findIndex((e) => e.student.id === after);
+    const next = [...listed.slice(i + 1), ...listed.slice(0, Math.max(i, 0))].find(waits);
+    if (next) open(next.student.id);
+  };
   // Repeats, so holding the keys steps through the class.
   useScreenCommand(gradeCommands.next, () => move(1), {
     repeat: true,
-    enabled: entries.length > 0,
+    enabled: steps.length > 0,
   });
   useScreenCommand(gradeCommands.previous, () => move(-1), {
     repeat: true,
-    enabled: entries.length > 0,
+    enabled: steps.length > 0,
   });
 
   // Outside the guard below, at the same place in both: work someone deleted must not take what was
@@ -145,8 +203,8 @@ export function GradePage({
   }
   const { assignment, standards } = queue.data;
   const item = assignment.lineItem;
-  const current = entries[index];
-  const done = entries.filter(isGraded).length;
+  const finished = listed.length > 0 && waiting.length === 0;
+  const total = listed.filter((e) => !e.left || decided(e)).length;
 
   return (
     <>
@@ -166,7 +224,9 @@ export function GradePage({
             </h2>
             <p className="text-sm text-muted-foreground" aria-live="polite">
               {t("classes.assignments.due", { date: shortDate(item.dueAt) })} ·{" "}
-              {t("work.progress", { done, total: entries.length })}
+              {listed.length > 0
+                ? t("work.progress", { done: total - waiting.length, total })
+                : t("work.nobodyYet")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -207,23 +267,21 @@ export function GradePage({
                   {t("work.copy")}
                 </Button>
               )}
-            {grades && (
-              <Button
-                variant={assignment.posted ? "outline" : "default"}
-                disabled={setPosted.isPending}
-                onClick={() => setPosted.mutate({ assignmentId, posted: !assignment.posted })}
-              >
-                {assignment.posted ? t("work.hold") : t("work.post")}
-              </Button>
-            )}
           </div>
         </div>
+        {grades && (
+          <PostScores
+            assignmentId={assignmentId}
+            posted={assignment.posted}
+            marked={entries.filter((e) => e.result?.score != null || e.result?.comment).length}
+            onAsk={() => void queue.refetch()}
+          />
+        )}
         <p className="text-sm" aria-live="polite">
           {assignment.posted ? t("work.posted") : t("work.held")}
         </p>
         <ClosedNote closed={closed} />
         <StandardsDetails standards={standards} />
-        {setPosted.isError && <ErrorText>{t("work.postFailed")}</ErrorText>}
 
         {copying && (
           <CopyAssignment
@@ -234,62 +292,120 @@ export function GradePage({
           />
         )}
 
+        {others.length > 0 && (
+          <nav aria-labelledby="grade-nothing" className="flex flex-col gap-2">
+            <h3 id="grade-nothing" className="text-sm font-medium">
+              {t("work.nothingFrom")}
+            </h3>
+            <ul className="flex flex-wrap gap-2">
+              {others.map((e) => (
+                <li key={e.student.id} className="max-w-full">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-current={e === current || undefined}
+                    className="max-w-full large-text:h-auto large-text:min-h-7 large-text:flex-wrap large-text:justify-start aria-[current]:bg-muted aria-[current]:ring-2 aria-[current]:ring-primary"
+                    onClick={() => open(e.student.id)}
+                  >
+                    <StudentName entry={e} />
+                    <Mark entry={e} />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {!current && grades && (
+              <p className="text-sm text-muted-foreground">{t("work.chooseAnyone")}</p>
+            )}
+          </nav>
+        )}
+
         {entries.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("work.noStudents")}</p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
-            <nav aria-label={t("work.students")} className="hidden md:block">
-              <ul className="flex flex-col divide-y rounded-xl border bg-card">
-                {entries.map((e, i) => (
-                  <li key={e.student.id}>
-                    <button
-                      type="button"
-                      aria-current={i === index || undefined}
-                      onClick={() => setIndex(i)}
-                      className={cn(
-                        "flex w-full items-center justify-between gap-2 p-2.5 text-start text-sm",
-                        "hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
-                        i === index && "bg-muted font-medium",
-                      )}
-                    >
-                      <span className="min-w-0 truncate" dir="auto">
-                        {e.student.familyName}, {e.student.givenName}
-                        {e.left && (
-                          <span className="ms-1 text-muted-foreground">· {t("work.left")}</span>
+          <div className={cn("grid gap-4", listed.length > 0 && "md:grid-cols-[16rem_1fr]")}>
+            {listed.length > 0 && (
+              <nav aria-label={t("work.students")} className="hidden md:block">
+                <ul className="flex flex-col divide-y rounded-xl border bg-card">
+                  {listed.map((e) => (
+                    <li key={e.student.id}>
+                      <button
+                        type="button"
+                        aria-current={e === current || undefined}
+                        onClick={() => open(e.student.id)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 p-2.5 text-start text-sm",
+                          "hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+                          e === current && "bg-muted font-medium",
                         )}
-                      </span>
-                      <StatusBadge entry={e} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+                      >
+                        <StudentName entry={e} />
+                        <Mark entry={e} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
             {current && (
               <div className="flex min-w-0 flex-col gap-4">
                 <GradeForm
-                  key={current.student.id}
+                  key={`${current.student.id}:${place.round}`}
                   entry={current}
                   assignmentId={assignmentId}
                   pointsPossible={item.pointsPossible}
                   mode={assignment.submission}
-                  position={`${index + 1} / ${entries.length}`}
-                  onPrevious={index > 0 ? () => move(-1) : undefined}
-                  onNext={index < entries.length - 1 ? () => move(1) : undefined}
-                  onSaved={setSavedFor}
+                  posted={assignment.posted}
+                  position={`${at + 1} / ${steps.length}`}
+                  onPrevious={at > 0 ? () => move(-1) : undefined}
+                  onNext={at < steps.length - 1 ? () => move(1) : undefined}
+                  typed={place.typed[current.student.id]}
+                  onTyped={(typed) =>
+                    setPlace((p) => ({
+                      ...p,
+                      typed: {
+                        ...p.typed,
+                        [current.student.id]: { ...p.typed[current.student.id], ...typed },
+                      },
+                    }))
+                  }
+                  onSaving={() => setSavedFor(undefined)}
+                  onSaved={(scored) => {
+                    setSavedFor(personName(current.student));
+                    setSavedOver((saved) => ({
+                      ...saved,
+                      [current.student.id]: scored ? { result: current.result } : undefined,
+                    }));
+                  }}
+                  onDone={() => openNextWaiting(current.student.id)}
+                  onFailedAway={(sent) => {
+                    const { id } = current.student;
+                    // Anything typed for them since the press is newer than what was sent.
+                    setPlace((p) => ({
+                      id,
+                      round: p.round + 1,
+                      typed: { ...p.typed, [id]: { ...sent, ...p.typed[id] } },
+                    }));
+                  }}
                   readOnly={!grades}
                   closed={closed}
                 />
                 <p className="text-sm" aria-live="polite">
-                  {savedFor && (
-                    <>
-                      <statusIcon.done
-                        className="me-1 inline size-4 text-muted-foreground"
-                        aria-hidden
-                      />
-                      {t("work.savedFor", { name: savedFor })}
-                    </>
+                  {(savedFor || finished) && (
+                    <statusIcon.done
+                      className="me-1 inline size-4 text-muted-foreground"
+                      aria-hidden
+                    />
+                  )}
+                  {savedFor && t("work.savedFor", { name: savedFor })}
+                  {finished && (
+                    <span className={cn(savedFor && "block")}>
+                      {t(others.length > 0 ? "work.allTurnedInGraded" : "work.allGraded")}
+                    </span>
                   )}
                 </p>
+                {grades && finished && (
+                  <NextWork sectionId={sectionId} assignmentId={assignmentId} />
+                )}
                 {grades && !current.left && (
                   <DueDateForm
                     key={`due-${current.student.id}`}
@@ -308,18 +424,75 @@ export function GradePage({
   );
 }
 
-function StatusBadge({ entry }: { entry: QueueEntry }) {
+const StudentName = ({ entry: { student, left } }: { entry: QueueEntry }) => {
   const { t } = useTranslation();
-  const status = entry.result ? workStatus(entry.result) : "notSubmitted";
-  if (entry.result?.score != null)
-    return <span className="text-sm tabular-nums">{entry.result.score}</span>;
   return (
-    <Badge
-      variant={status === "missing" ? "destructive" : status === "submitted" ? "done" : "secondary"}
+    <span
+      className="min-w-0 truncate text-start large-text:min-w-24 large-text:whitespace-normal"
+      dir="auto"
     >
+      {student.familyName}, {student.givenName}
+      {left && <span className="ms-1 text-muted-foreground">· {t("work.left")}</span>}
+    </span>
+  );
+};
+
+/** What the teacher decided: a tick with the score, or missing or excused. Work that waits shows only if it is late. */
+function Mark({ entry: { result } }: { entry: QueueEntry }) {
+  const { t } = useTranslation();
+  if (!result) return null;
+  const status = workStatus(result);
+  if (result.score !== null)
+    return (
+      <span className="flex shrink-0 items-center gap-1 text-sm tabular-nums">
+        <statusIcon.done className="size-4 text-muted-foreground" aria-hidden />
+        <span className="sr-only">{t("work.status.graded")}</span>
+        {result.score}
+      </span>
+    );
+  if (status !== "missing" && status !== "excused" && status !== "late") return null;
+  return (
+    <Badge variant={status === "missing" ? "destructive" : "secondary"}>
       {status === "excused" && <statusIcon.info data-icon="inline-start" aria-hidden />}
       {t(`work.status.${status}`)}
     </Badge>
+  );
+}
+
+/** Shown once nobody here waits for a score: leads to the class's oldest work that does. */
+function NextWork({ sectionId, assignmentId }: { sectionId: SectionId; assignmentId: string }) {
+  const { t } = useTranslation();
+  const { today, school } = useMe();
+  const list = useAssignments(sectionId);
+  // Newest due first, so the oldest, the only ones that can be in a closed quarter, come last.
+  const work = list.data?.assignments
+    .filter((a) => a.waiting > 0 && a.assignment.lineItem.id !== assignmentId)
+    .toReversed();
+  const closed = useClosedGrades(sectionId, work?.[0]?.assignment.lineItem.gradingPeriodId);
+  if (!work)
+    return list.isError ? <QueryError kind={errorKind(list.error)} onRetry={list.refetch} /> : null;
+  const next = work.find(
+    (a) =>
+      closed?.mayChange ||
+      !periodClosed(school.gradingPeriods, a.assignment.lineItem.gradingPeriodId, today),
+  );
+  return (
+    <>
+      {next ? (
+        <Link
+          to="/classes/$sectionId/assignments/$assignmentId"
+          params={{ sectionId, assignmentId: next.assignment.lineItem.id }}
+          className={cn(
+            buttonVariants({ variant: "outline" }),
+            "h-auto min-h-8 max-w-full whitespace-normal",
+          )}
+        >
+          {t("work.nextWork", { title: next.assignment.lineItem.title, count: next.waiting })}
+        </Link>
+      ) : (
+        work.length === 0 && <p className="text-sm text-muted-foreground">{t("work.noNextWork")}</p>
+      )}
+    </>
   );
 }
 
@@ -402,10 +575,16 @@ function GradeForm({
   assignmentId,
   pointsPossible,
   mode,
+  posted,
   position,
   onPrevious,
   onNext,
+  typed,
+  onTyped,
+  onSaving,
   onSaved,
+  onDone,
+  onFailedAway,
   readOnly,
   closed,
 }: {
@@ -413,33 +592,63 @@ function GradeForm({
   assignmentId: string;
   pointsPossible: number;
   mode: SubmissionMode;
+  posted: boolean;
   position: string;
   onPrevious: (() => void) | undefined;
   onNext: (() => void) | undefined;
-  /** Who was just saved, or undefined while a save is under way. */
-  onSaved: (name: string | undefined) => void;
+  /** What was typed here before a failed save took the teacher to another student and back. */
+  typed: Typed | undefined;
+  onTyped: (typed: Typed) => void;
+  onSaving: () => void;
+  /** Saved while this student was still open; `scored` is false if the work still waits. */
+  onSaved: (scored: boolean) => void;
+  /** Saved, with nothing typed since: on to the next. */
+  onDone: () => void;
+  /** The save failed after the teacher had moved on. */
+  onFailedAway: (sent: Typed) => void;
   readOnly: boolean;
   closed: { period: string; endsOn: string } | undefined;
 }) {
   const { t } = useTranslation();
   const grade = useGrade();
   const files = useFiles();
-  const ids = { score: useId(), comment: useId(), mark: useId() };
+  const ids = {
+    score: useId(),
+    problem: useId(),
+    over: useId(),
+    comment: useId(),
+    readers: useId(),
+    mark: useId(),
+  };
   const scoreInput = useRef<HTMLInputElement>(null);
   const { student, submission, result } = entry;
   const marking = useMarkingQuiz();
-  const [score, setScore] = useState(result?.score == null ? "" : String(result.score));
+  const [score, setScore] = useState(
+    typed?.score ?? (result?.score == null ? "" : String(result.score)),
+  );
+  const [problem, setProblem] = useState<"scoreNeeded" | "scoreNotAllowed">();
   const draftKey = `grade-comment:${assignmentId}:${student.id}`;
   const [comment, setComment] = useDraft(draftKey, result?.comment);
   // Missing work that came in since is waiting for its score, so that score decides.
-  const [mark, setMark] = useState(() =>
-    markOf(result && result.score === null ? workStatus(result) : result?.status),
-  );
+  const savedMark = markOf(result && result.score === null ? workStatus(result) : result?.status);
+  const [mark, setMark] = useState(typed?.mark ?? savedMark);
   // The mark the teacher picked and hasn't saved: marking the quiz leaves that one.
   const picked = useRef<typeof mark>(undefined);
   const name = personName(student);
 
-  // Focus the score so a teacher can type, press Ctrl+Enter, and type the next one.
+  const changeScore = (next: string) => {
+    setScore(next);
+    setProblem(undefined);
+    onTyped({ score: next });
+  };
+  const refuse = (why: typeof problem) => {
+    setProblem(why);
+    scoreInput.current?.focus();
+  };
+  const over = Number(score) > pointsPossible;
+  const failed = grade.isError ? errorKind(grade.error) : grade.isIdle ? typed?.failed : undefined;
+
+  // Focus the score so a teacher can type, press Enter, and type the next one.
   // Not on a touch screen, where it opens the keyboard over the work and hides the phone's menu.
   useEffect(() => {
     if (!window.matchMedia("(pointer: coarse)").matches) scoreInput.current?.focus();
@@ -453,9 +662,20 @@ function GradeForm({
     e.preventDefault();
     if (readOnly || marking) return;
     const value = score.trim() === "" ? null : Number(score);
-    if (value !== null && !(value >= 0)) return;
-    onSaved(undefined);
+    if (value !== null && !(value >= 0)) {
+      refuse("scoreNotAllowed");
+      return;
+    }
+    // Enter on an empty box would leave this work without a score.
+    const undecided = !result || !isDecided(result);
+    if (undecided && value === null && mark === savedMark && comment === (result?.comment ?? "")) {
+      refuse("scoreNeeded");
+      return;
+    }
+    onSaving();
+    // Neither is set when the teacher has gone to another student before the answer.
     let mounted = false;
+    let told = false;
     saveWithDraft({ [draftKey]: comment }, () =>
       grade.mutateAsync(
         {
@@ -471,15 +691,27 @@ function GradeForm({
           onSuccess: () => {
             mounted = true;
             if (picked.current === mark) picked.current = undefined;
-            onSaved(name);
+            onSaved(value !== null || mark === "missing" || mark === "excused");
+          },
+          onError: () => {
+            told = true;
           },
         },
       ),
     ).then(
       // A comment changed since the press stays open, so it can be saved too.
-      ({ draftUnchanged }) => mounted && draftUnchanged && onNext?.(),
-      // The form shows a failed save from `grade.isError`.
-      () => {},
+      ({ draftUnchanged }) => {
+        if (mounted && draftUnchanged) onDone();
+      },
+      // An open form shows a failed save from `grade.isError`.
+      (error: unknown) => {
+        if (!told)
+          onFailedAway({
+            score,
+            mark,
+            failed: errorKind(error) === "periodClosed" ? "periodClosed" : "other",
+          });
+      },
     );
   };
 
@@ -535,22 +767,26 @@ function GradeForm({
           studentId={student.id}
           readOnly={readOnly}
           closed={closed && { ...closed, score: result?.score ?? null }}
-          onScore={(points) => setScore(String(points))}
-          onStatus={(status) => !picked.current && setMark(markOf(status))}
+          onScore={(points) => changeScore(String(points))}
+          onStatus={(status) => {
+            if (picked.current) return;
+            setMark(markOf(status));
+            onTyped({ mark: markOf(status) });
+          }}
         />
       )}
       {!readOnly && mode !== "quiz" && (
         <RubricGrading
           assignmentId={assignmentId}
           studentId={student.id}
-          onScore={(points) => setScore(String(points))}
+          onScore={(points) => changeScore(String(points))}
         />
       )}
 
       <fieldset disabled={readOnly} className="contents">
         <FieldGroup>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
+            <Field data-invalid={problem ? true : undefined}>
               <FieldLabel htmlFor={ids.score}>{t("work.score")}</FieldLabel>
               <div className="flex items-center gap-2">
                 <Input
@@ -561,13 +797,29 @@ function GradeForm({
                   min={0}
                   step="any"
                   value={score}
-                  onChange={(e) => setScore(e.target.value)}
+                  aria-invalid={problem ? true : undefined}
+                  aria-describedby={
+                    [problem && ids.problem, over && ids.over].filter(Boolean).join(" ") ||
+                    undefined
+                  }
+                  // Said beside the box in the reader's language, not in the browser's own bubble.
+                  onInvalid={(e) => {
+                    e.preventDefault();
+                    refuse("scoreNotAllowed");
+                  }}
+                  onChange={(e) => changeScore(e.target.value)}
                   className="w-24 text-lg tabular-nums"
                 />
                 <span className="text-sm text-muted-foreground">
                   {t("work.outOf", { points: pointsPossible })}
                 </span>
               </div>
+              {problem && <FieldError id={ids.problem}>{t(`work.${problem}`)}</FieldError>}
+              {over && (
+                <FieldDescription id={ids.over} aria-live="polite">
+                  {t("work.extraCredit", { points: pointsPossible })}
+                </FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel htmlFor={ids.mark}>{t("work.markAs")}</FieldLabel>
@@ -577,7 +829,12 @@ function GradeForm({
                   ...marks.map((m) => ({ value: m, label: t(`work.status.${m}`) })),
                 ]}
                 value={mark}
-                onValueChange={(v) => setMark((picked.current = markOf(v)))}
+                onValueChange={(v) => {
+                  const next = (picked.current = markOf(v));
+                  setMark(next);
+                  setProblem(undefined);
+                  onTyped({ mark: next });
+                }}
               >
                 <SelectTrigger id={ids.mark} className="w-full">
                   <SelectValue />
@@ -599,15 +856,21 @@ function GradeForm({
               id={ids.comment}
               dir="auto"
               rows={3}
+              aria-describedby={ids.readers}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
+            <FieldDescription id={ids.readers}>
+              {t(posted ? "work.commentReaders" : "work.commentReadersLater", {
+                name: firstName(student),
+              })}
+            </FieldDescription>
           </Field>
         </FieldGroup>
       </fieldset>
-      {grade.isError && (
+      {failed && (
         <ErrorText>
-          {t(errorKind(grade.error) === "periodClosed" ? "errors.periodClosed" : "work.notGraded")}
+          {t(failed === "periodClosed" ? "errors.periodClosed" : "work.notGraded")}
         </ErrorText>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

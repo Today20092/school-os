@@ -446,17 +446,17 @@ test("the grading page keeps what the teacher put in, when a save or its refresh
   await score.fill("7");
   await pick("Missing");
   const refetch = page.waitForResponse(queue);
-  await page.getByRole("button", { name: "Hold scores" }).click();
+  await page.getByRole("button", { name: "When I post them" }).click();
   await refetch;
   await expect(page.getByRole("button", { name: `${f.name}, Layth` })).toContainText("5");
   await holds("7", "Missing");
 
   // Another student has their own, and coming back starts from what is saved.
-  await page.getByRole("button", { name: "Previous student" }).click();
+  await page.getByRole("button", { name: `A${f.name}, Amal` }).click();
   const other = page.getByRole("form", { name: `Amal A${f.name}` });
   await expect(other.getByRole("spinbutton", { name: "Score" })).toHaveValue("");
   await expect(other.getByRole("combobox", { name: "Mark as" })).toHaveText("From the score");
-  await page.getByRole("button", { name: "Next student" }).click();
+  await page.getByRole("button", { name: `${f.name}, Layth` }).click();
   await holds("5", "From the score");
 });
 

@@ -3,7 +3,7 @@
 // on PostgreSQL seeded with the fake school, one school per test file (issue 305). Like the server's
 // suites, these need PostgreSQL: wrap a file's tests in `describeServer`, which skips with SKIP_DB_TESTS=1.
 // The helpers below find things by what a person sees (text, labels, button names), not by markup.
-import { type ApiClient } from "@school-os/contract";
+import { type ApiClient, type SectionId } from "@school-os/contract";
 import { ApiProvider, createApiUtils } from "@school-os/contract/react";
 import { toast, Toaster } from "@school-os/ui/components/toast";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -155,6 +155,24 @@ export function fakeSchool(viewerId: string = DEMO.teacher) {
     onSent: () => sent.refresh(),
   });
   return { client, queue, network, sent, viewAs: (id: string) => (viewer = id) };
+}
+
+/** New homework on paper in a class, which nobody can turn in online: every student is there to grade. */
+export async function paperWork({ client }: { client: ApiClient }, sectionId: SectionId) {
+  const { assignments } = client;
+  const { categories } = await assignments.list({ sectionId });
+  const { lineItem } = await assignments.save({
+    sectionId,
+    categoryId: categories[0]?.id ?? "",
+    title: "On paper",
+    kind: "homework",
+    description: "",
+    dueAt: "2026-12-14T15:00:00",
+    pointsPossible: 10,
+    submission: "paper",
+    attachments: [],
+  });
+  return lineItem.id;
 }
 
 export async function renderApp(

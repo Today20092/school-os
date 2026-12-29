@@ -12,7 +12,7 @@ The teacher posts a question for the class. Students answer it, and they can rep
 4. If you want each student to answer before they see other answers, tick **Students post their answer before they see others' replies**.
 5. To put the discussion in the gradebook, tick **Graded**. Then choose the category, the points and the due date.
 
-When a discussion is graded, a student's answer counts as their work. Grade it like other work: see [How do I enter grades?](/enter-grades/). Students and parents see the scores of a graded discussion at once. To hide them, choose **Hold scores** in the grading view.
+When a discussion is graded, a student's answer counts as their work. Grade it like other work: see [How do I enter grades?](/enter-grades/). Students and parents see the scores of a graded discussion at once. To hide them, choose **When I post them** in the grading view.
 
 ## Students
 

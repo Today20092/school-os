@@ -13,18 +13,25 @@ The gradebook shows only work that is already due, with the newest first.
 ## Grade one assignment
 
 1. In the class, open **Assignments**.
-2. Choose **Grade** on the assignment.
-3. Enter the score for a student, then choose **Save and next**.
+2. Choose the assignment. It opens on the first student whose work waits for a score.
+3. Type the score and press **Enter**, or choose **Save and next**. The next student who waits opens.
+4. To write a comment, use the box below the score. **Enter** adds a line there, and **Ctrl+Enter** saves. The student and their parents can read it once the scores are posted.
+
+After the last one, the page says so and offers the next work to grade in this class.
+
+Students who turned in nothing are named at the top, under **Nothing turned in**. Choose a name to give a score, mark the student excused or change their due date. You go through every student when the work is on paper, or when there is nothing to turn in.
+
+The score must be 0 or more. A score above the points counts as extra credit.
 
 ## Let students and parents see the scores
 
 Students and parents can't see the scores of a new assignment until you post them. Until then, its column in the gradebook says **Held from families**.
 
 1. In the gradebook, choose **Post scores** at the top of the column. It opens the assignment. You can also open it from **Assignments**.
-2. Check the scores, then choose **Post scores** there.
-3. To hide the scores again, choose **Hold scores**.
+2. Check the scores, then choose **Post scores** there. It says how many students' scores will show. Choose **Post scores** again.
+3. To hide the scores again, choose **When I post them**.
 
-You can still change a score after you post it.
+After you post, each new score shows as soon as you save it. You can still change a score.
 
 ## See how an average is worked out
 

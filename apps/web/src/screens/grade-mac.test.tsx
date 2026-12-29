@@ -9,6 +9,7 @@ import {
   fakeSchool,
   findField,
   findText,
+  paperWork,
   renderApp,
   type,
 } from "../testing/app.tsx";
@@ -20,9 +21,7 @@ describeServer("grading on a Mac", () => {
   it("saves with Ctrl+Enter and with Command+Enter", async () => {
     const school = fakeSchool(DEMO.teacher);
     const [section] = await school.client.core.sections({});
-    const list = await school.client.assignments.list({ sectionId: section!.id });
-    const online = list.assignments.find((a) => a.assignment.submission === "online")!;
-    const assignmentId = online.assignment.lineItem.id;
+    const assignmentId = await paperWork(school, section!.id);
     const { entries } = await school.client.assignments.queue({ assignmentId });
     await renderApp(`/classes/${section!.id}/assignments/${assignmentId}`, school);
     const save = async (score: string, init: KeyboardEventInit) => {

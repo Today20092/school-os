@@ -24,6 +24,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 0,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -45,6 +46,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 2,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -66,6 +68,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 0,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -87,6 +90,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 3,
+      "waiting": 3,
     },
     {
       "assignment": {
@@ -108,6 +112,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 4,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -129,6 +134,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 4,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -151,6 +157,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 3,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -172,6 +179,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 4,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -193,6 +201,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 4,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -214,6 +223,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 3,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -235,6 +245,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 4,
+      "waiting": 0,
     },
     {
       "assignment": {
@@ -256,6 +267,7 @@ exports[`server on PostgreSQL > assignments (issue 128) > lists a class's seeded
         "submission": "online",
       },
       "turnedIn": 4,
+      "waiting": 0,
     },
   ],
   "categories": [

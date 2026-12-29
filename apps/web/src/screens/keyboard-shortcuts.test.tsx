@@ -8,6 +8,7 @@ import {
   fakeSchool,
   findButton,
   findText,
+  paperWork,
   renderApp,
   waitFor,
 } from "../testing/app.tsx";
@@ -63,10 +64,9 @@ describeServer("single-key shortcuts (issue 475)", () => {
   it("? lists the grade screen's shortcuts there, and not on Home", async () => {
     const school = fakeSchool(DEMO.teacher);
     const [section] = await school.client.core.sections({});
-    const list = await school.client.assignments.list({ sectionId: section!.id });
-    const online = list.assignments.find((a) => a.assignment.submission === "online")!;
+    const assignmentId = await paperWork(school, section!.id);
     const { router } = await renderApp(
-      `/classes/${section!.id}/assignments/${online.assignment.lineItem.id}`,
+      `/classes/${section!.id}/assignments/${assignmentId}`,
       school,
     );
     await findText(/1 \/ \d+/);

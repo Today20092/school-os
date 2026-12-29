@@ -265,6 +265,9 @@ export async function todoFor(context: SignedIn, input: { studentId: PersonId })
   });
 }
 
+/** `dueAtFor` in SQL, as a day: each student's own date, or the class's (issue 197). */
+const dueDaySql = sql`left(coalesce(${t.dueDate.dueAt}, ${t.lineItem.dueAt}), 10)`;
+
 /** Work in the viewer's classes waiting to be graded (assignments.toGrade, home.teacher). */
 export async function toGradeFor(context: SignedIn) {
   const { db } = context;
@@ -287,8 +290,7 @@ export async function toGradeFor(context: SignedIn) {
         isNull(t.result.score),
         // Nobody waits on work from a student who left (issue 947).
         sql`exists (select 1 from ${t.person} where ${t.person.id} = ${t.result.studentId} and ${atSchool(today)})`,
-        // dueAtFor in SQL: each student's own date, or the class's (issue 197).
-        sql`left(coalesce(${t.dueDate.dueAt}, ${t.lineItem.dueAt}), 10) <= ${today}`,
+        sql`${dueDaySql} <= ${today}`,
       ),
     )
     .groupBy(t.lineItem.id);
@@ -331,22 +333,31 @@ export const assignments = {
         .where(enrolled),
       // Only students on today's register count, so "turned in" never exceeds the class size.
       db
-        .select({ id: t.result.lineItemId, n: sql<number>`count(*)::int` })
+        .select({
+          id: t.result.lineItemId,
+          turnedIn: sql<number>`count(*)::int`,
+          waiting: sql<number>`(count(*) filter (where ${t.result.score} is null and ${dueDaySql} <= ${today}))::int`,
+        })
         .from(t.result)
         .innerJoin(t.lineItem, eq(t.lineItem.id, t.result.lineItemId))
         .innerJoin(t.sectionMember, and(eq(t.sectionMember.personId, t.result.studentId), enrolled))
+        .leftJoin(
+          t.dueDate,
+          and(eq(t.dueDate.lineItemId, t.lineItem.id), eq(t.dueDate.studentId, t.result.studentId)),
+        )
         .where(
           and(eq(t.lineItem.sectionId, input.sectionId), inArray(workStatusSql, [...TURNED_IN])),
         )
         .groupBy(t.result.lineItemId),
     ]);
-    const done = new Map(counts.map((c) => [c.id, c.n]));
+    const done = new Map(counts.map((c) => [c.id, c]));
     return {
       categories,
       students: students?.n ?? 0,
       assignments: items.map((row) => ({
         assignment: toAssignment(row),
-        turnedIn: done.get(row.id) ?? 0,
+        turnedIn: done.get(row.id)?.turnedIn ?? 0,
+        waiting: done.get(row.id)?.waiting ?? 0,
       })),
     };
   }),

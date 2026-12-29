@@ -49,7 +49,8 @@ export const assignmentsProcedures = {
     .route({
       method: "GET",
       path: "/sections/{sectionId}/assignments",
-      summary: "A class's assignments, newest due first, with how many students turned each in",
+      summary:
+        "A class's assignments, newest due first, with how many students turned each in and how many still wait for a score",
     })
     .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
     .input(BySection)
@@ -57,7 +58,14 @@ export const assignmentsProcedures = {
       z.object({
         categories: z.array(Category),
         students: z.number().int(),
-        assignments: z.array(z.object({ assignment: Assignment, turnedIn: z.number().int() })),
+        assignments: z.array(
+          z.object({
+            assignment: Assignment,
+            turnedIn: z.number().int(),
+            /** Turned in and due, with no score yet. */
+            waiting: z.number().int(),
+          }),
+        ),
       }),
     ),
   get: api

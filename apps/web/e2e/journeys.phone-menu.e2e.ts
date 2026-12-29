@@ -203,7 +203,9 @@ test("on a phone a page's main button sits above the menu, and grading keeps the
   const section = href?.split("?")[0]?.split("/").slice(0, 3).join("/") ?? "";
   await open(page, `${section}/assignments`);
   await above(main.getByRole("button", { name: "New assignment" }));
-  await main.locator('a[href*="/assignments/"]').first().click();
+  // Work someone turned in: grading opens on nobody while there is none (issue 788).
+  const turnedIn = main.getByRole("listitem").filter({ hasText: /[1-9]\d* of \d+ turned in/ });
+  await turnedIn.first().locator('a[href*="/assignments/"]').first().click();
   const score = main.getByRole("textbox", { name: /Score/ }).or(main.getByRole("spinbutton"));
   await expect(score.first()).toBeVisible();
   await expect(score.first()).not.toBeFocused();

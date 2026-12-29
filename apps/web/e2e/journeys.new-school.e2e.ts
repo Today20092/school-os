@@ -10,7 +10,7 @@ import {
   STAFF,
   STUDENTS,
 } from "./import-files.ts";
-import { open, test, toast } from "./people.ts";
+import { open, postScores, test, toast } from "./people.ts";
 
 // A new school moves in, works for a day and takes its grades out again (issue 873). It is a school of
 // its own on another host name (apps/server/src/admin/seed-new-school.ts), with only a Principal in it. Its
@@ -120,8 +120,7 @@ test("a school with only a Principal moves in from files, teaches a day and take
   // Families see the scores once they are posted.
   await open(teacher, `/classes/${section?.id}/assignments`);
   await hers.getByRole("link", { name: NEW_WORK }).first().click();
-  await teacher.getByRole("button", { name: "Post scores" }).click();
-  await expect(teacher.getByText(/^Scores are posted\./)).toBeVisible();
+  await postScores(teacher);
 
   // Maryam's parent sees the absence and the grade.
   const huda = await as(maryam.parentId);

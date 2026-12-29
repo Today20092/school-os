@@ -268,7 +268,7 @@ test.describe("gradebook by pointer", () => {
         });
 });
 
-test("fast grading: Ctrl+Enter saves and moves to the next student", async ({ page }) => {
+test("fast grading: Enter in the score saves and opens the next student", async ({ page }) => {
   await open(page, teacher);
   await tabTo(page, page.getByRole("button", { name: /^Show all/ }), 200);
   await page.keyboard.press("Enter");
@@ -280,12 +280,12 @@ test("fast grading: Ctrl+Enter saves and moves to the next student", async ({ pa
   const graded = Number(/(\d+) of/.exec((await progress.textContent()) ?? "")?.[1]);
   const score = page.getByRole("spinbutton", { name: "Score" });
   for (let i = 0; i < 2; i++) {
-    // The score has focus on arrival, so a teacher types, presses Ctrl+Enter, and types again.
+    // The score has focus on arrival, so a teacher types, presses Enter, and types again.
     await expect(score).toBeFocused();
     const student = await page.locator("main form h3").textContent();
     await page.keyboard.type(String(14 + i));
-    await page.keyboard.press("ControlOrMeta+Enter");
-    await expect(progress).toContainText(`${graded + i + 1} of 4 graded`);
+    await page.keyboard.press("Enter");
+    await expect(progress).toContainText(`${graded + i + 1} of 3 graded`);
     await expect(page.locator("main form h3")).not.toHaveText(student ?? "");
   }
 });

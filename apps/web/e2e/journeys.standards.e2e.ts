@@ -297,6 +297,11 @@ test("a teacher and the principal see what a class has assessed, taught, planned
   await row(teacher, congruence).getByRole("link", { name: assessed }).click();
   await expect(teacher.getByRole("heading", { name: new RegExp(assessed) })).toBeVisible();
   const gradingPage = teacher.url();
+  await teacher
+    .getByRole("navigation", { name: "Nothing turned in" })
+    .getByRole("button")
+    .first()
+    .click();
   await teacher.getByRole("spinbutton", { name: "Score" }).fill("8");
   await teacher.getByRole("button", { name: "Save and next" }).click();
   await expect(teacher.getByText(/\b1 of \d+/).first()).toBeVisible();

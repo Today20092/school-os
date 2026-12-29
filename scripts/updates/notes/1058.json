@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-28",
+  "kind": "improved",
+  "en": {
+    "title": "Grade turned-in work without searching for it",
+    "detail": "Grading opens on the first student whose work waits for a score. Type the score and press Enter to open the next. Students who turned in nothing are named at the top, and showing scores to families asks first."
+  },
+  "ar": {
+    "title": "تصحيح ما سُلِّم دون البحث عنه",
+    "detail": "يُفتح التصحيح على أول طالب ينتظر عمله درجة. اكتب الدرجة واضغط Enter ليُفتح التالي. وتظهر أسماء من لم يسلّموا شيئًا في الأعلى، ويسألك النظام قبل إظهار الدرجات للعائلات."
+  }
+}

@@ -825,7 +825,15 @@ export async function recordQuizScore(
   const closed = periodOver && !input.grader;
   const prev = (await lockResults(tx, input.schoolId, [input])).get(cellOf(input));
   if (prev && !input.grader)
-    await tx.update(t.result).set({ handedInSince: true }).where(eq(t.result.id, prev.id));
+    await tx
+      .update(t.result)
+      // Excused stays excused below, so the time is kept here: it says the quiz was taken. A score keeps
+      // the time of the attempt it was given for.
+      .set({
+        handedInSince: true,
+        ...(prev.status === "excused" && prev.score === null && { submittedAt: input.submittedAt }),
+      })
+      .where(eq(t.result.id, prev.id));
   const typed = prev && prev.score !== null && prev.score !== input.placed;
   if (typed || prev?.status === "excused") return null;
   const { submittedAt } = input;

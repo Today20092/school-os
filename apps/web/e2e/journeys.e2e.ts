@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { ThreadWithPeople } from "@school-os/contract";
+import { postScores } from "./people.ts";
 import { signIn } from "./sign-in.ts";
 import { slowFrames } from "./slow-frames.ts";
 
@@ -250,12 +251,9 @@ test("grade loop: held work, turned in, graded with a rubric, posted, seen by th
   await expect(criterion.getByRole("radio", { name: /^Clear/ })).toBeChecked();
   await expect(page.getByRole("spinbutton", { name: "Score" })).toHaveValue("10");
   await page.getByRole("button", { name: "Save and next" }).click();
-  // Saving moves on to the next student; the count shows this one was graded.
-  await expect(page.getByText(/· 1 of \d+ graded$/)).toBeVisible();
-  await page.getByRole("button", { name: "Post scores" }).click();
-  await expect(
-    page.getByText("Scores are posted. Students and parents can see them."),
-  ).toBeVisible();
+  // The only one who turned it in; the count shows this one was graded.
+  await expect(page.getByText(/· 1 of 1 graded$/)).toBeVisible();
+  await postScores(page);
 
   // Parent: now sees the score.
   await viewAs(page, parent);
@@ -4578,7 +4576,10 @@ test("palette commands: Arabic keywords match with harakat and either alef", asy
 
 test("palette commands: step through students while grading", async ({ page }) => {
   await start(page, "staff-math");
-  await go(page, "/classes/section-49/assignments/section-49-item-10");
+  // On paper, so the whole class is there to step through.
+  await openClass(page, "Assignments");
+  const onPaper = { type: "Homework", handIn: "On paper in class" };
+  await newAssignment(page, "Journey: step through students", onPaper);
   await expect(page.getByText(/^1 \/ \d+$/)).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog");
@@ -4589,14 +4590,15 @@ test("palette commands: step through students while grading", async ({ page }) =
   await dialog.getByRole("option", { name: /Previous student/ }).click();
   await expect(page.getByText(/^1 \/ \d+$/)).toBeVisible();
   const score = page.getByRole("spinbutton", { name: "Score" });
-  const nextScore = (await score.inputValue()) === "7" ? "8" : "7";
-  await score.fill(nextScore);
+  await score.fill("7");
   await page.keyboard.press("ControlOrMeta+k");
   await dialog.getByRole("option", { name: /Save and next/ }).click();
   await expect(page.getByText(/^2 \/ \d+$/)).toBeVisible();
+  // Opened again, it starts on the first who still waits.
   await page.reload();
-  await expect(page.getByText(/^1 \/ \d+$/)).toBeVisible();
-  await expect(score).toHaveValue(nextScore);
+  await expect(page.getByText(/^2 \/ \d+$/)).toBeVisible();
+  await page.getByRole("button", { name: "Previous student" }).click();
+  await expect(score).toHaveValue("7");
 });
 
 test("palette commands: add an event from Calendar", async ({ page }) => {

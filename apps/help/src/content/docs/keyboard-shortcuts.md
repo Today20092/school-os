@@ -11,7 +11,7 @@ These work on every screen:
 - **?** lists the shortcuts.
 - **G** then a letter goes to a screen: **G** then **H** for Home, **C** for Classes, **M** for Messages, **L** for Calendar. Press the second key within a second or so.
 
-Some screens have their own. On the grading screen, **Alt+Down** and **Alt+Up** move between students, and **Ctrl+Enter** saves and moves on.
+Some screens have their own. On the grading screen, **Alt+Down** and **Alt+Up** move between students, **Enter** in the score saves and opens the next student, and **Ctrl+Enter** does the same from the comment.
 
 Shortcuts never type into a box you are writing in. **?** and the **G** keys do nothing while you type.
 

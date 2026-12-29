@@ -200,6 +200,12 @@ export function gradeWorkings(...book: Parameters<typeof workOut>): GradeWorking
 
 /** Values of `workStatus` that count as handed in for a class's "turned in" count. */
 export const TURNED_IN = ["submitted", "graded", "late"] as const satisfies Result["status"][];
+export const isTurnedIn = (r: Pick<Result, "status" | "handedInSince">) =>
+  TURNED_IN.some((s) => s === workStatus(r));
+
+/** The teacher is done with this work for now: it has a score, or is marked missing or excused. */
+export const isDecided = (r: Pick<Result, "score" | "status" | "handedInSince">) =>
+  r.score !== null || ["missing", "excused"].includes(workStatus(r));
 
 /**
  * The status a hand-in leaves: graded or excused work keeps its status, otherwise it is late once

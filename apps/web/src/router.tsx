@@ -518,7 +518,8 @@ const gradeRoute = createRoute({
   path: "/assignments/$assignmentId",
   component: showing(GradePage, function Grade() {
     const { sectionId, assignmentId } = gradeRoute.useParams();
-    return <GradePage sectionId={sectionId} assignmentId={assignmentId} />;
+    // Its own page for each piece of work: "the next work to grade" starts on that work's first student.
+    return <GradePage key={assignmentId} sectionId={sectionId} assignmentId={assignmentId} />;
   }),
 });
 

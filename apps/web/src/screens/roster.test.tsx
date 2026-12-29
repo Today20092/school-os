@@ -10,6 +10,7 @@ import {
   findButton,
   findField,
   findText,
+  paperWork,
   queryText,
   renderApp,
   type,
@@ -22,6 +23,12 @@ async function teacherClass() {
   const list = await school.client.assignments.list({ sectionId: section!.id });
   const online = list.assignments.find((a) => a.assignment.submission === "online")!;
   return { school, sectionId: section!.id, assignmentId: online.assignment.lineItem.id };
+}
+
+/** Work on paper, so grading goes through the whole class. */
+async function onPaper() {
+  const { school, sectionId } = await teacherClass();
+  return { school, sectionId, assignmentId: await paperWork(school, sectionId) };
 }
 
 const described = (field: HTMLElement) =>
@@ -101,7 +108,7 @@ describeServer("the assignment form in Arabic", () => {
 
 describeServer("grading one assignment", () => {
   it("saves a score, moves to the next student, and still says who was saved", async () => {
-    const { school, sectionId, assignmentId } = await teacherClass();
+    const { school, sectionId, assignmentId } = await onPaper();
     const { entries } = await school.client.assignments.queue({ assignmentId });
     const [first, second] = entries.map((e) => personName(e.student));
     await renderApp(`/classes/${sectionId}/assignments/${assignmentId}`, school);
@@ -120,12 +127,33 @@ describeServer("grading one assignment", () => {
     expect(after[0]?.result?.score).toBe(7);
   });
 
+  it("says when no other work that is due waits for a score", async () => {
+    const { school, sectionId } = await teacherClass();
+    const { assignments } = school.client;
+    const waiting = (await assignments.list({ sectionId })).assignments.filter(
+      (a) => a.waiting > 0,
+    );
+    const ids = waiting.map((a) => a.assignment.lineItem.id);
+    for (const assignmentId of ids)
+      for (const { student, result } of (await assignments.queue({ assignmentId })).entries)
+        if (result?.score === null)
+          await assignments.grade({ assignmentId, studentId: student.id, score: 5 });
+    expect(ids).not.toEqual([]);
+    await renderApp(`/classes/${sectionId}/assignments/${ids[0]}`, school);
+
+    await findText("No other turned-in work that is due in this class is waiting for a score.");
+    expect(queryText("Next: ")).toBeFalsy();
+  });
+
   it("gives one student their own due date, and takes it back", async () => {
     const { school, sectionId, assignmentId } = await teacherClass();
     const { entries } = await school.client.assignments.queue({ assignmentId });
     const name = personName(entries[0]!.student);
     await renderApp(`/classes/${sectionId}/assignments/${assignmentId}`, school);
 
+    // Nobody turned this in, so they are among the names above the form.
+    const { familyName, givenName } = entries[0]!.student;
+    await click(await findButton(`${familyName}, ${givenName}`));
     await type(await findField(`Due date for ${name}`), "2026-12-30T08:00");
     await click(await findButton("Save date"));
     await findText("Due date saved");
@@ -141,7 +169,7 @@ describeServer("grading one assignment", () => {
 
   // The old window listeners kept stepping and saving under the Edit dialog (issue 472).
   it("moves with Alt+Down, and its shortcuts pause while a dialog is open", async () => {
-    const { school, sectionId, assignmentId } = await teacherClass();
+    const { school, sectionId, assignmentId } = await onPaper();
     const { entries } = await school.client.assignments.queue({ assignmentId });
     await renderApp(`/classes/${sectionId}/assignments/${assignmentId}`, school);
     const press = (init: KeyboardEventInit) =>

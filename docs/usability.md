@@ -26,15 +26,15 @@ Rows for the other tasks (role homes, attendance, grades, imports, alerts, expor
 | `student-todo` | Student (Abdur-Rahman) | Read "Needs you", open its first item | The item's page opens | 1 | 10 |
 | `message-reply` | Teacher (Sara Mansour) | Open a new message from home, type a reply, send | The reply shows in the conversation | 3 | 30 |
 | `staff-cover` | Teacher (Sara Mansour) | Start a staff message from Home, find Grade 6, check the six names and ask for lunch cover | “Sent” appears and Home stays open | 6 | 30 |
-| `grading` | Teacher (Sara Mansour) | Open the grading row on Home (the oldest work); then for each of 4 students type a score and save | "4 of 4 graded", without leaving the grading screen | 11 | 60 |
+| `grading` | Teacher (Sara Mansour) | Open the grading row on Home (the oldest work); then for each of the 3 students who took it type a score and save | "3 of 3 graded", without leaving the grading screen | 9 | 60 |
 
 The seconds are for a person. The check holds the automated run to the same limit, so a slow page load or a stuck screen fails it, but a machine is always faster, so the seconds still need a real person with a stopwatch. A typed entry counts as one interaction however long the text is.
 
 What the counts show today:
 
-- Grading is 2 clicks to reach the screen ("Show all", then the grading row on Home, which opens the oldest work), then 2 per student (score, "Save and next"; Ctrl+Enter also saves).
+- Grading is 2 clicks to reach the screen ("Show all", then the grading row on Home, which opens the oldest work), then 2 per student (score, "Save and next"; Enter in the score also saves).
 - Attendance starts everyone as present, so a class with no absences is 2 clicks.
-- The first run caught a real break: on the grading screen the "Saved for …" toast covered "Save and next", at 1280 px and partly at 320 px, so the next save could not be clicked. That toast is gone; the progress line ("2 of 4 graded") now announces each save to screen readers, and the screen moves to the next student.
+- The first run caught a real break: on the grading screen the "Saved for …" toast covered "Save and next", at 1280 px and partly at 320 px, so the next save could not be clicked. That toast is gone; the progress line ("2 of 3 graded") now announces each save to screen readers, and the screen moves to the next student.
 
 Run it:
 

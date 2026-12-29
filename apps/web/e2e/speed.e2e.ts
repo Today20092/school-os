@@ -142,12 +142,12 @@ flow("grading", "staff-math", async (page, act) => {
   const [, graded, total] = (/(\d+) of (\d+)/.exec((await progress.textContent()) ?? "") ?? []).map(
     Number,
   );
-  expect(total, "the quiz has students to grade").toBe(4);
-  for (let i = 0; i < 4; i++) {
+  expect(total, "students who took the quiz").toBe(3);
+  for (let i = 0; i < 3; i++) {
     await act.fill(page.getByRole("spinbutton", { name: "Score" }), String(14 + i));
     await act.click(page.getByRole("button", { name: "Save and next" }));
     // The run's other width may have graded them on the server already; regrading keeps the count.
-    await expect(progress).toContainText(`${Math.max(i + 1, graded ?? 0)} of 4 graded`);
+    await expect(progress).toContainText(`${Math.max(i + 1, graded ?? 0)} of 3 graded`);
   }
   await expect(page).toHaveURL(/\/assignments\/[^/]+$/);
 });

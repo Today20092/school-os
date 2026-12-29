@@ -241,7 +241,7 @@ Modules are listed in the order the [roadmap](roadmap.md) proposes to build them
 | Grading scale | The school sets its letter grades and their cut-offs. | A | Canvas, School Pro, Classroom (paid) | pilot | Planned |
 | Grades by quarter | Grades add up separately for each grading period. A closed one keeps the grading rules it had when its class's rules change later. | T, A | Canvas, School Pro, Classroom (paid) | pilot | Working |
 | Missing, late and excused | The teacher marks work missing, late or excused. | T | Canvas, Classroom | pilot | Working |
-| Post when ready | Families can see saved scores on a posted assignment. To keep scores private, choose “Hold scores” on the assignment before entering them, then “Post scores” when ready. | T | Canvas | pilot | Working |
+| Post when ready | Families can see saved scores on a posted assignment. New work starts private. On the assignment, the teacher chooses whether students and parents see scores “Right away” or “When I post them”; showing them first says how many will show. | T | Canvas | pilot | Working |
 | Live grades for families | Parents and students in grades 6–12 see grades as soon as they are posted. | P, 612 | Canvas, School Pro | pilot | Working |
 | Grade export | A teacher can download class scores as a CSV file from the gradebook. This is separate from the OneRoster class lists. | T, A | Classroom | pilot | Working |
 | Final grade override | The teacher sets a final grade that differs from the calculated one. | T | Canvas | beta | Working |

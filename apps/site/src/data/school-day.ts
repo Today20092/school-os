@@ -52,7 +52,7 @@ export const schoolDay = [
     time: "3:15 pm",
     label: "Grading",
     title: "Give Abdur-Rahman a score",
-    task: "Use the student arrows to find Abdur-Rahman (4 of 6). Enter 9 in Score and choose Save and next. Now his parent can see the grade.",
+    task: "Use the student arrows to find Abdur-Rahman (4 of 5). Type 9 in Score and press Enter. Now his parent can see the grade.",
     role: "teacher",
     path: `classes/section-36/assignments/${ratios}?as=staff-math`,
   },

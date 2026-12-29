@@ -8,7 +8,7 @@ import {
   importClassWithTeacher,
   STUDENTS,
 } from "./import-files.ts";
-import { open, test, toast } from "./people.ts";
+import { holdScores, open, postScores, test, toast } from "./people.ts";
 
 // New work starts with its scores held, and the gradebook says so where they are typed (issue 918).
 // The class, its teacher, student and parent are this test's own. The fake school's today is Dec 9:
@@ -99,8 +99,7 @@ test("a teacher grades in the gradebook, sees that families can't, and posts fro
   // From the column to the page that posts, and back to a column with nothing to say.
   await post(teacher, "Mosaic").click();
   await expect(teacher.getByText(/^Scores are held\./)).toBeVisible();
-  await teacher.getByRole("button", { name: "Post scores" }).click();
-  await expect(teacher.getByText(/^Scores are posted\./)).toBeVisible();
+  await postScores(teacher);
   // Back, while the gradebook can't refresh: it says so, and still doesn't call posted scores held.
   const refresh = "**/rpc/gradebook/section*";
   const failed = teacher.getByText("What you see below may be out of date.");
@@ -123,8 +122,7 @@ test("a teacher grades in the gradebook, sees that families can't, and posts fro
   // Held again, the column says so again, even when it can't refresh.
   await teacher.getByRole("link", { name: "Assignments", exact: true }).click();
   await teacher.getByRole("link", { name: "Mosaic" }).first().click();
-  await teacher.getByRole("button", { name: "Hold scores" }).click();
-  await expect(teacher.getByText(/^Scores are held\./)).toBeVisible();
+  await holdScores(teacher);
   await teacher.route(refresh, (route) => route.fulfill({ status: 500 }));
   await teacher.goBack();
   await teacher.goBack();
@@ -147,8 +145,7 @@ test("a teacher grades in the gradebook, sees that families can't, and posts fro
   await expect(column(principal, "Sketch")).not.toContainText("Held from families");
   await open(principal, `/classes/${sectionId}/assignments`);
   await principal.getByRole("link", { name: "Sketch" }).first().click();
-  await principal.getByRole("button", { name: "Hold scores" }).click();
-  await expect(principal.getByText(/^Scores are held\./)).toBeVisible();
+  await holdScores(principal);
   await closedQuarter(principal);
   await expect(post(principal, "Sketch")).toBeVisible();
   await closedQuarter(teacher);
