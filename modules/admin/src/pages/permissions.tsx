@@ -52,7 +52,10 @@ export function PermissionsPage() {
   // Staff waiting for a role first: they are why the principal opens this section.
   const staff = (data.data?.staff ?? []).toSorted((a, b) => a.roles.length - b.roles.length);
   const school = data.data ?? { roles: [], grants: [], groups: [], sections: [] };
-  const teachers = staff.filter(mayHoldTeacherRole);
+  const teachers = [
+    ...staff.filter((p) => mayHoldTeacherRole(p, false)),
+    ...(data.data?.formerTeachers ?? []),
+  ];
   const names = new Map([...admins, ...staff].map((p) => [p.id, personName(p)]));
 
   return (
@@ -107,7 +110,7 @@ export function PermissionsPage() {
 }
 
 /**
- * A teacher, or staff with no role yet: the principal gives or takes the teacher role. Taking it
+ * A teacher, a former one, or staff with no role yet: the principal gives or takes the teacher role. Taking it
  * hides every class at once, so it asks first.
  */
 function TeacherRow({ person, school }: { person: Person; school: School }) {
@@ -137,7 +140,9 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
           <bdi>{name}</bdi>
         </p>
         <p className="text-sm text-muted-foreground">
-          {teacher ? (person.title ?? t("roles.teacher")) : t("permissions.noRole")}
+          {teacher
+            ? (person.title ?? t("roles.teacher"))
+            : t(person.roles.length > 0 ? "permissions.formerTeacher" : "permissions.noRole")}
         </p>
         {!hasRole(person, "admin") && <AccessDetails person={person} school={school} />}
         <div aria-live="polite" className="text-sm empty:hidden">
@@ -170,7 +175,14 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("permissions.confirmRemoveTitle", { name })}</DialogTitle>
-            <DialogDescription>{t("permissions.confirmRemoveBody", { name })}</DialogDescription>
+            <DialogDescription>
+              {t(
+                person.roles.length > 1
+                  ? "permissions.confirmRemoveKeeps"
+                  : "permissions.confirmRemoveBody",
+                { name },
+              )}
+            </DialogDescription>
           </DialogHeader>
           {save.isError && <ErrorText>{t("permissions.saveFailed")}</ErrorText>}
           <DialogFooter>

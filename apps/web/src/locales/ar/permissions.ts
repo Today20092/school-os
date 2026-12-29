@@ -16,12 +16,15 @@ export const permissions = {
   teachersHelp:
     "الموظفون الذين أضافهم الاستيراد بلا دور ولا يرون شيئًا حتى تجعلهم معلمين أو تمنحهم دورًا. للمعلمين صفوفهم دائمًا، فلا تمنح المعلم دورًا إلا لشيء إضافي.",
   noRole: "بلا دور بعد: لا يرى شيئًا",
+  formerTeacher: "لم يعد معلمًا",
   giveTeacher: "اجعل {{name}} معلمًا",
   removeTeacher: "أزل دور المعلم عن {{name}}",
   madeTeacher: "أصبح {{name}} معلمًا.",
   removedTeacher: "لم يعد لدى {{name}} دور المعلم.",
   confirmRemoveTitle: "أتريد إزالة دور المعلم عن {{name}}؟",
   confirmRemoveBody: "لن يرى {{name}} أي بيانات للمدرسة حتى تجعله معلمًا مرة أخرى.",
+  confirmRemoveKeeps:
+    "لن يرى {{name}} بعد الآن الصفوف التي يدرّسها ولا طلابها. ويبقى ما يراه بدور آخر، مثل دور ولي الأمر. ويمكنك أن تجعله معلمًا مرة أخرى من هنا.",
   confirmRemove: "أزل دور المعلم",
   cancel: "إلغاء",
   logGaveTeacher: "جعل {{actor}} {{subject}} معلمًا",

@@ -16,12 +16,15 @@ export const permissions = {
   teachersHelp:
     "Staff added by an import have no role and see nothing until you make them a teacher or give them a role. Teachers always have their own classes. Give a teacher a role only for something extra.",
   noRole: "No role yet: sees nothing",
+  formerTeacher: "No longer a teacher",
   giveTeacher: "Make {{name}} a teacher",
   removeTeacher: "Remove the teacher role from {{name}}",
   madeTeacher: "{{name}} is now a teacher.",
   removedTeacher: "{{name}} no longer has the teacher role.",
   confirmRemoveTitle: "Remove the teacher role from {{name}}?",
   confirmRemoveBody: "{{name}} will see no school data until you make them a teacher again.",
+  confirmRemoveKeeps:
+    "{{name}} will no longer see the classes they teach or the students in them. What they see through another role, such as parent, stays. You can make them a teacher again here.",
   confirmRemove: "Remove the teacher role",
   cancel: "Cancel",
   logGaveTeacher: "{{actor}} made {{subject}} a teacher",

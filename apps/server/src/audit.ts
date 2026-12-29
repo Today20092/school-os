@@ -7,7 +7,7 @@ import {
   type Person,
   type PersonId,
 } from "@school-os/contract";
-import { and, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, type Column, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { can, closedByOffice, knowsAbsenceReason, knowsNoContact, knowsProject } from "./access.ts";
 import { inBatches, type SchoolDb } from "./db/index.ts";
 import { auditEntry, messageThread } from "./db/school-schema.ts";
@@ -52,6 +52,12 @@ export async function record(db: Pick<SchoolDb, "insert">, ...entries: NewAuditE
 export const AUDIT_LIMIT = 500;
 
 /** Changes to who may do what, and who made them: for people who manage roles (issue 380). */
+/** SQL: did a principal once take the teacher role from this person (issue 1090)? */
+export const teacherRoleTaken = (personId: Column | PersonId) => sql<boolean>`exists (
+  select 1 from ${auditEntry} took
+  where took.subject_id = ${personId} and took.action = 'role.removed' and took.details->>'role' = 'teacher'
+)`;
+
 export const readPermissionLog = (db: SchoolDb) => newest(db, undefined, PERMISSION_LOG_ACTIONS);
 
 // shortcut: parents' "disclosures of own child's record" need disclosure entries, which don't exist yet; parents and students see none.

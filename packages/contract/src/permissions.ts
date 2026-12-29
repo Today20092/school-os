@@ -50,23 +50,28 @@ export const groupMayHave = (
   role: Pick<StaffRole, "full" | "abilities">,
 ) => !role.full && (members.kind === "people" || !role.abilities.includes("manageRoles"));
 
-/** Who the principal can give or take the teacher role from: teachers, and staff an import added with no role yet (issue 284). */
-export const mayHoldTeacherRole = (person: Pick<Person, "roles">) =>
-  person.roles.length === 0 || hasRole(person, "teacher");
+/**
+ * Who the principal can give or take the teacher role from: teachers, staff an import added with no
+ * role yet (issue 284), and whoever it was taken from before (`taken`), whatever other role they
+ * hold (issue 1090). Never a parent or office staff who never taught here, nor a student.
+ */
+export const mayHoldTeacherRole = (person: Pick<Person, "roles">, taken: boolean) =>
+  person.roles.length === 0 || hasRole(person, "teacher") || (taken && !hasRole(person, "student"));
 
 export type TeacherRoleChange =
   | { ok: true; before: Role[]; after: Role[]; changed: boolean }
   | { ok: false; code: "FORBIDDEN" | "NOT_FOUND" };
 
-/** Gives or takes the teacher role. Principal only; the caller logs the change (issue 284). */
+/** Gives or takes the teacher role. Principal only; the caller logs the change (issue 284) and says if the log has it `taken` before. */
 export function planTeacherRole(
   actor: Who,
   person: Pick<Person, "id" | "roles"> | undefined,
   teacher: boolean,
+  taken: boolean,
 ): TeacherRoleChange {
   if (!holds(actor, "manageRoles")) return { ok: false, code: "FORBIDDEN" };
   if (person && !mayChangeAccessOf(actor, person.id)) return { ok: false, code: "FORBIDDEN" };
-  if (!person || !mayHoldTeacherRole(person)) return { ok: false, code: "NOT_FOUND" };
+  if (!person || !mayHoldTeacherRole(person, taken)) return { ok: false, code: "NOT_FOUND" };
   const before = [...person.roles];
   const after = teacher
     ? [...new Set([...before, "teacher" as const])]

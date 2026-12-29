@@ -28,6 +28,13 @@ Being in a staff group lets someone read its notices, not post them. Who may pos
 
 Teachers always have their own classes, and parents always have their own children. They need a role only for something more, such as **Correct grades in closed quarters**: see [school settings](/school-settings/).
 
+## Take the teacher role away, or give it back
+
+1. Open **Staff permissions** and go to **Teachers**.
+2. Tap **Remove the teacher role from** and the person's name, then confirm.
+
+They stop seeing their classes and students at once. If they are also a parent or have another role, that stays. To undo it, find them in the same list and tap **Make … a teacher**. Their classes come back.
+
 ## Give a role to a group
 
 Use a group to give the same roles to several people.

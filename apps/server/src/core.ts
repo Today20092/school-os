@@ -451,6 +451,16 @@ export const core = {
         ),
       )
       .orderBy(asc(t.person.familyName), asc(t.person.givenName));
+    const formerTeachers = await db
+      .select()
+      .from(t.person)
+      .where(
+        and(
+          sql`cardinality(${t.person.roles}) > 0 and not (${t.person.roles} && '{teacher,student}')`,
+          audit.teacherRoleTaken(t.person.id),
+        ),
+      )
+      .orderBy(asc(t.person.familyName), asc(t.person.givenName));
     const log = await audit.readPermissionLog(db);
     const roles = await db
       .select(STAFF_ROLE)
@@ -485,6 +495,7 @@ export const core = {
       sections,
       admins: admins.map(toPerson),
       staff: staff.map(toPerson),
+      formerTeachers: formerTeachers.map(toPerson),
       log,
     };
   }),
@@ -502,7 +513,10 @@ export const core = {
         .from(t.person)
         .where(eq(t.person.id, input.personId))
         .for("update");
-      const plan = planTeacherRole(actor, person, input.teacher);
+      const [log] = await tx
+        .select({ taken: audit.teacherRoleTaken(input.personId) })
+        .from(t.school);
+      const plan = planTeacherRole(actor, person, input.teacher, log?.taken ?? false);
       if (!plan.ok || !person) throw new ORPCError(plan.ok ? "NOT_FOUND" : plan.code);
       if (!plan.changed) return { result: person, audit: null };
       const [updated] = await tx
