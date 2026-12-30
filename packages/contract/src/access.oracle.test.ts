@@ -138,6 +138,7 @@ const factsOf = (c: Case): ViewerFacts => ({
   today: "2026-12-10",
   teaches: new Set(CLASSES.filter((k) => c.teaches[k]).map((k) => SectionId.parse(k))),
   covers: new Set(CLASSES.filter((k) => c.covers[k]).map((k) => SectionId.parse(k))),
+  staff: !has(c, "student") && (has(c, "teacher") || has(c, "admin")),
   children: KIDS.filter((k) => c.links[k] !== "none").map((k) => ({
     studentId: PersonId.parse(k),
     seesGrades: c.links[k] !== "noGrades",
