@@ -51,13 +51,13 @@ export async function record(db: Pick<SchoolDb, "insert">, ...entries: NewAuditE
 /** The newest entries one read returns. */
 export const AUDIT_LIMIT = 500;
 
-/** Changes to who may do what, and who made them: for people who manage roles (issue 380). */
 /** SQL: did a principal once take the teacher role from this person (issue 1090)? */
 export const teacherRoleTaken = (personId: Column | PersonId) => sql<boolean>`exists (
   select 1 from ${auditEntry} took
   where took.subject_id = ${personId} and took.action = 'role.removed' and took.details->>'role' = 'teacher'
 )`;
 
+/** Changes to who may do what, and who made them: for people who manage roles (issue 380). */
 export const readPermissionLog = (db: SchoolDb) => newest(db, undefined, PERMISSION_LOG_ACTIONS);
 
 // shortcut: parents' "disclosures of own child's record" need disclosure entries, which don't exist yet; parents and students see none.

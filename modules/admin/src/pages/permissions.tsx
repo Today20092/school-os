@@ -121,6 +121,10 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
   const [confirming, setConfirming] = useState(false);
   const name = personName(person);
   const teacher = hasRole(person, "teacher");
+  // A group filled by hand keeps its people, and what its roles show them, without the teacher role.
+  const inGroup = school.groups.some(
+    ({ members }) => members.kind === "people" && members.personIds.includes(person.id),
+  );
   const change = (to: boolean) => {
     setDone(null);
     save.mutate(
@@ -142,7 +146,11 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
         <p className="text-sm text-muted-foreground">
           {teacher
             ? (person.title ?? t("roles.teacher"))
-            : t(person.roles.length > 0 ? "permissions.formerTeacher" : "permissions.noRole")}
+            : person.roles.length > 0
+              ? t("permissions.formerTeacher")
+              : inGroup
+                ? t("permissions.notTeacher")
+                : t("permissions.noRole")}
         </p>
         {!hasRole(person, "admin") && <AccessDetails person={person} school={school} />}
         <div aria-live="polite" className="text-sm empty:hidden">
@@ -177,7 +185,7 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
             <DialogTitle>{t("permissions.confirmRemoveTitle", { name })}</DialogTitle>
             <DialogDescription>
               {t(
-                person.roles.length > 1
+                person.roles.length > 1 || inGroup
                   ? "permissions.confirmRemoveKeeps"
                   : "permissions.confirmRemoveBody",
                 { name },
