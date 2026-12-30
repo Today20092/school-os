@@ -186,7 +186,7 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
             <DialogTitle>{t("permissions.confirmRemoveTitle", { name })}</DialogTitle>
             <DialogDescription>
               {t(
-                person.roles.length > 1 || inGroup
+                person.roles.some((r) => r !== "teacher") || inGroup
                   ? "permissions.confirmRemoveKeeps"
                   : "permissions.confirmRemoveBody",
                 { name },
