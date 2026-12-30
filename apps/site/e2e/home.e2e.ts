@@ -9,6 +9,10 @@ test("a principal can explore the school day or go straight to the demo", async 
   const heading = main.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("One place for the whole school day.");
   await expect(main.getByRole("link").first()).toHaveAccessibleName("Try the demo");
+  await expect(main.getByRole("link", { name: "Star on GitHub" })).toHaveAttribute(
+    "href",
+    site.repoUrl,
+  );
   const walkthrough = main.getByRole("link", { name: "Walk through a school day" });
   await expect(walkthrough).toHaveAttribute("href", "/how-it-works/");
   await walkthrough.click();
