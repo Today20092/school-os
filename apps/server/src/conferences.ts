@@ -20,6 +20,7 @@ import {
   mustExist,
   type SignedIn,
   type Viewing,
+  holdsTeacherRole,
 } from "./access.ts";
 import { addDays, school, schoolNow } from "./clock.ts";
 import { peopleById } from "./core.ts";
@@ -65,7 +66,8 @@ export async function conferenceMeetings(
   const rows = (await bookedSlots(db, from, to)).filter(
     (r) =>
       (!studentId || r.studentId === studentId) &&
-      (r.teacherId === viewer.id || (r.studentId !== null && kids.includes(r.studentId))),
+      ((can.teach(viewer) && r.teacherId === viewer.id) ||
+        (r.studentId !== null && kids.includes(r.studentId))),
   );
   const name = await namesIn(db, rows);
   return rows.flatMap((r) =>
@@ -96,7 +98,7 @@ const lock = (tx: Pick<SchoolDb, "execute">, key: string) =>
 
 /**
  * Conference slots this viewer sees from today on, or the one with `slotId`: their own as the
- * teacher, and as a parent the open slots of the teachers of the classes their children are in
+ * teacher while they are one, and as a parent the open slots of the teachers of the classes their children are in
  * today, plus their own children's bookings, never another family's.
  */
 async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlot[]> {
@@ -125,6 +127,7 @@ async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlo
         .where(
           and(
             eq(m.kind, "teacher"),
+            holdsTeacherRole(m.personId),
             inArray(
               m.sectionId,
               enrolled.map((e) => e.sectionId),
@@ -149,7 +152,12 @@ async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlo
       and(
         slotId ? eq(s.id, slotId) : undefined,
         gte(s.startsAt, today),
-        or(eq(s.teacherId, me.id), teachers.length ? inArray(s.teacherId, teachers) : undefined),
+        or(
+          eq(s.teacherId, me.id),
+          teachers.length ? inArray(s.teacherId, teachers) : undefined,
+          // Their own bookings, also with someone who teaches the child no more.
+          kids.length ? inArray(s.studentId, kids) : undefined,
+        ),
       ),
     )
     .orderBy(asc(s.startsAt), asc(s.id));
@@ -157,7 +165,7 @@ async function visibleSlots(v: SignedIn, slotId?: string): Promise<ConferenceSlo
   // Nor a time after the last day of a child who is leaving (issue 948).
   const leftOn = new Map(children.map((k) => [k.id, k.leftOn]));
   return rows.flatMap((r): ConferenceSlot[] => {
-    const own = r.teacherId === me.id;
+    const own = can.teach(me) && r.teacherId === me.id;
     const taught = own
       ? []
       : taughtBy(r.teacherId).filter((k) => here.has(k) && r.startsAt < (leftOn.get(k) ?? "9999"));
@@ -279,7 +287,7 @@ export const conferences = {
     const { db, viewer: me } = context;
     const [slot] = await db.select().from(s).where(eq(s.id, input.slotId));
     if (!slot) throw new ORPCError("NOT_FOUND");
-    if (slot.teacherId === me.id) {
+    if (can.teach(me) && slot.teacherId === me.id) {
       const { defaultLanguage } = await school(db);
       const sentAt = await schoolNow(db);
       const notices = await db.transaction(async (tx) => {

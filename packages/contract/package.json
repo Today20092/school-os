@@ -9,7 +9,8 @@
     "./react": "./src/react.tsx"
   },
   "scripts": {
-    "openapi": "node scripts/openapi.ts"
+    "openapi": "node scripts/openapi.ts",
+    "oracle:gaps": "oracle-gaps --package . --source src/access.ts --seed 1"
   },
   "dependencies": {
     "@orpc/client": "^1.17.3",
@@ -21,7 +22,9 @@
   "devDependencies": {
     "@orpc/openapi": "^1.17.3",
     "@orpc/zod": "^1.17.3",
-    "@types/react": "^19.3.3"
+    "@tanstack/oracles": "0.0.11",
+    "@types/react": "^19.3.3",
+    "fast-check": "4.11.1"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.7",

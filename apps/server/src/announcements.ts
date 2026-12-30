@@ -12,6 +12,7 @@ import {
   isStaffNotice,
   holds,
   postedAs,
+  runsGroup,
 } from "@school-os/contract";
 import {
   and,
@@ -45,6 +46,7 @@ import {
   reachOf,
   authed,
   can,
+  stillStaff,
 } from "./access.ts";
 import { addDays, school, schoolNow as stamp } from "./clock.ts";
 import { contentsVersion, refuseStaleList } from "./versions.ts";
@@ -77,14 +79,11 @@ async function audienceMembers(db: SchoolDb, a: AnnouncementAudience, today: str
     const [group] = await db.select().from(t.studentGroup).where(eq(t.studentGroup.id, a.groupId));
     if (!group) return { students: none, staff: none };
     if (a.to === "families") return { students: group.studentIds, staff: none };
-    // Staff who left the school get no more staff news, as with staffReached.
-    const staff = await db
-      .select({ id: t.person.id })
-      .from(t.person)
-      .where(
-        and(inArray(t.person.id, [group.ownerId, ...group.staffIds]), eq(t.person.disabled, false)),
-      );
-    return { students: none, staff: staff.map((p) => p.id) };
+    // Staff who left the school, or are staff no more, get no more staff news, as with staffReached.
+    return {
+      students: none,
+      staff: await stillStaff(db, [group.ownerId, ...group.staffIds]),
+    };
   }
   if (a.scope === "section") {
     const [section] = await sectionsWhere(db, [a.sectionId], today);
@@ -116,7 +115,8 @@ const groupRows = shared((db: SchoolDb) =>
 async function groupAudiencesOf(v: Viewing, studentId?: PersonId) {
   const me = v.viewer.id;
   // A child who left brings no group news (issue 925).
-  const { children } = await factsOf(v);
+  const facts = await factsOf(v);
+  const { children } = facts;
   const gone = await goneFrom(v);
   const kids = new Set<PersonId>(
     (studentId ? [studentId] : [me, ...children.map((c) => c.studentId)]).filter(
@@ -124,9 +124,7 @@ async function groupAudiencesOf(v: Viewing, studentId?: PersonId) {
     ),
   );
   const rows = await groupRows(v.db);
-  const runs = studentId
-    ? []
-    : rows.filter((g) => g.ownerId === me || g.staffIds.includes(me)).map((g) => g.id);
+  const runs = studentId ? [] : rows.filter((g) => runsGroup(facts, g)).map((g) => g.id);
   const inIt = rows.filter((g) => g.studentIds.some((id) => kids.has(id))).map((g) => g.id);
   return { families: [...new Set([...runs, ...inIt])], staff: runs };
 }

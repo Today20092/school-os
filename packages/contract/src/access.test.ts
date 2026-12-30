@@ -14,6 +14,7 @@ const facts = (
   today: "2026-12-10",
   teaches: new Set(),
   covers: new Set(),
+  staff: false,
   children: [],
   ...more,
 });

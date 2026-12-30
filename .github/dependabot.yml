@@ -12,6 +12,9 @@ updates:
     groups:
       minor-and-patch:
         patterns: ["*"]
+        # Each 0.0.x release may change how the access rules are checked: its own pull request,
+        # merged after reading the changelog (docs/development.md, "Checking a rule with an oracle").
+        exclude-patterns: ["@tanstack/oracles"]
         update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/*"]

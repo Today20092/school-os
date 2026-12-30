@@ -173,7 +173,7 @@ export const core = {
       schoolRecord(db, schoolId),
       studentsOf(db, person),
       // Asked only where the answer changes the menu.
-      !seesGroupsByRole(me) && runsAnyGroup(db, person.id),
+      !seesGroupsByRole(me) && (await factsOf(context)).staff && runsAnyGroup(db, person.id),
     ]);
     return {
       person: { ...me, ...(runs && { runsGroup: true as const }) },

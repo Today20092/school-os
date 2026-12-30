@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "en": {
+    "title": "Groups and conferences close with the role",
+    "detail": "Someone who is no longer staff can't open the students of a group they ran, and a former teacher no longer sees families' conference bookings. Families keep the bookings they made."
+  },
+  "ar": {
+    "title": "المجموعات واللقاءات تُغلق مع انتهاء الدور",
+    "detail": "من لم يعد من الموظفين لا يمكنه فتح طلاب مجموعة كان يديرها، والمعلم السابق لم يعد يرى حجوزات لقاءات العائلات. وتحتفظ العائلات بحجوزاتها."
+  }
+}

@@ -54,6 +54,7 @@ import {
   type Viewing,
   goneFrom,
   stillAtSchool,
+  stillStaff,
 } from "./access.ts";
 import * as audit from "./audit.ts";
 import { addDays, noSchoolDays, now, schoolNow } from "./clock.ts";
@@ -175,7 +176,8 @@ export async function groupMeetings(
 ): Promise<CalendarEvent[]> {
   const { db, viewer } = v;
   // A child who left brings no more meetings (issue 925).
-  const kids = new Set((await factsOf(v)).children.map((c) => c.studentId));
+  const facts = await factsOf(v);
+  const kids = new Set(facts.children.map((c) => c.studentId));
   const gone = await goneFrom(v);
   const rows = (await scheduledGroups(db)).map(toGroup);
   const mine = rows.flatMap((group) => {
@@ -184,10 +186,7 @@ export async function groupMeetings(
     const childIds = members.filter((id) => kids.has(id));
     const shown = studentId
       ? members.includes(studentId)
-      : group.ownerId === viewer.id ||
-        group.staffIds.includes(viewer.id) ||
-        members.includes(viewer.id) ||
-        childIds.length > 0;
+      : runsGroup(facts, group) || members.includes(viewer.id) || childIds.length > 0;
     return s && shown ? [{ group, s, childIds }] : [];
   });
   // Read the holidays only for someone with a group to show: most calendars have none.
@@ -195,7 +194,7 @@ export async function groupMeetings(
   const closed = await noSchoolDays(db, from, to);
   const off = await callOffs(db, from);
   return mine.flatMap(({ group, s, childIds }) => {
-    const runsStaff = group.ownerId === viewer.id || group.staffIds.includes(viewer.id);
+    const runsStaff = runsGroup(facts, group);
     const only = studentId ? [studentId] : runsStaff ? undefined : childIds;
     const title = s.room ? `${group.name} (${s.room})` : group.name;
     const events: CalendarEvent[] = [];
@@ -269,25 +268,19 @@ export async function visibleGroups(context: Viewing & { schoolId: string }, whe
  * the group is their parent. Someone who has left the school can't mark, so they don't count.
  */
 export async function leftToOffice(db: SchoolDb, of: StudentGroup[]) {
-  const ids = [...new Set(of.flatMap((x) => [x.ownerId, ...x.staffIds]))];
-  const staff = ids.length
-    ? await db
-        .select({ id: t.person.id })
-        .from(t.person)
-        .where(and(inArray(t.person.id, ids), eq(t.person.disabled, false)))
-    : [];
+  const staff = await stillStaff(db, [...new Set(of.flatMap((x) => [x.ownerId, ...x.staffIds]))]);
   const links = await childrenAmong(
     db,
-    staff.map((s) => s.id),
+    staff,
     of.flatMap((x) => x.studentIds),
   );
   return new Map(
     of.map((x) => {
-      const runners = staff.filter((s) => runsGroup(s.id, x));
+      const runners = staff.filter((id) => runsGroup({ staff: true, person: { id } }, x));
       const left = x.studentIds.filter(
         (id) =>
           runners.length > 0 &&
-          runners.every((s) => links.some((l) => l.staffId === s.id && l.studentId === id)),
+          runners.every((s) => links.some((l) => l.staffId === s && l.studentId === id)),
       );
       return [x.id, left] as const;
     }),
@@ -362,8 +355,9 @@ async function listed(context: SignedIn, where?: SQL) {
       yourStudents: v.studentIds.filter((id) =>
         (classes.get(id) ?? []).some((section) => facts.teaches.has(section)),
       ),
+      runs: runsGroup(facts, v),
       mayChangeStudents: mayChangeStudents(
-        viewer,
+        facts,
         v,
         kinds.find((k) => k.id === v.kindId),
         runnersChange,
@@ -461,10 +455,11 @@ async function openAndVisible(context: Viewing & { schoolId: string }): Promise<
         kinds.filter((k) => !k.private).map((k) => k.id),
       ),
     );
-  const own = new Set((await factsOf(context)).children.map((child) => child.studentId));
+  const facts = await factsOf(context);
+  const own = new Set(facts.children.map((child) => child.studentId));
   // Theirs to run, or with a student in it who isn't their own child (issue 119).
   const asStaff = visible.filter(
-    (x) => runsGroup(context.viewer.id, x) || x.studentIds.some((id) => !own.has(id)),
+    (x) => runsGroup(facts, x) || x.studentIds.some((id) => !own.has(id)),
   );
   const ids = (groups: { id: string }[]) => [...open, ...groups].map((x) => x.id);
   return { families: ids(visible), staff: ids(asStaff) };
@@ -508,7 +503,7 @@ async function changeable(context: SignedIn, tx: SchoolDb, id: string) {
   if (!row) throw new ORPCError("NOT_FOUND");
   const group = toGroup(row);
   const kind = kinds.find((k) => k.id === group.kindId);
-  if (!mayChangeStudents(context.viewer, group, kind, runnersChange))
+  if (!mayChangeStudents(await factsOf({ ...context, db: tx }), group, kind, runnersChange))
     throw await cannotChange({ ...context, db: tx }, id);
   return group;
 }
@@ -748,13 +743,13 @@ export const groups = {
   }),
 
   candidates: os.groups.candidates.handler(async ({ context, input }) => {
-    const { db, schoolId, viewer } = context;
+    const { db, schoolId } = context;
     const [row] = await db.select().from(g).where(eq(g.id, input.id));
     if (!row) throw new ORPCError("NOT_FOUND");
     const group = toGroup(row);
     const { kinds, runnersChange } = await settingsOf(db, schoolId);
     const kind = kinds.find((k) => k.id === group.kindId);
-    if (!mayChangeStudents(viewer, group, kind, runnersChange))
+    if (!mayChangeStudents(await factsOf(context), group, kind, runnersChange))
       throw await cannotChange(context, group.id);
     const allowed = await choosable(context);
     const students = allowed.size
@@ -925,8 +920,9 @@ export const groups = {
       const [row] = await tx.select().from(g).where(eq(g.id, input.id)).for("update");
       if (!row) throw new ORPCError("NOT_FOUND");
       const before = toGroup(row);
-      // Its owner, as the owner decided (issue 511), or whoever manages groups.
-      if (before.ownerId !== viewer.id) can.manageGroups(viewer);
+      // Its owner while they are staff, as the owner decided (issue 511), or whoever manages groups.
+      const runs = runsGroup(await factsOf({ ...context, db: tx }), before);
+      if (!runs || before.ownerId !== viewer.id) can.manageGroups(viewer);
       if (input.on && !(await settingsOf(tx, schoolId)).attendance)
         throw refuse("groupAttendanceOff", "The school hasn't let groups take attendance.");
       await tx.update(g).set({ takesAttendance: input.on }).where(eq(g.id, row.id));

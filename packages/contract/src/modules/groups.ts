@@ -125,9 +125,11 @@ export const GroupPerson = Person.pick({
 });
 export type GroupPerson = z.infer<typeof GroupPerson>;
 
-/** Does this person run the group: its owner or one of its staff? */
-export const runsGroup = (personId: PersonId, group: StudentGroup) =>
-  group.ownerId === personId || group.staffIds.includes(personId);
+/** Does this person run the group: its owner or one of its staff, and still staff of the school? */
+export const runsGroup = (
+  { staff, person }: Pick<ViewerFacts, "staff"> & { person: Pick<ViewerFacts["person"], "id"> },
+  group: Pick<StudentGroup, "ownerId" | "staffIds">,
+) => staff && (group.ownerId === person.id || group.staffIds.includes(person.id));
 
 /** Do this person's roles alone show them Groups? Others see it only if they run one. */
 export const seesGroupsByRole = (person: ViewerFacts["person"]) =>
@@ -144,20 +146,18 @@ export const mayManageGroups = (person: ViewerFacts["person"]) => holds(person, 
  * one since removed, never comes from running it.
  */
 export const mayChangeStudents = (
-  person: ViewerFacts["person"],
+  v: ViewerFacts,
   group: StudentGroup,
   kind: GroupKind | undefined,
   runnersChange: boolean,
-) =>
-  mayManageGroups(person) ||
-  (runnersChange && kind?.private === false && runsGroup(person.id, group));
+) => mayManageGroups(v.person) || (runnersChange && kind?.private === false && runsGroup(v, group));
 
 /**
  * May this person call off a meeting and put it back (issue 964)? Whoever runs the group, a private
- * one too, and whoever manages groups.
+ * one too (`runs`), and whoever manages groups.
  */
-export const mayCallOff = (person: ViewerFacts["person"], group: StudentGroup) =>
-  mayManageGroups(person) || runsGroup(person.id, group);
+export const mayCallOff = (person: ViewerFacts["person"], runs: boolean) =>
+  mayManageGroups(person) || runs;
 
 /**
  * The part of a group this viewer may see, or undefined (docs/privacy.md, issue 483). The people
@@ -171,7 +171,7 @@ export function groupFor(
   kind: GroupKind | undefined,
   seesStudent: (id: PersonId) => boolean,
 ): StudentGroup | undefined {
-  if (runsGroup(v.person.id, group) || mayManageGroups(v.person)) return group;
+  if (runsGroup(v, group) || mayManageGroups(v.person)) return group;
   const open = kind?.private === false;
   if (open && (hasRole(v.person, "teacher") || holds(v.person, "viewStudents"))) return group;
   const studentIds = group.studentIds.filter(seesStudent);
@@ -201,6 +201,8 @@ export const ListedGroup = StudentGroup.extend({
   yourStudents: z.array(PersonId),
   /** Only for someone who manages groups. A save takes the one its editor opened with. */
   version: z.string().optional(),
+  /** Does the viewer run it (`runsGroup`)? */
+  runs: z.boolean(),
   /** May the viewer add and remove its students (`mayChangeStudents`)? */
   mayChangeStudents: z.boolean(),
 });

@@ -8,7 +8,6 @@ import {
   holds,
   mayCallOff,
   mayManageGroups,
-  runsGroup,
   type GroupKind,
   type GroupPerson,
   type GroupSchedule,
@@ -221,7 +220,7 @@ export function GroupsPage() {
         who: count,
       }));
     }
-    const runs = sorted.filter((g) => runsGroup(me.person.id, g));
+    const runs = sorted.filter((g) => g.runs);
     const rest = sorted.filter((g) => !runs.includes(g));
     const taught = rest.filter((g) => g.yourStudents.length > 0);
     const children = rest.filter((g) => !taught.includes(g) && g.yourChildren.length > 0);
@@ -440,7 +439,7 @@ function OneGroup({ groupId }: { groupId: string }) {
   const when = useWhen(data?.today ?? "");
 
   const manages = mayManageGroups(me.person);
-  const runs = !!group && runsGroup(me.person.id, group);
+  const runs = !!group?.runs;
   const families = useGroupRecipients(groupId, !!group && (runs || manages));
   const takes =
     !!data?.attendance && !!group?.takesAttendance && (runs || data.officeMarks.includes(group.id));
@@ -535,7 +534,7 @@ function OneGroup({ groupId }: { groupId: string }) {
           .join(" · ")
       : undefined;
   const taking = takes && register.data?.meets && register.data.entries.length > 0;
-  const mayStop = mayCallOff(me.person, group);
+  const mayStop = mayCallOff(me.person, group.runs);
   const mayChange = group.mayChangeStudents;
   // With nobody in it, choosing the students is the next thing to do.
   const first = mayChange && group.studentIds.length === 0 && !taking;
@@ -673,7 +672,7 @@ function OneGroup({ groupId }: { groupId: string }) {
         </section>
         {/* Above everything the families' names change when they come: a late answer never moves it from
             under a finger (issue 998). It waits for the register, whose button can move it. */}
-        {data.attendance && (group.ownerId === me.person.id || manages) && (
+        {data.attendance && ((runs && group.ownerId === me.person.id) || manages) && (
           <label className="flex min-h-6 items-center gap-3 text-sm">
             <input
               type="checkbox"

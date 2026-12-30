@@ -5,6 +5,7 @@
 // with a share lock, so none slips in between.
 import type { LeavingBooking, LeavingReason, PersonId } from "@school-os/contract";
 import { and, asc, eq, gte, inArray, lt, gt, sql } from "drizzle-orm";
+import { can } from "./access.ts";
 import { record } from "./audit.ts";
 import { addDays, schoolNow } from "./clock.ts";
 import { familiesOf } from "./messaging.ts";
@@ -314,9 +315,26 @@ export async function changeLeaving(
 
   const lastDay = leftOn && addDays(leftOn, -1);
   const atOnce = (startsAt: string) => startsAt.slice(0, 10) === today;
+  const conferences = [
+    ...cancelled.map((e) => ({ e, again: false })),
+    ...restored.map((e) => ({ e, again: true })),
+  ].flatMap(({ e, again }) => (e.kind === "conference" ? [{ ...e, again }] : []));
+  const teachers = conferences.length
+    ? await tx
+        .select()
+        .from(t.person)
+        .where(
+          inArray(
+            t.person.id,
+            conferences.map((c) => c.teacherId),
+          ),
+        )
+    : [];
+  // Someone who no longer teaches hears nothing about a family (issue 1092).
+  const teaches = (id: PersonId) => teachers.some((p) => p.id === id && can.teach(p));
   const notices = [
     ...cancelled.flatMap((e): NewNotice[] =>
-      e.kind === "conference" && lastDay
+      e.kind === "conference" && lastDay && teaches(e.teacherId)
         ? [
             {
               ...noticeText.conferenceCancelledByLeaving(student, e.startsAt, lastDay),
@@ -328,7 +346,7 @@ export async function changeLeaving(
         : [],
     ),
     ...restored.flatMap((e): NewNotice[] =>
-      e.kind === "conference"
+      e.kind === "conference" && teaches(e.teacherId)
         ? [
             {
               ...noticeText.conferenceBackOn(student, e.startsAt),
@@ -341,10 +359,6 @@ export async function changeLeaving(
     ),
   ];
   // The child's own parents hear of it from the school, not in the teacher's name, and never why.
-  const conferences = [
-    ...cancelled.map((e) => ({ e, again: false })),
-    ...restored.map((e) => ({ e, again: true })),
-  ].flatMap(({ e, again }) => (e.kind === "conference" ? [{ ...e, again }] : []));
   let familyTold = false;
   if (conferences.length) {
     // Not `guardiansOf`: it tells nobody once the last day has passed.
@@ -357,15 +371,6 @@ export async function changeLeaving(
       ...new Set((await familiesOf(tx, [studentId])).flatMap((f) => f.guardianIds)),
     ].filter((id) => wants.some((w) => w.id === id));
     familyTold = parents.length > 0;
-    const teachers = await tx
-      .select()
-      .from(t.person)
-      .where(
-        inArray(
-          t.person.id,
-          conferences.map((c) => c.teacherId),
-        ),
-      );
     for (const { teacherId, startsAt, again } of conferences) {
       const teacher = teachers.find((p) => p.id === teacherId);
       if (teacher)

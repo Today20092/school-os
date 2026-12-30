@@ -79,6 +79,18 @@ A browser test takes seconds of CI on every run and can fail at random, so keep 
 
 When unsure, use the browser. Before you move a browser test, break the product code on purpose and see the fast test fail. Never move or delete one because it is slow or fails at random: find out why it fails.
 
+### Checking a rule with an oracle
+
+An oracle (`*.oracle.test.ts`, with [TanStack Oracles](https://github.com/TanStack/oracles)) states a rule in one sentence, works out the right answer from that sentence alone, and compares it with the code on hundreds of made-up cases. `packages/contract/src/access.oracle.test.ts` holds who may see a student, their work and school news. `pnpm test` runs it like any other test.
+
+- **Worth writing** for a rule about privacy, access or grades where several things combine (roles, dates, classes, family links), so nobody can list every case by hand. For one screen, one message or a rule with a few cases, write an ordinary test.
+- **Every rule quotes its written source** in `authority`: a document here, an issue, or words the app shows people. Never take a rule from the code, since the code is what it checks. When no document decides a case, leave it out, say so in `limits`, and open an issue for the owner.
+- **Never change a rule to make a failure pass.** A failure means the code is wrong, or the written rule changed. Fix the code, or change the document first with the owner's yes, then the rule, in the same pull request. The cold verifier checks this.
+- **Some cases are new on every run**, so a failure can show up on a change that didn't cause it. It is still a real case, and the output prints it. To run it again, use the printed `oracle-replay` command from `packages/contract`, with the file as `src/access.oracle.test.ts`. File a bug or fix it, don't rerun until it passes.
+- **After you change an access rule**, run `pnpm --filter @school-os/contract oracle:gaps` (under a minute). It breaks `access.ts` in small ways, one at a time, and lists each break no rule notices: add the missing rule or case. It is not a CI check.
+
+Dependabot updates `@tanstack/oracles` alone, since each `0.0.x` may change how rules are checked. Read its changelog and run `oracle:gaps` before you merge one.
+
 ## Load tests
 
 `pnpm check` runs the timed PostgreSQL suites one at a time after the rest of the tests. Database setup in a parallel suite can otherwise erase the timing signal for search and the 5,000-job burst. Run `pnpm exec vitest run --project timing` to repeat both with the same limits.

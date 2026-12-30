@@ -249,6 +249,82 @@ describePostgres("a former teacher (issue 1089)", () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it("runs no group any more, while someone still staff does", async () => {
+    const id = DEMO.homeroomTeacher;
+    await makeParentToo(id);
+    const reading = data.groups.find((g) => g.id === "group-reading")!;
+    const week = { from: "2026-12-14", to: "2026-12-20" };
+    const groupAccess = async () => {
+      const [group] = (await as(id).groups.list()).groups.filter((g) => g.id === reading.id);
+      return {
+        students: group?.studentIds.length ?? 0,
+        runs: group?.runs ?? false,
+        meetings: (await as(id).calendar.events(week)).filter((e) =>
+          e.id.startsWith("group-meeting-" + reading.id),
+        ).length,
+        callOff: await code(as(id).groups.callOffChoices({ id: reading.id })),
+        attendance: await code(as(id).groups.setAttendance({ id: reading.id, on: false })),
+      };
+    };
+    const all = { students: 4, runs: true, meetings: 2, callOff: "ok", attendance: "ok" };
+    expect(await groupAccess()).toEqual(all);
+    await setTeacher(id, false);
+    const none = {
+      students: 0,
+      runs: false,
+      meetings: 0,
+      callOff: "NOT_FOUND",
+      attendance: "FORBIDDEN",
+    };
+    expect(await groupAccess()).toEqual(none);
+
+    // Named in a staff group, a parent is staff, so the group is theirs to run again.
+    const team = await as(DEMO.principal).core.saveGroup({
+      name: "Reading helpers",
+      members: { kind: "people", personIds: [id] },
+      roles: [],
+    });
+    expect(await groupAccess()).toEqual(all);
+    await as(DEMO.principal).core.deleteGroup({ groupId: team.id });
+    expect(await groupAccess()).toEqual(none);
+  });
+
+  it("sees no family's conference any more, and offers families no more times", async () => {
+    const id = DEMO.homeroomTeacher;
+    await makeParentToo(id);
+    const { own } = classesOf(id);
+    const booking = data.guardianships.find(
+      (g) =>
+        own.studentIds.includes(g.studentId) &&
+        data.people.find((p) => p.id === g.guardianId)?.roles.join() === "parent",
+    )!;
+    const parent = as(booking.guardianId);
+    const day = "2026-12-16";
+    const slots = await as(id).conferences.offer({
+      date: day,
+      time: "13:00",
+      minutes: 15,
+      count: 2,
+    });
+    await parent.conferences.book({ slotId: slots[0]!.id, studentId: booking.studentId });
+    const mine = async () => [
+      (await as(id).conferences.list()).filter((s) => s.teacherId === id).length,
+      (await as(id).calendar.events({ from: day, to: day })).filter((e) =>
+        e.title.startsWith("Conference"),
+      ).length,
+    ];
+    const offered = async () =>
+      (await parent.conferences.list()).filter((s) => s.teacherId === id).map((s) => s.id);
+    expect(await mine()).toEqual([2, 1]);
+    expect((await offered()).sort()).toEqual(slots.map((s) => s.id).sort());
+    await setTeacher(id, false);
+    expect(await mine()).toEqual([0, 0]);
+    expect(await code(as(id).conferences.cancel({ slotId: slots[0]!.id }))).toBe("NOT_FOUND");
+    // The family keeps its own booking, to see and cancel.
+    expect(await offered()).toEqual([slots[0]!.id]);
+    expect(await code(parent.conferences.cancel({ slotId: slots[0]!.id }))).toBe("ok");
+  });
+
   it("is not named among those who may change a closed quarter's grades", async () => {
     const id = DEMO.teacher;
     const { own } = classesOf(id);

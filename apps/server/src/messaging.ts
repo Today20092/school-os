@@ -36,6 +36,7 @@ import {
   mustExist,
   type SignedIn,
   type Viewer,
+  factsOf,
 } from "./access.ts";
 import * as audit from "./audit.ts";
 import { visibleGroups } from "./groups.ts";
@@ -514,7 +515,7 @@ async function groupRecipients(context: SignedIn, groupId: string) {
   const { db, viewer, today } = context;
   const [group] = (await visibleGroups(context, eq(t.studentGroup.id, groupId))).visible;
   if (!group) throw new ORPCError("NOT_FOUND");
-  if (!runsGroup(viewer.id, group) && !mayManageGroups(viewer))
+  if (!runsGroup(await factsOf(context), group) && !mayManageGroups(viewer))
     return { students: [], some: false };
   const reachable = new Map(
     (await recipients(db, viewer, today)).flatMap((r) => r.students.map((s) => [s.student.id, s])),

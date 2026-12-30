@@ -913,7 +913,14 @@ export const memo = {
     };
     const child: Viewer = { ...person, roles: ["student"] };
     const reach = reachOf(
-      { person, today, teaches: new Set(), covers: new Set(), children: [] },
+      {
+        person,
+        today,
+        teaches: new Set(),
+        covers: new Set(),
+        staff: kind === "staff",
+        children: [],
+      },
       kind === "staff" ? [] : [child],
       [],
       false,

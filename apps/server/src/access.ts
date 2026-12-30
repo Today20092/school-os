@@ -579,17 +579,26 @@ const wardsOf = batched(async (db: SchoolDb, ids: PersonId[]) =>
 );
 
 async function gatherFacts({ db, viewer, today }: Viewing): Promise<ViewerFacts> {
-  const [teaches, covers, wards] = await Promise.all([
+  const [teaches, covers, wards, staffGroups] = await Promise.all([
     sectionIdsOf(db, viewer.id, "teacher", today),
     hasRole(viewer, "teacher") ? coveredSectionIds(db, viewer.id, today) : [],
     wardsOf(db, viewer.id),
+    // Being named in a group decides only for someone no role makes a student or staff.
+    GROUP_ROLES.some((r) => hasRole(viewer, r)) ? [] : staffGroupRows(db),
   ]);
   const children = wards.map((ward) => ({
     studentId: ward.studentId,
     seesGrades: ward.seesGrades,
     ...(!isAtSchool(ward, today) && { left: true as const }),
   }));
-  return { person: viewer, today, teaches: new Set(teaches), covers: new Set(covers), children };
+  return {
+    person: viewer,
+    today,
+    teaches: new Set(teaches),
+    covers: new Set(covers),
+    staff: groupPlace(viewer, new Set(namedInGroups(staffGroups))) === "staff",
+    children,
+  };
 }
 
 const canSeeStudent = async (v: Viewing, studentId: PersonId) =>
@@ -957,6 +966,23 @@ export const groupPlace = (
       ? "staff"
       : undefined;
 
+/**
+ * Those of these people who are still staff and have not left the school. A group that isn't a class
+ * keeps naming who ran it, but a former teacher or staff member runs it no more.
+ */
+export async function stillStaff(db: Pick<SchoolDb, "select">, ids: PersonId[]) {
+  if (!ids.length) return [];
+  const [people, groups] = await Promise.all([
+    db
+      .select({ id: t.person.id, roles: t.person.roles })
+      .from(t.person)
+      .where(and(inArray(t.person.id, ids), eq(t.person.disabled, false))),
+    staffGroupRows(db),
+  ]);
+  const named = new Set(namedInGroups(groups));
+  return people.filter((p) => groupPlace(p, named) === "staff").map((p) => p.id);
+}
+
 /** Resolve family access once for both the class reader and search. Siblings can
  * share a class. Prefer the viewer, then a child whose work the guardian may read. */
 export async function familySections(v: Viewing, sectionId?: SectionId) {
@@ -1269,8 +1295,8 @@ export const can = {
    * A group's register (issue 511): only the staff who run the group, not those who manage groups;
    * and, for the students left to the office (`leftToOffice`), whoever keeps the register (issue 815).
    */
-  takeGroupRegister: (person: Viewer, group: policy.StudentGroup, left: readonly PersonId[]) =>
-    allow(policy.runsGroup(person.id, group) || (left.length > 0 && holds(person, "keepRegister"))),
+  takeGroupRegister: (f: ViewerFacts, group: policy.StudentGroup, left: readonly PersonId[]) =>
+    allow(policy.runsGroup(f, group) || (left.length > 0 && holds(f.person, "keepRegister"))),
   /** Emergency texts to every family (#23): Principal only, as the contract says. */
   sendAlerts: (person: Viewer) => allow(holds(person, "sendAlerts")),
   /** The drills and training log (issue 485): whoever the school gives `recordDrills`. */

@@ -270,6 +270,21 @@ describePostgres("a student's last day (issue 948)", () => {
     expect(await booked()).toContain(`${EARLY}T14:00`);
   });
 
+  it("tells the family, but not someone who no longer teaches (issue 1092)", async () => {
+    const roles = (list: ("teacher" | "parent")[]) =>
+      db().update(t().person).set({ roles: list }).where(eq(t().person.id, second));
+    await roles(["parent"]);
+    try {
+      const saved = await set(EARLY);
+      await office().undoLeaving({ studentId: kid, saveId: saved.saveId! });
+    } finally {
+      await roles(["teacher"]);
+    }
+    expect(await teacherNotices()).toEqual([]);
+    const family = (await as(DEMO.parent).core.inbox()).map((n) => n.title);
+    expect(family.filter((s) => /onference/.test(s))).toHaveLength(2);
+  });
+
   it("comes back after leaving without booking anything again", async () => {
     await set("2026-12-08");
     const back = await set(null);

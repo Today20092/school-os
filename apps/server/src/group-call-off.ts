@@ -10,7 +10,7 @@ import {
   type StudentGroup,
 } from "@school-os/contract";
 import { and, eq, gte, inArray } from "drizzle-orm";
-import { authed, stillAtSchool, type SignedIn } from "./access.ts";
+import { authed, factsOf, stillAtSchool, stillStaff, type SignedIn } from "./access.ts";
 import * as audit from "./audit.ts";
 import { addDays, noSchoolDays, now, schoolNow } from "./clock.ts";
 import { schoolSchema as t, type SchoolDb } from "./db/index.ts";
@@ -33,7 +33,8 @@ async function mine(context: SignedIn, db: SchoolDb, id: string, lock = false) {
   const [row] = await (lock ? read.for("update") : read);
   if (!row) throw new ORPCError("NOT_FOUND");
   const group = toGroup(row);
-  if (!mayCallOff(context.viewer, group)) throw await cannotChange({ ...context, db }, id);
+  if (!mayCallOff(context.viewer, runsGroup(await factsOf({ ...context, db }), group)))
+    throw await cannotChange({ ...context, db }, id);
   return group;
 }
 
@@ -98,12 +99,11 @@ async function tell(
     const set = sets.get(key) ?? { of, to: [] };
     sets.set(key, { ...set, to: [...set.to, parent] });
   }
-  const runners = await stillAtSchool(
+  const runners = await stillStaff(
     db,
     [...new Set([group.ownerId, ...group.staffIds])].filter(
       (id) => id !== context.viewer.id && !parents.has(id),
     ),
-    context.today,
   );
   const notices: (NewNotice & { people: PersonId[] })[] = [
     { of: [] as PersonId[], to: [...students, ...runners] },
@@ -189,7 +189,7 @@ export const groupCallOff = {
         back: false,
       });
       // A coach who called it off knows too, so hears if someone else puts it back.
-      if (runsGroup(viewer.id, group)) told.push(viewer.id);
+      if (runsGroup(await factsOf({ ...context, db: tx }), group)) told.push(viewer.id);
       await tx.insert(o).values({
         groupId: group.id,
         changeId: input.changeId,
