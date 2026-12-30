@@ -24,6 +24,7 @@ test("the principal takes the teacher role from a teacher who is also a parent, 
   await expect(dialog).toContainText("What they see through another role, such as parent, stays.");
   await dialog.getByRole("button", { name: "Remove the teacher role", exact: true }).click();
   await expect(row).toContainText("No longer a teacher");
+  await expect(principal.getByText(/removed the teacher role from Daniel Toure/)).toBeVisible();
 
   await open(daniel, roster);
   await expect(classList).toHaveCount(0);

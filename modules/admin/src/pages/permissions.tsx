@@ -56,7 +56,7 @@ export function PermissionsPage() {
     ...staff.filter((p) => mayHoldTeacherRole(p, false)),
     ...(data.data?.formerTeachers ?? []),
   ];
-  const names = new Map([...admins, ...staff].map((p) => [p.id, personName(p)]));
+  const names = new Map([...admins, ...staff, ...teachers].map((p) => [p.id, personName(p)]));
 
   return (
     <Page width="narrow">
