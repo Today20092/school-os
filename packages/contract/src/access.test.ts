@@ -68,6 +68,11 @@ describe("workView", () => {
 });
 
 describe("reachOf", () => {
+  it("drops the classes of a teacher who lost the role", () => {
+    const v = facts(["parent"], { teaches: new Set([math]) });
+    expect([...reachOf(v, [], [art], false).sectionIds]).toEqual([art]);
+  });
+
   it("counts the classes taught today and the students' classes today", () => {
     const r = reachOf(facts(["teacher"], { teaches: new Set([math]) }), [], [art], false);
     expect([...r.sectionIds].sort()).toEqual([art, math]);

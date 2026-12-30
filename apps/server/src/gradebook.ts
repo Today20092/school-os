@@ -1756,7 +1756,7 @@ export const gradebook = {
     const allowed = (await withAccess(db, staff)).filter(
       (p) =>
         holds(p, "changeClosedGrades", sectionId) ||
-        (closedGrades.scores === "teachers" && teacherIds.includes(p.id)),
+        (closedGrades.scores === "teachers" && can.teach(p) && teacherIds.includes(p.id)),
     );
     return {
       mayChange: mayChange(sectionId),

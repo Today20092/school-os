@@ -31,6 +31,7 @@ import {
   authed,
   type SignedIn,
   awayOn,
+  holdsTeacherRole,
   memberOn,
 } from "./access.ts";
 import { absenceReasons, awayMark, reasonsBetween } from "./absence-reasons.ts";
@@ -208,7 +209,7 @@ export async function registersOf(db: SchoolDb, day: string, which: SQL) {
             and(
               inArray(t.sectionMember.sectionId, sectionIds),
               eq(t.sectionMember.kind, "teacher"),
-              inForceOn(t.sectionMember.startsOn, t.sectionMember.endsOn, day),
+              memberOn(day),
             ),
           )),
         ...(await db
@@ -217,6 +218,7 @@ export async function registersOf(db: SchoolDb, day: string, which: SQL) {
           .where(
             and(
               inArray(t.coverGrant.sectionId, sectionIds),
+              holdsTeacherRole(t.coverGrant.teacherId),
               inForceOn(t.coverGrant.startsOn, t.coverGrant.endsOn, day),
             ),
           )),

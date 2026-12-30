@@ -1,5 +1,5 @@
 import type { Announcement, AnnouncementAudience } from "./modules/announcements.ts";
-import type { Person, Section } from "./schemas.ts";
+import { hasRole, type Person, type Section } from "./schemas.ts";
 import { hasFullAccess, holds, holdsForGrade } from "./abilities.ts";
 
 type Poster = Pick<Person, "id" | "roles" | "access">;
@@ -24,7 +24,8 @@ export function canAnnounce(
     case "section":
       return (
         section?.id === audience.sectionId &&
-        (section.teacherIds.includes(person.id) || holds(person, "sendAnnouncements", section.id))
+        ((hasRole(person, "teacher") && section.teacherIds.includes(person.id)) ||
+          holds(person, "sendAnnouncements", section.id))
       );
     case "group":
       return holds(person, audience.to === "staff" ? "postAllStaff" : "sendAnnouncements");
@@ -47,7 +48,10 @@ export const mayPostToStaff = (person: Poster) =>
 /** Only the office may mark a notice urgent; emergency texts go through Alerts. */
 export const canMarkUrgent = (person: Poster) => holds(person, "sendAnnouncements");
 
-/** Read-all access includes old staff notices. It grants no right to manage them. */
+/**
+ * Read-all access includes old staff notices. It grants no right to manage them. Whoever wrote a
+ * class notice may change it only while they are a teacher or send notices for the office (issue 1089).
+ */
 export function canChangeAnnouncement(
   person: Poster,
   announcement: Pick<Announcement, "authorId" | "audience">,
@@ -58,7 +62,14 @@ export function canChangeAnnouncement(
     !canAnnounce(person, announcement.audience, undefined, staffGroupIds)
   )
     return false;
-  return announcement.authorId === person.id || holds(person, "changeAnnouncements");
+  if (holds(person, "changeAnnouncements")) return true;
+  const { audience } = announcement;
+  return (
+    announcement.authorId === person.id &&
+    (audience.scope !== "section" ||
+      hasRole(person, "teacher") ||
+      holds(person, "sendAnnouncements", audience.sectionId))
+  );
 }
 
 /** Who sent a notice, as readers see it: the principal or the office by role on school and grade notices. */

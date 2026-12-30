@@ -495,17 +495,27 @@ export const inForceOn = (startsOn: Column, endsOn: Column, day: string) =>
   and(or(isNull(startsOn), lte(startsOn, day)), or(isNull(endsOn), gte(endsOn, day)));
 
 /**
- * The section_member rows that put someone on a class's lists on `day`: in force then, and for a
- * student still at the school then (issue 947). Without a day, everyone ever, for records. Pass
- * `today` with a day that may be past.
+ * SQL: does this person hold the teacher role now? Only that makes a class theirs to teach or cover.
+ * Taking the role leaves the rows, so giving it back brings the classes back (issue 1089).
+ */
+export const holdsTeacherRole = (personId: Column) =>
+  sql`exists (select 1 from ${t.person} where ${t.person.id} = ${personId} and ${t.person.roles} @> '{teacher}')`;
+
+/**
+ * The section_member rows that put someone on a class's lists on `day`: in force then, for a
+ * student still at the school then (issue 947), and for a teacher holding the teacher role now.
+ * Without a day, everyone ever, for records. Pass `today` with a day that may be past.
  */
 export const memberOn = (day: string | undefined, today = day) =>
   day
     ? and(
         inForceOn(t.sectionMember.startsOn, t.sectionMember.endsOn, day),
         or(
-          ne(t.sectionMember.kind, "student"),
-          sql`exists (select 1 from ${t.person} where ${t.person.id} = ${t.sectionMember.personId} and ${onListOn(day, today ?? day)})`,
+          and(eq(t.sectionMember.kind, "teacher"), holdsTeacherRole(t.sectionMember.personId)),
+          and(
+            eq(t.sectionMember.kind, "student"),
+            sql`exists (select 1 from ${t.person} where ${t.person.id} = ${t.sectionMember.personId} and ${onListOn(day, today ?? day)})`,
+          ),
         ),
       )
     : undefined;
@@ -638,6 +648,7 @@ const coverRows = batched(async (db: SchoolDb, ids: PersonId[], day: string) =>
       .where(
         and(
           inArray(t.coverGrant.teacherId, ids),
+          holdsTeacherRole(t.coverGrant.teacherId),
           inForceOn(t.coverGrant.startsOn, t.coverGrant.endsOn, day),
         ),
       ),
@@ -1223,6 +1234,8 @@ export const can = {
   setSurveyRules: (actor: Viewer) => allow(policy.hasFullAccess(actor)),
   /** Granting admin permission sets: Principal only (#26). */
   setPermissions: (actor: Viewer) => allow(holds(actor, "manageRoles")),
+  /** A class naming them is theirs only while they hold the teacher role (issue 1089). */
+  teach: (person: Pick<Person, "roles">) => hasRole(person, "teacher"),
   /** Substitute cover goes only to teachers, so only teachers have covered classes. */
   cover: (person: PersonRow) => hasRole(person, "teacher"),
   /** Conference slots are a teacher's own times (issue 205). */

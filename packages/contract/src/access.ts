@@ -116,7 +116,7 @@ export const reachOf = <S>(
 ): Reach<S> => ({
   students,
   sectionIds: new Set([
-    ...v.teaches,
+    ...(hasRole(v.person, "teacher") ? v.teaches : []),
     ...sectionsHeld(v.person, "viewAssignments"),
     ...studentClassesToday,
   ]),

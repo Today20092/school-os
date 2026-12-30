@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "en": {
+    "title": "Taking away the teacher role closes the classes for everyone",
+    "detail": "Someone who keeps another role, such as parent or office staff, can no longer reach the grades, class list, discussions or news of the classes they used to teach. They still see their own children as a parent."
+  },
+  "ar": {
+    "title": "سحب دور المعلم يغلق الصفوف في كل الحالات",
+    "detail": "من يحتفظ بدور آخر، مثل ولي أمر أو موظف في الإدارة، لم يعد يصل إلى درجات الصفوف التي كان يدرّسها أو قائمة طلابها أو نقاشاتها أو أخبارها. ويبقى يرى أبناءه بصفته ولي أمر."
+  }
+}
