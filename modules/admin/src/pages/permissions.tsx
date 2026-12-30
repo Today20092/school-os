@@ -52,10 +52,9 @@ export function PermissionsPage() {
   // Staff waiting for a role first: they are why the principal opens this section.
   const staff = (data.data?.staff ?? []).toSorted((a, b) => a.roles.length - b.roles.length);
   const school = data.data ?? { roles: [], grants: [], groups: [], sections: [] };
-  const teachers = [
-    ...staff.filter((p) => mayHoldTeacherRole(p, false)),
-    ...(data.data?.formerTeachers ?? []),
-  ];
+  const teachers = data.data
+    ? [...staff.filter((p) => mayHoldTeacherRole(p, false)), ...data.data.formerTeachers]
+    : [];
   const names = new Map([...admins, ...staff, ...teachers].map((p) => [p.id, personName(p)]));
 
   return (
