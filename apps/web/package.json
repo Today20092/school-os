@@ -16,7 +16,7 @@
     "journeys": "playwright test --project journeys --project journeys-staffing"
   },
   "dependencies": {
-    "@orpc/client": "^1.17.3",
+    "@orpc/client": "^1.17.4",
     "@school-os/contract": "workspace:*",
     "@school-os/module-admin": "workspace:*",
     "@school-os/module-attendance": "workspace:*",
@@ -35,24 +35,24 @@
     "@school-os/module-surveys": "workspace:*",
     "@school-os/module-units": "workspace:*",
     "@school-os/ui": "workspace:*",
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
-    "i18next": "^27.2.11",
-    "lucide-react": "^1.89.0",
+    "i18next": "^27.2.16",
+    "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.3",
+    "react-i18next": "^18.0.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.2"
+    "vite": "^8.4.5"
   }
 }

@@ -15,11 +15,11 @@
     "@school-os/module-rubrics": "workspace:*",
     "@school-os/module-standards": "workspace:*",
     "@school-os/ui": "workspace:*",
-    "lucide-react": "^1.89.0",
+    "lucide-react": "^1.95.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3"
+    "@types/react": "^19.3.4"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.7",

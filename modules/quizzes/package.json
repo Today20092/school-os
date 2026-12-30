@@ -11,13 +11,13 @@
   "dependencies": {
     "@school-os/contract": "workspace:*",
     "@school-os/ui": "workspace:*",
-    "lucide-react": "^1.89.0"
+    "lucide-react": "^1.95.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
-    "i18next": "^27.2.11",
+    "i18next": "^27.2.16",
     "react-dom": "^19.3.1"
   },
   "peerDependencies": {
