@@ -16,31 +16,32 @@ const inARow = (text: string) =>
   );
 
 describeServer("taking the teacher role", () => {
-  it("says what stays for a teacher whose other role comes through a staff group", async () => {
+  const keeps = (name: string) =>
+    `${name} will no longer see the classes they teach or the students in them. What they see through another role, such as parent, or a staff group stays. You can make them a teacher again here.`;
+  const nothing = (name: string) =>
+    `${name} will see no school data until you make them a teacher again.`;
+
+  it.each([
+    ["a staff group with a role", ["role-office"], keeps, "Not a teacher", false],
+    ["a staff group with no role", [], nothing, "No role yet: sees nothing", true],
+  ])("says what stays for a teacher in %s", async (_, roleIds, says, label, seesNothing) => {
     const school = fakeSchool(DEMO.principal);
     const { core } = school.client;
-    const { group, id } = await (async () => {
-      const { staff } = await core.permissions();
-      const person = staff.find((p) => p.roles.join() === "teacher")!;
-      const saved = await core.saveGroup({
-        name: "Front desk",
-        members: { kind: "people", personIds: [person.id] },
-        roles: [{ roleId: "role-office", scope: { kind: "school" } }],
-      });
-      return { group: saved, id: person.id };
-    })();
     const { staff } = await core.permissions();
-    const person = staff.find((p) => p.id === id)!;
-    const name = `${person.givenName} ${person.familyName}`;
+    const { id, givenName, familyName } = staff.find((p) => p.roles.join() === "teacher")!;
+    const name = `${givenName} ${familyName}`;
+    const group = await core.saveGroup({
+      name: "Front desk",
+      members: { kind: "people", personIds: [id] },
+      roles: roleIds.map((roleId) => ({ roleId, scope: { kind: "school" as const } })),
+    });
     await renderApp("/permissions", school);
     await click(await findButton(`Remove the teacher role from ${name}`));
-    await findText(
-      `${name} will no longer see the classes they teach or the students in them. What they see through another role, such as parent, or a staff group stays. You can make them a teacher again here.`,
-    );
+    await findText(says(name));
     await click(await findButton("Remove the teacher role"));
     await findButton(`Make ${name} a teacher`);
-    await findText("Not a teacher");
-    expect(inARow(name).some((li) => li.textContent?.includes("sees nothing"))).toBe(false);
+    await findText(label);
+    expect(inARow(name).some((li) => li.textContent?.includes("sees nothing"))).toBe(seesNothing);
     await core.setTeacher({ personId: id, teacher: true });
     await core.deleteGroup({ groupId: group.id });
   });

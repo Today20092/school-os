@@ -121,9 +121,10 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
   const [confirming, setConfirming] = useState(false);
   const name = personName(person);
   const teacher = hasRole(person, "teacher");
-  // A group filled by hand keeps its people, and what its roles show them, without the teacher role.
+  // A group filled by hand that has a role gives its people access without the teacher role too.
   const inGroup = school.groups.some(
-    ({ members }) => members.kind === "people" && members.personIds.includes(person.id),
+    ({ members, roles }) =>
+      roles.length > 0 && members.kind === "people" && members.personIds.includes(person.id),
   );
   const change = (to: boolean) => {
     setDone(null);
