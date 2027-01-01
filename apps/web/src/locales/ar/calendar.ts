@@ -2,6 +2,7 @@ export const calendar = {
   title: "التقويم",
   today: "اليوم",
   todayPrefix: "اليوم",
+  selectedDate: "التاريخ المحدد",
   allDay: "طوال اليوم",
   loading: "جارٍ تحميل التقويم",
   loadFailed: "تعذّر تحميل التقويم. حدّث الصفحة وحاول مرة أخرى.",

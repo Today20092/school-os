@@ -369,6 +369,8 @@ export function CalendarPage({
               cursor={cursor}
               onOpenDay={(day) => {
                 rememberDay();
+                // A grey day of the month before or after opens its list; the month shown stays.
+                if (day.getMonth() === cursor.getMonth()) setCursor(day);
                 setOpenDay(day);
               }}
             />
@@ -387,6 +389,7 @@ export function CalendarPage({
             dir={i18n.dir()}
             numerals="latn"
             weekStartsOn={0}
+            today={today}
             selected={cursor}
             onSelect={(d: Date | undefined) => d && setCursor(d)}
             month={cursor}

@@ -37,6 +37,64 @@ async function agenda(page: Page, day: string) {
 const row = (page: Page, title: string) => page.getByRole("main").getByText(title, { exact: true });
 const popup = (page: Page) => page.getByRole("dialog");
 
+test("the month grid and sidebar highlight the same date and share the school's today", async ({
+  as,
+}) => {
+  const page = await as("staff-math");
+  await page.clock.setFixedTime(new Date("2026-12-30T15:00:00Z"));
+  await open(page, "/calendar");
+  const month = page.getByRole("region", { name: "December 2026" });
+  const sidebar = page.getByRole("complementary", { name: "Calendars" });
+  const selected = month.getByRole("button", { name: /Selected date$/ });
+  const today = month.locator('[aria-current="date"]');
+  const sidebarToday = sidebar.locator("[data-today]");
+
+  await expect(today).toHaveText("9");
+  await expect(sidebarToday).toHaveText("9");
+  await expect(selected).toHaveText("9");
+  await sidebar.getByRole("button", { name: /December 19/ }).click();
+  await expect(selected).toHaveText("19");
+  await expect(sidebar.locator('[aria-selected="true"]')).toHaveText("19");
+  await expect(today).toHaveText("9");
+
+  await month.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(selected).toHaveText("9");
+  await expect(sidebar.locator('[aria-selected="true"]')).toHaveText("9");
+
+  // Pressing a day in the grid selects it too, and closing its list gives focus back to it.
+  await month.getByRole("button", { name: /^Tuesday, December 15,/ }).click();
+  await expect(popup(page).getByRole("heading", { name: /December 15/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(selected).toHaveText("15");
+  await expect(selected).toBeFocused();
+  await expect(sidebar.locator('[aria-selected="true"]')).toHaveText("15");
+  await expect(today).toHaveText("9");
+
+  // A grey day of the next month opens its list; the month and the selected day stay.
+  await month.getByRole("button", { name: /^Friday, January 1,/ }).click();
+  await expect(popup(page).getByRole("heading", { name: /January 1/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popup(page)).toBeHidden();
+  await expect(selected).toHaveText("15");
+});
+
+test("a parent on a phone goes to the next month and the day they tap stays selected", async ({
+  as,
+}) => {
+  const page = await as("guardian-demo-1", { phone: true });
+  await open(page, "/calendar");
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const month = page.getByRole("region", { name: "January 2027" });
+  const selected = month.getByRole("button", { name: /Selected date$/ });
+  await expect(selected).toHaveText("1");
+
+  await month.getByRole("button", { name: /^Wednesday, January 20,/ }).click();
+  await popup(page).getByRole("button", { name: "Close" }).click();
+  await expect(popup(page)).toBeHidden();
+  await expect(selected).toHaveText("20");
+});
+
 test("a parent looks at an event over the calendar and saves it to their phone", async ({ as }) => {
   const office = await as("staff-office");
   await open(office, "/calendar");

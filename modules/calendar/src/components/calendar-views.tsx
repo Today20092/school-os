@@ -137,6 +137,8 @@ export function MonthView({
             .reduce((n, item) => n + (item.kind === "event" ? 1 : item.events.length), 0);
           const outside = d.getMonth() !== cursor.getMonth();
           const isToday = sameDay(d, today);
+          const isSelected = sameDay(d, cursor);
+          const label = `${fmt.day.format(d)}, ${t("calendar.events", { count: list.length })}`;
           return (
             <li
               key={d.toDateString()}
@@ -148,12 +150,16 @@ export function MonthView({
               <button
                 type="button"
                 onClick={() => onOpenDay(d)}
-                aria-label={`${fmt.day.format(d)}, ${t("calendar.events", { count: list.length })}`}
+                aria-label={isSelected ? `${label}, ${t("calendar.selectedDate")}` : label}
                 aria-current={isToday ? "date" : undefined}
                 className={cn(
-                  "grid size-7 place-items-center large-text:max-w-full self-end rounded-full text-sm tabular-nums hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:self-start",
+                  "relative grid size-7 place-items-center large-text:max-w-full self-end rounded-full text-sm tabular-nums hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:self-start",
                   outside && "text-muted-foreground",
-                  isToday && "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+                  isSelected &&
+                    "bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+                  isToday &&
+                    "after:pointer-events-none after:absolute after:bottom-px after:size-[3px] after:rounded-full after:bg-primary",
+                  isToday && isSelected && "after:bg-primary-foreground",
                 )}
               >
                 {d.getDate()}

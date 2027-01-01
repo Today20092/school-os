@@ -2,6 +2,7 @@ export const calendar = {
   title: "Calendar",
   today: "Today",
   todayPrefix: "Today",
+  selectedDate: "Selected date",
   allDay: "All day",
   loading: "Loading calendar",
   loadFailed: "The calendar could not load. Refresh the page to try again.",

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "en": {
+    "title": "Calendar highlights the selected date",
+    "detail": "The month grid and sidebar now highlight the same selected date and use the school's date for Today."
+  },
+  "ar": {
+    "title": "تمييز التاريخ المحدد في التقويم",
+    "detail": "تعرض شبكة الشهر والتقويم الجانبي التاريخ المحدد نفسه، ويعتمدان تاريخ المدرسة لتحديد اليوم."
+  }
+}
