@@ -11,11 +11,11 @@
     "deploy": "astro build && wrangler deploy"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.43.2",
+    "@astrojs/starlight": "0.43.4",
     "@school-os/ui": "workspace:*",
-    "astro": "7.4.14"
+    "astro": "7.5.3"
   },
   "devDependencies": {
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.177.0"
   }
 }
