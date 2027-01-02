@@ -3,7 +3,13 @@ import { useTranslation } from "react-i18next";
 import { errorKind, type StudentDetail } from "@school-os/contract";
 import { Badge } from "@school-os/ui/components/badge";
 import { Button } from "@school-os/ui/components/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@school-os/ui/components/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@school-os/ui/components/dialog";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { Label } from "@school-os/ui/components/label";
 import { Textarea } from "@school-os/ui/components/textarea";
@@ -161,9 +167,11 @@ export function NoContact({
                   )}
                 </ErrorText>
               )}
-              <Button type="submit" className="self-end" disabled={save.isPending}>
-                {t(was ? "students.noContact.allowSave" : "students.noContact.save", names)}
-              </Button>
+              <DialogFooter>
+                <Button type="submit" disabled={save.isPending}>
+                  {t(was ? "students.noContact.allowSave" : "students.noContact.save", names)}
+                </Button>
+              </DialogFooter>
             </form>
           </DialogContent>
         )}

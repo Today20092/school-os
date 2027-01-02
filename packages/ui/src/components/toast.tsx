@@ -37,6 +37,7 @@ function Toast({ className, ...props }: React.ComponentProps<typeof ToastPrimiti
     <ToastPrimitive.Toast
       className={cn(
         "group/toast pointer-events-auto absolute end-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "data-[only-tells]:pointer-events-none",
         "[--gap:0.75rem] [--height:var(--toast-front-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset,0px)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-y,0px))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
         "h-(--height) [transform:translateX(var(--toast-swipe-x,0px))_translateY(calc(var(--toast-swipe-y,0px)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms] data-swiping:transition-none",
         "after:absolute after:top-full after:start-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
@@ -113,7 +114,7 @@ function ToastClose({
       aria-label={t("toast.close")}
       render={render}
       className={cn(
-        "relative shrink-0 text-muted-foreground large-text:ms-auto after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
+        "relative shrink-0 text-muted-foreground large-text:ms-auto after:absolute after:-inset-2 after:content-[''] hover:text-foreground group-data-[only-tells]/toast:opacity-0 group-data-[only-tells]/toast:focus-visible:opacity-100",
         className,
       )}
       {...props}
@@ -160,95 +161,152 @@ function ToastIcon({ type }: { type: string | undefined }) {
   );
 }
 
-/** Whether a control of the page itself, such as the next button, is under this point of a toast. */
-function coversControl(x: number, y: number) {
-  const page = document
-    .elementsFromPoint(x, y)
-    .find((el) => !el.closest('[data-slot="toast-region"]'));
-  return !!page?.closest(
-    'a[href], button, input, select, textarea, label, summary, [role="button"], [tabindex]:not([tabindex="-1"])',
-  );
-}
-
 /**
- * The library stops every toast's timer while the pointer is in the region, even when the toast
- * appeared under a resting pointer, so "Changes saved" could cover the next button for good (issue
- * 902). It has no option for this. So this holds back its `pointerenter` until the pointer has moved
- * on purpose, and isn't on a page control that the toast only covers. With an error or a toast that
- * has an action on screen, it holds at once, as the library does.
+ * A notice with no action lets the page receive the press. Its bounds still let us pause its
+ * timer when someone moves over it to read, away from the page's own controls (issue 902).
  */
 function hoverOnPurpose(region: HTMLElement) {
   // More than a hand's tremor, in CSS pixels.
   const onPurpose = 10;
   let at = { x: 0, y: 0 };
   let last: typeof at | undefined;
-  // Where the pointer was when the toast came under it, or before it moved onto the toast.
   let from: typeof at | undefined;
   let moved = false;
   let held = false;
   let watching: ReturnType<typeof setInterval> | undefined;
 
+  const hold = (next: boolean) => {
+    if (next === held) return;
+    held = next;
+    region.dispatchEvent(
+      new PointerEvent(held ? "pointerenter" : "pointerleave", { pointerType: "mouse" }),
+    );
+  };
   const reset = () => {
     clearInterval(watching);
     watching = from = undefined;
-    moved = held = false;
+    moved = false;
+    hold(false);
   };
-  const decide = () => {
-    const el = document.elementFromPoint(at.x, at.y);
-    const over = !!el && region.contains(el);
-    const hold =
-      over &&
-      (!!region.querySelector('[data-slot="toast"]:not([data-only-tells])') ||
-        (moved && (!!el.closest("button, a") || !coversControl(at.x, at.y))));
-    if (hold !== held) {
-      held = hold;
-      region.dispatchEvent(
-        new PointerEvent(hold ? "pointerenter" : "pointerleave", { pointerType: "mouse" }),
+  const decide = (event?: PointerEvent) => {
+    const target = document.elementFromPoint(at.x, at.y);
+    const overInteractive = !!target && region.contains(target);
+    const overNotice = Array.from(
+      region.querySelectorAll("[data-only-tells]:not([data-ending-style])"),
+    ).some((notice) => {
+      const bounds = notice.getBoundingClientRect();
+      return (
+        at.x >= bounds.left && at.x < bounds.right && at.y >= bounds.top && at.y < bounds.bottom
       );
+    });
+    if (!overInteractive && !overNotice) {
+      reset();
+      return;
     }
-    if (!over) reset();
+    from ??= last;
+    moved ||= from
+      ? Math.hypot(at.x - from.x, at.y - from.y) > onPurpose
+      : event?.type === "pointermove";
+    const pageControl =
+      !overInteractive &&
+      target?.closest(
+        'a[href], button, input, select, textarea, label, summary, [role="button"], [tabindex]:not([tabindex="-1"])',
+      );
+    hold(overInteractive || (moved && !pageControl));
+    // Scrolling can change which control is under the message while the pointer stays still.
+    watching ??= setInterval(decide, 250);
   };
   const track = (event: PointerEvent) => {
     if (event.pointerType === "touch") return;
     at = { x: event.clientX, y: event.clientY };
-    if (event.target instanceof Element && region.contains(event.target)) {
-      from ??= last;
-      // A toast that comes under the pointer sends no `pointermove`, so a first one is the person's.
-      moved ||= from
-        ? Math.hypot(at.x - from.x, at.y - from.y) > onPurpose
-        : event.type === "pointermove";
-      // The page can scroll or change under a resting pointer, so look again until it leaves.
-      watching ??= setInterval(decide, 250);
-      decide();
-    }
+    decide(event);
     if (event.type === "pointermove") last = at;
   };
-  const enter = (event: PointerEvent) => {
+  const leaveWindow = (event: PointerEvent) => {
+    if (!event.relatedTarget && event.pointerType !== "touch") {
+      reset();
+      last = undefined;
+    }
+  };
+  const intercept = (event: PointerEvent) => {
     if (event.isTrusted && event.target === region && event.pointerType !== "touch")
       event.stopPropagation();
-  };
-  const leave = (event: PointerEvent) => {
-    if (event.isTrusted) reset();
   };
 
   document.addEventListener("pointerover", track, true);
   document.addEventListener("pointermove", track, true);
-  document.addEventListener("pointerenter", enter, true);
-  region.addEventListener("pointerleave", leave);
+  document.addEventListener("pointerout", leaveWindow, true);
+  document.addEventListener("pointerenter", intercept, true);
+  document.addEventListener("pointerleave", intercept, true);
   return () => {
     reset();
     document.removeEventListener("pointerover", track, true);
     document.removeEventListener("pointermove", track, true);
-    document.removeEventListener("pointerenter", enter, true);
-    region.removeEventListener("pointerleave", leave);
+    document.removeEventListener("pointerout", leaveWindow, true);
+    document.removeEventListener("pointerenter", intercept, true);
+    document.removeEventListener("pointerleave", intercept, true);
   };
 }
 
-/** Pressing a toast that only covers the control the person wants puts the toast away. */
-function putAway(event: React.MouseEvent<HTMLElement>, id: string) {
-  if (!event.currentTarget.matches("[data-only-tells]")) return;
-  if (event.target instanceof Element && event.target.closest("button, a")) return;
-  if (coversControl(event.clientX, event.clientY)) toast.dismiss(id);
+/** An anchored notification uses real space above the bottom edge while a form is open. */
+function attachToastRegion(region: HTMLElement) {
+  const releaseHover = hoverOnPurpose(region);
+  const property = "--form-toast-space";
+  const buttons = () =>
+    Array.from(
+      document.querySelectorAll(
+        '[role="dialog"][data-open] :is([data-slot="sheet-footer"], [data-slot="dialog-footer"])',
+      ),
+    );
+  /** The buttons on screen, or that a new error just pushed off it. */
+  const near = () =>
+    buttons().filter((footer) => {
+      const panel = footer.closest('[role="dialog"]');
+      return (
+        panel &&
+        footer.getBoundingClientRect().top <
+          panel.getBoundingClientRect().bottom + region.offsetHeight
+      );
+    });
+  const show = (footers: Element[]) => {
+    for (const footer of footers) footer.scrollIntoView({ block: "nearest" });
+  };
+  // A panel's own error can come after the notification, and again after each try.
+  // Buttons already on screen are left alone: scrolling to sticky ones would move the form.
+  const panels = new MutationObserver(() =>
+    show(
+      near().filter((footer) => {
+        const panel = footer.closest('[role="dialog"]');
+        return (
+          panel && footer.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 1
+        );
+      }),
+    ),
+  );
+  const observer = new ResizeObserver(() => {
+    panels.disconnect();
+    // The usual corner stack is absolute and leaves the region with no layout height.
+    const height = region.offsetHeight;
+    if (height) {
+      // The form gets shorter: its buttons stay on screen, with the error above them.
+      const shown = near();
+      document.body.style.setProperty(property, `calc(${height}px + 2rem)`);
+      show(shown);
+      for (const footer of buttons()) {
+        const panel = footer.closest('[role="dialog"]');
+        if (panel) panels.observe(panel, { childList: true, subtree: true });
+      }
+    } else {
+      document.body.style.removeProperty(property);
+    }
+  });
+  observer.observe(region);
+  return () => {
+    observer.disconnect();
+    panels.disconnect();
+    document.body.style.removeProperty(property);
+    releaseHover();
+  };
 }
 
 function Toaster({
@@ -260,12 +318,14 @@ function Toaster({
   return (
     <>
       {children}
-      <ToastRegion ref={hoverOnPurpose} {...props}>
+      <ToastRegion ref={attachToastRegion} {...props}>
         {(toastItem) => (
           <Toast
-            // Neither an error nor anything to press but Close.
-            data-only-tells={toastItem.action || toastItem.type === "error" ? undefined : ""}
-            onClick={(event) => putAway(event, toastItem.id)}
+            data-only-tells={
+              toastItem.action || toastItem.type === "error" || toastItem.duration === Infinity
+                ? undefined
+                : ""
+            }
           >
             <ToastContent>
               <ToastIcon type={toastItem.type} />

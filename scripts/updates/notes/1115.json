@@ -1,0 +1,12 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "en": {
+    "title": "Save and retry buttons stay clear",
+    "detail": "Error notifications leave the form’s message and retry button visible. You can press the next button while a Saved notification is still on screen."
+  },
+  "ar": {
+    "title": "أزرار الحفظ وإعادة المحاولة تبقى واضحة",
+    "detail": "تترك إشعارات الخطأ رسالة النموذج وزر إعادة المحاولة ظاهرَين. يمكنك الضغط على الزر التالي بينما لا يزال إشعار الحفظ ظاهرًا."
+  }
+}

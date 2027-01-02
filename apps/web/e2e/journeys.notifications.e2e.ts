@@ -48,12 +48,16 @@ async function coveredRename(page: Page, kind: string, language: "en" | "ar", re
   }, at.y);
   const spot = await middle(rename);
   await expect
-    .poll(() =>
-      page.evaluate(
-        ({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-slot="toast"]'),
-        spot,
-      ),
-    )
+    .poll(async () => {
+      const box = await message.boundingBox();
+      return (
+        !!box &&
+        spot.x > box.x &&
+        spot.x < box.x + box.width &&
+        spot.y > box.y &&
+        spot.y < box.y + box.height
+      );
+    })
     .toBe(true);
   return { message, rename, spot };
 }
@@ -88,18 +92,14 @@ test("a pointer that goes to a button under a saved message doesn't hold the mes
 });
 
 for (const touch of [false, true])
-  test(`pressing a button through a saved message puts the message away, by ${touch ? "touch" : "mouse"}`, async ({
+  test(`the first press reaches a button under a saved message, by ${touch ? "touch" : "mouse"}`, async ({
     as,
   }) => {
     const page = await as("staff-principal", { touch });
     const kind = `Press ${touch ? "touch" : "mouse"} ${Date.now()}`;
-    const { message, spot } = await coveredRename(page, kind, "en", false);
+    const { spot } = await coveredRename(page, kind, "en", false);
     const press = () =>
       touch ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y);
-    await press();
-    // Sooner than its five seconds, and the press itself changed nothing on the page.
-    await expect(message).toHaveCount(0, { timeout: 2500 });
-    await expect(newName(page, kind)).toHaveCount(0);
     await press();
     await expect(newName(page, kind)).toBeFocused();
   });
@@ -113,7 +113,8 @@ test("a saved message stays while it is hovered or focused on purpose, and close
   const { message } = await coveredRename(page, kind, "en", false);
   // Its title, with no button of the page under it.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await toast(page, `${kind} recorded`).hover();
+  const title = await middle(toast(page, `${kind} recorded`));
+  await page.mouse.move(title.x, title.y, { steps: 8 });
   await page.waitForTimeout(7000);
   await expect(message).toBeVisible();
   await page.mouse.move(450, 200);

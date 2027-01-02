@@ -102,7 +102,7 @@ Everything pressable is at least 44px tall on a phone.
 ### After someone presses
 
 - Show the result where they pressed: the button itself changes. Use a toast only when that place is gone.
-- A toast that only says something is done never holds up the page's own buttons: it leaves on time under a resting pointer, and a press on it over a button puts it away. An error, or a toast with its own button, stays while it is hovered. Hovering a saved one on purpose, away from those buttons, or focusing it keeps it open. The shared `Toaster` does this (issue 902), so pages add nothing.
+- A toast that only says something is done never holds up the page's own buttons: it leaves on time under a resting pointer, and a press goes straight to the page. While a form dialog or side panel is open, actionable notifications have their own space below it. The shared dialog sets its height and shrinks to make that room, so a form dialog keeps its Save in `DialogFooter` and sets no `max-h` of its own. An error, or a toast with its own button, stays while it is hovered. Hovering a saved one on purpose, away from those buttons, or focusing it keeps it open. The shared `Toaster` does this (issue 902), so pages add nothing.
 - Offer "Undo" or "Change". Ask "Are you sure?" only when it can't be taken back.
 
 ## What colour, shape and size mean

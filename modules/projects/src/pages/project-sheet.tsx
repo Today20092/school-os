@@ -33,7 +33,7 @@ export function ProjectSheet({
   };
   return (
     <Dialog open={!!p} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-xl overflow-y-auto">
+      <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-xl">
         {p &&
           (editing ? (
             <EditForm key={p.id} project={p} staff={staff} onDone={() => setEditing(false)} />

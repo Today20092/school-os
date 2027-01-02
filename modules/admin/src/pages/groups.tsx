@@ -262,7 +262,7 @@ function GroupDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <Form of={form} onSubmit={versioned.save} className="flex flex-col gap-5">
           <DialogHeader>
             <DialogTitle>

@@ -252,3 +252,40 @@
     display: none;
   }
 }
+
+/* When a form is open, actionable notifications take up space below it. Keep the normal
+   corner stack elsewhere. A long list scrolls within its own space on short screens. */
+@layer utilities {
+  [role="dialog"]:has(:is([data-slot="sheet-footer"], [data-slot="dialog-footer"])) {
+    --panel-toast-space: var(--form-toast-space, 0px);
+  }
+
+  body:has([role="dialog"][data-open] :is([data-slot="sheet-footer"], [data-slot="dialog-footer"]))
+    [data-slot="toast-region"]:has([data-slot="toast"]:not([data-only-tells])) {
+    /* The open form already sits above the page and its phone bars. */
+    bottom: 1rem;
+    max-height: min(30dvh, 10rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    [data-slot="toast"] {
+      position: relative;
+      inset: auto;
+      height: auto;
+      transform: none;
+      margin-block-start: 0.75rem;
+    }
+
+    [data-slot="toast"]:first-child {
+      margin-block-start: 0;
+    }
+
+    [data-slot="toast"]::after {
+      content: none;
+    }
+
+    [data-slot="toast-content"] {
+      opacity: 1;
+    }
+  }
+}

@@ -11,7 +11,13 @@ import {
   type StudentDetail,
 } from "@school-os/contract";
 import { Button } from "@school-os/ui/components/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@school-os/ui/components/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@school-os/ui/components/dialog";
 import { ErrorText } from "@school-os/ui/components/error-text";
 import { Input } from "@school-os/ui/components/input";
 import { Label } from "@school-os/ui/components/label";
@@ -410,12 +416,12 @@ function LeavingDialog({
           error !== null &&
           error !== undefined && <ErrorText>{t("students.leaving.failed")}</ErrorText>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
           <span className="text-muted-foreground">{t("students.leaving.later")}</span>
           <Button type="submit" disabled={!shown || saving}>
             {t("students.leaving.save")}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </DialogContent>
   );

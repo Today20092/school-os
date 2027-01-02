@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 
 /** For `DialogContent`: full screen on a phone (docs/design-system.md, "Dialog"). */
 const PHONE_FULL =
-  "max-sm:top-0 max-sm:start-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:translate-x-0 max-sm:rtl:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none";
+  "max-sm:top-0 max-sm:start-0 max-sm:h-[calc(100dvh-var(--panel-toast-space,0px))] max-sm:max-h-[calc(100dvh-var(--panel-toast-space,0px))] max-sm:max-w-full max-sm:translate-x-0 max-sm:rtl:translate-x-0 max-sm:translate-y-0 max-sm:content-start max-sm:rounded-none";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog>) {
   return <DialogPrimitive.Dialog {...props} />;
@@ -53,7 +53,7 @@ function DialogContent({
       <DialogPrimitive.DialogContent
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 start-1/2 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95",
+          "fixed top-[calc((100dvh-var(--panel-toast-space,0px))/2)] start-1/2 grid max-h-[calc(100dvh-2rem-var(--panel-toast-space,0px))] w-full max-w-[calc(100%-2rem)] overflow-y-auto -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 transition-none duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95",
           className,
         )}
         {...props}

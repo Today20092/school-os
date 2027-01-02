@@ -80,7 +80,7 @@ export function OtherTeachersDialog({
   const { t } = useTranslation();
   return (
     <Dialog open={events !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("calendar.calendars.otherTeachers")}</DialogTitle>
           <DialogDescription>

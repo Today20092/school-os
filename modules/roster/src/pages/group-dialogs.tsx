@@ -266,7 +266,7 @@ export function GroupDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <form
           ref={element}
           tabIndex={-1}
@@ -600,7 +600,7 @@ export function StudentsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form
           noValidate
           className="flex min-w-0 flex-col gap-4"
@@ -749,7 +749,7 @@ export function CallOffDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form
           noValidate
           className="flex min-w-0 flex-col gap-4"
