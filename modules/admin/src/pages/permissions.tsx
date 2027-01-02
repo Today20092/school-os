@@ -52,8 +52,10 @@ export function PermissionsPage() {
   // Staff waiting for a role first: they are why the principal opens this section.
   const staff = (data.data?.staff ?? []).toSorted((a, b) => a.roles.length - b.roles.length);
   const school = data.data ?? { roles: [], grants: [], groups: [], sections: [] };
-  const teachers = staff.filter(mayHoldTeacherRole);
-  const names = new Map([...admins, ...staff].map((p) => [p.id, personName(p)]));
+  const teachers = data.data
+    ? [...staff.filter((p) => mayHoldTeacherRole(p, false)), ...data.data.formerTeachers]
+    : [];
+  const names = new Map([...admins, ...staff, ...teachers].map((p) => [p.id, personName(p)]));
 
   return (
     <Page width="narrow">
@@ -107,7 +109,7 @@ export function PermissionsPage() {
 }
 
 /**
- * A teacher, or staff with no role yet: the principal gives or takes the teacher role. Taking it
+ * A teacher, a former one, or staff with no role yet: the principal gives or takes the teacher role. Taking it
  * hides every class at once, so it asks first.
  */
 function TeacherRow({ person, school }: { person: Person; school: School }) {
@@ -118,6 +120,11 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
   const [confirming, setConfirming] = useState(false);
   const name = personName(person);
   const teacher = hasRole(person, "teacher");
+  // A group filled by hand that has a role gives its people access without the teacher role too.
+  const inGroup = school.groups.some(
+    ({ members, roles }) =>
+      roles.length > 0 && members.kind === "people" && members.personIds.includes(person.id),
+  );
   const change = (to: boolean) => {
     setDone(null);
     save.mutate(
@@ -137,7 +144,13 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
           <bdi>{name}</bdi>
         </p>
         <p className="text-sm text-muted-foreground">
-          {teacher ? (person.title ?? t("roles.teacher")) : t("permissions.noRole")}
+          {teacher
+            ? (person.title ?? t("roles.teacher"))
+            : person.roles.length > 0
+              ? t("permissions.formerTeacher")
+              : inGroup
+                ? t("permissions.notTeacher")
+                : t("permissions.noRole")}
         </p>
         {!hasRole(person, "admin") && <AccessDetails person={person} school={school} />}
         <div aria-live="polite" className="text-sm empty:hidden">
@@ -170,7 +183,14 @@ function TeacherRow({ person, school }: { person: Person; school: School }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("permissions.confirmRemoveTitle", { name })}</DialogTitle>
-            <DialogDescription>{t("permissions.confirmRemoveBody", { name })}</DialogDescription>
+            <DialogDescription>
+              {t(
+                person.roles.some((r) => r !== "teacher") || inGroup
+                  ? "permissions.confirmRemoveKeeps"
+                  : "permissions.confirmRemoveBody",
+                { name },
+              )}
+            </DialogDescription>
           </DialogHeader>
           {save.isError && <ErrorText>{t("permissions.saveFailed")}</ErrorText>}
           <DialogFooter>

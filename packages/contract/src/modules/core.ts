@@ -336,6 +336,8 @@ export const coreProcedures = {
         admins: z.array(Person),
         /** Teachers, and staff an import added with no role yet: who can be given or lose the teacher role (issue 284). */
         staff: z.array(Person),
+        /** No longer teachers, but with another role, such as parent: who can be given the role back (issue 1090). */
+        formerTeachers: z.array(Person),
         log: z.array(AuditEntry),
       }),
     ),
@@ -344,7 +346,7 @@ export const coreProcedures = {
       method: "PUT",
       path: "/admin/permissions/{personId}/teacher",
       summary:
-        "Give or take the teacher role from a teacher or staff with no role yet. Principal only; logged (issue 284)",
+        "Give or take the teacher role: a teacher, staff with no role yet, or someone it was taken from. Principal only; logged (issue 284)",
     })
     .errors({ FORBIDDEN: {}, NOT_FOUND: {} })
     .input(z.object({ personId: PersonId, teacher: z.boolean() }))

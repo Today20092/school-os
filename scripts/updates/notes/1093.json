@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "en": {
+    "title": "Give the teacher role back",
+    "detail": "After taking the teacher role from someone who has another role, such as parent, the principal still sees them on the Permissions page and can make them a teacher again."
+  },
+  "ar": {
+    "title": "إعادة دور المعلم",
+    "detail": "بعد سحب دور المعلم من شخص له دور آخر، مثل ولي أمر، يبقى ظاهرًا للمدير في صفحة الصلاحيات ويمكنه جعله معلمًا من جديد."
+  }
+}

@@ -1320,9 +1320,25 @@ describePostgres("forbidden calls on PostgreSQL", () => {
       { action: "role.removed", subjectId: DEMO.newStaff, role: "teacher" },
       { action: "role.granted", subjectId: DEMO.newStaff, role: "teacher" },
     ]);
-    expect(await code(principal.core.setTeacher({ personId: DEMO.parent, teacher: true }))).toBe(
-      "NOT_FOUND",
-    );
+    for (const personId of [DEMO.parent, DEMO.student612, DEMO.billing])
+      expect(await code(principal.core.setTeacher({ personId, teacher: true }))).toBe("NOT_FOUND");
+  });
+
+  it("gives the teacher role back to a teacher who is also a parent (issue 1090)", async () => {
+    const principal = as(DEMO.principal);
+    const personId = DEMO.teacherParent;
+    const former = async () => (await principal.core.permissions()).formerTeachers.map((p) => p.id);
+    const classes = async () => (await as(personId).core.sections({})).map((s) => s.id).sort();
+    const before = await classes();
+    expect(await former()).toEqual([]);
+    expect((await principal.core.setTeacher({ personId, teacher: false })).roles).toEqual([
+      "parent",
+    ]);
+    expect(await former()).toEqual([personId]);
+    const back = await principal.core.setTeacher({ personId, teacher: true });
+    expect([...back.roles].sort()).toEqual(["parent", "teacher"]);
+    expect(await former()).toEqual([]);
+    expect(await classes()).toEqual(before);
   });
 
   it("anyone signed in sends feedback; only a Principal reads it, without the page's query string", async () => {
